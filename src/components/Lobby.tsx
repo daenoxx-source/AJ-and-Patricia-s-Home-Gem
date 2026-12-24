@@ -26,6 +26,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onEnterHouse,
 }) => {
   const [uploading, setUploading] = useState(false);
+  const [lobbyImageFailed, setLobbyImageFailed] = useState(false);
 
   const handleFaceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -76,36 +77,47 @@ export const Lobby: React.FC<LobbyProps> = ({
   const roomFull = connectedPlayers >= 2;
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-b from-[#2b193d] via-[#b56576] to-[#f4a261] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
-      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/80 backdrop-blur-md border border-amber-300/30 rounded-2xl px-4 py-3">
+    <div className="min-h-screen w-full bg-gradient-to-b from-[#2b193d] via-[#7c4d35] to-[#d99b52] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/85 backdrop-blur-md border border-amber-300/30 rounded-2xl px-4 py-3">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-amber-100 tracking-wide">
             Welcome to our Cozy Home — AJ &amp; Patricia, together always.
           </h1>
           <p className="text-xs text-amber-200/80 font-mono">
-            White-Sand Sunset Lobby · 2-Player Pixel Simulation
+            Cottage Porch, Beach &amp; Sunset Lobby · 2-Player Pixel Simulation
           </p>
         </div>
         <HeaderWallClock />
       </header>
 
       <main className="my-6 grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl w-full mx-auto items-center">
-        <div className="relative rounded-3xl overflow-hidden border-4 border-amber-200/60 shadow-2xl bg-[#3d2c2e] aspect-[16/10] flex flex-col justify-end p-5">
-          <div className="absolute inset-0 bg-gradient-to-b from-[#ff7b54] via-[#ffb26b] to-[#ffd56b]" />
-          <div className="absolute top-8 right-12 w-16 h-16 rounded-full bg-amber-100 shadow-[0_0_40px_#fef08a]" />
-          <div className="relative z-10 mx-auto w-56 h-36 bg-[#fff8eb] border-4 border-[#5c3a21] rounded-t-xl shadow-lg flex flex-col items-center justify-end p-2">
-            <div className="w-full h-6 bg-[#e76f51] -mt-6 mb-4 rounded-t-lg border-2 border-[#5c3a21]" />
+        <div className="relative rounded-3xl overflow-hidden border-4 border-amber-200/70 shadow-2xl bg-[#3d2c2e] aspect-[16/10] flex flex-col justify-end p-5">
+          {!lobbyImageFailed ? (
+            <img
+              src="/lobby-cottage.jpg"
+              alt="Pixel-art cottage lobby by the sunset beach"
+              onError={() => setLobbyImageFailed(true)}
+              className="absolute inset-0 w-full h-full object-cover pixel-canvas"
+            />
+          ) : (
+            <>
+              <div className="absolute inset-0 bg-gradient-to-b from-[#ff7b54] via-[#ffb26b] to-[#ffd56b]" />
+              <div className="absolute top-8 right-12 w-16 h-16 rounded-full bg-amber-100 shadow-[0_0_40px_#fef08a]" />
+            </>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b18]/75 via-transparent to-[#1e1b18]/15" />
+          <div className="relative z-10 flex items-end justify-between gap-3">
+            <div className="bg-[#2b1d16]/90 border border-amber-300/40 rounded-2xl px-3.5 py-2 text-xs font-mono text-amber-100">
+              ✦ Cottage Porch, Beach &amp; Sunset · Click Door to Enter ✦
+            </div>
             <button
               onClick={onEnterHouse}
               disabled={roomFull}
-              className="w-16 h-24 bg-[#7f4f24] border-2 border-[#3d2c2e] rounded-t-md flex flex-col items-center justify-center text-amber-100 hover:bg-[#9c6644] transition disabled:opacity-50"
+              className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold px-4 py-2.5 rounded-2xl shadow-lg transition disabled:opacity-50"
             >
-              <DoorOpen className="w-6 h-6 mb-1" />
-              <span className="text-[10px] font-mono">ENTER</span>
+              <DoorOpen className="w-4 h-4" />
+              {roomFull ? 'Room Full (2/2)' : 'Enter Door'}
             </button>
-          </div>
-          <div className="relative z-10 mt-3 h-10 -mx-5 -mb-5 bg-[#fefae0] border-t-4 border-amber-200 flex items-center justify-center text-xs font-mono text-[#5c3a21] font-bold">
-            ✦ White Sand Beach Sunset · Click Door to Enter ✦
           </div>
         </div>
 
