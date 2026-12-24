@@ -8,6 +8,7 @@ import {
   PlayerPresenceState,
   RoomId,
 } from '../types/game';
+import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { findPathAStar, GridPoint } from './pathfinding';
 
 export interface HouseSceneCallbacks {
@@ -16,6 +17,7 @@ export interface HouseSceneCallbacks {
   onMovePlayer: (x: number, y: number, action: PlayerAction) => void;
   onFurnitureMoved: (item: FurnitureItem) => void;
   onRoomChange: (room: RoomId) => void;
+  onNearby: (actions: string[]) => void;
 }
 
 const T = 32;
@@ -55,7 +57,8 @@ export class HouseScene extends Phaser.Scene {
   private readonly stepMs = 140;
 
   private playerContainer?: Phaser.GameObjects.Container;
-  private playerBubble?: Phaser.GameObjects.Container;
+  private bubbles = new Map<string, Phaser.GameObjects.Container>();
+  private avatarCopies = new Map<string, Phaser.GameObjects.Container>();
   private remoteContainers = new Map<string, Phaser.GameObjects.Container>();
 
   private lucyContainer?: Phaser.GameObjects.Container;
@@ -108,6 +111,8 @@ export class HouseScene extends Phaser.Scene {
   private remotes: PlayerPresenceState[] = [];
 
   private standPos?: GridPoint;
+  private nearby = '';
+  private theaterEl?: HTMLVideoElement;
 
   private dragItemId: string | null = null;
   private dragGhost?: Phaser.GameObjects.Container;
@@ -183,6 +188,13 @@ export class HouseScene extends Phaser.Scene {
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
+    this.checkNearby();
+    if (this.localAction === 'walk' && !this.localPath.length && this.wasdCooldown < -80) {
+      this.localAction = 'idle';
+      this.syncPlayerPosition();
+      this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
+    }
+    if (this.playerContainer && this.localAction === 'walk') this.syncPlayerPosition();
   }
 
   // ─── Theater stream → cinema screen ─────────────────────────
@@ -255,6 +267,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private detachTheaterVideo(clearStream = true) {
+    this.theaterVideoEl?.remove();
     if (this.theaterVideoEl) {
       try {
         this.theaterVideoEl.pause();
@@ -353,25 +366,56 @@ export class HouseScene extends Phaser.Scene {
 
   // ─── Public API ──────────────────────────────────────────────
 
-  /** Sit, lie down, cook, or a couple action. side 1 = the partner who was asked */
+  /** Closest piece of furniture within reach */
+  private near(types: string[]): FurnitureItem | undefined {
+    const { x, y } = this.standPos ?? this.localPos;
+    return this.furniture.find((f) => {
+      if (!types.includes(f.item_type)) return false;
+      const [w, h] = this.size(f);
+      const dx = Math.max(f.grid_x - x, 0, x - (f.grid_x + w - 1));
+      const dy = Math.max(f.grid_y - y, 0, y - (f.grid_y + h - 1));
+      return dx + dy <= 2;
+    });
+  }
+
+  private nearPartner() {
+    const p = this.remotes[0];
+    return !!p && Math.abs(p.grid_x - this.localPos.x) + Math.abs(p.grid_y - this.localPos.y) <= 2.5;
+  }
+
+  private checkNearby() {
+    const list: string[] = [];
+    if (!this.cinema) {
+      if (Math.abs(this.lucyPos.x - this.localPos.x) + Math.abs(this.lucyPos.y - this.localPos.y) <= 2.5) list.push('pet');
+      if (this.near(['sofa', 'chair', 'reading_chair'])) list.push('sit');
+      if (this.near(['bed'])) list.push('lie');
+      if (this.near(['stove'])) list.push('cook');
+      if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
+    }
+    if (list.join() === this.nearby) return;
+    this.nearby = list.join();
+    this.callbacks?.onNearby(list);
+  }
+
+  /** side 1 = the partner who was asked */
   public doAction(kind: PlayerAction, side?: number): boolean {
     if (this.cinema) return false;
     const couple = kind === 'hug' || kind === 'kiss' || kind === 'cuddle';
-    if (couple && !this.remotes.length) {
-      this.setBubble('Waiting for my love to join…');
-      return false;
-    }
     const i = side ?? (this.remotes.some((p) => p.action === kind) ? 1 : 0);
-    const spots: Partial<Record<PlayerAction, number[][]>> = {
-      sit: [[15.6, 20.3], [17.4, 20.3]],
-      cuddle: [[16.2, 20.3], [16.8, 20.3]],
-      lie: [[22.35, 4.1], [23.65, 4.1]],
-      cook: [[1, 14], [2, 14]],
-      hug: [[18, 19], [18.45, 19]],
-      kiss: [[18, 19], [18.5, 19]],
-    };
-    const spot = spots[kind]?.[i];
-    if (!spot) return false;
+    let spot: number[] | undefined;
+    const p = this.remotes[0];
+    if (couple) {
+      if (!p) return false;
+      spot = i ? [this.localPos.x, this.localPos.y] : [p.grid_x - 0.45, p.grid_y];
+    } else {
+      const f = this.near(kind === 'sit' ? ['sofa', 'chair', 'reading_chair'] : kind === 'lie' ? ['bed'] : ['stove']);
+      if (!f) return false;
+      const [w, h] = this.size(f);
+      if (kind === 'cook') spot = [f.grid_x, f.grid_y + 1];
+      else if (kind === 'lie') spot = [f.grid_x + (i ? w - 1.35 : 0.35), f.grid_y + 1.1];
+      else if (f.item_type === 'sofa') spot = [f.grid_x + (i ? w - 1.6 : 0.6), f.grid_y + 0.3];
+      else spot = [f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.1];
+    }
     this.standPos ??= this.localPos;
     this.localPath = [];
     this.localPos = { x: spot[0], y: spot[1] };
@@ -411,12 +455,14 @@ export class HouseScene extends Phaser.Scene {
     c.setPosition((x + 0.5) * T, (y + 0.5) * T);
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
     c.setDepth(posed ? 40 : 11.6 + y);
-    const body = c.list[0] as Phaser.GameObjects.Graphics;
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
+    body.setTexture(sprite(this, c.getData('cfg'), step));
     body.setAngle(0);
     if (!posed) return;
     const g = this.add.graphics().setName('prop');
     const left = !this.remotes.length || x <= this.remotes[0].grid_x;
-    if (action === 'lie') g.fillStyle(0xc9818a).fillRect(-18, -9, 36, 40).fillStyle(0xf4ead2).fillRect(-18, -11, 36, 6);
+    if (action === 'lie') g.fillStyle(0xc9818a).fillRect(-18, -14, 36, 44).fillStyle(0xf4ead2).fillRect(-18, -16, 36, 6);
     if (action === 'sit') g.fillStyle(0xb06a75).fillRect(-11, 3, 22, 9);
     if (action === 'cuddle') {
       body.setAngle(left ? 10 : -10);
@@ -471,32 +517,31 @@ export class HouseScene extends Phaser.Scene {
     this.syncLucyPosition();
   }
 
-  public setBubble(text: string) {
-    if (!this.playerContainer) return;
-    if (this.playerBubble) {
-      this.playerBubble.destroy(true);
-      this.playerBubble = undefined;
-    }
-    const bubble = this.add.container(0, -48);
+  public setBubble(text: string, peerId?: string) {
+    const target = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
+    if (!target) return;
+    const cfg = target.getData('cfg') as AvatarConfig;
+    this.bubbles.get(peerId ?? 'me')?.destroy(true);
     const label = this.add
-      .text(0, 0, text.slice(0, 56), {
-        fontFamily: 'monospace',
-        fontSize: '10px',
-        color: '#1e1b18',
-        backgroundColor: '#fff8eb',
-        padding: { x: 6, y: 4 },
-        wordWrap: { width: 130 },
-      })
-      .setOrigin(0.5, 1);
-    bubble.add(label);
-    this.playerContainer.add(bubble);
-    this.playerBubble = bubble;
-    this.time.delayedCall(3200, () => {
-      if (this.playerBubble === bubble) {
-        bubble.destroy(true);
-        this.playerBubble = undefined;
-      }
-    });
+      .text(0, 0, text.slice(0, 90), { fontFamily: 'monospace', fontSize: '11px', color: '#2a1810', wordWrap: { width: 130, useAdvancedWrap: true } })
+      .setResolution(3);
+    const w = label.width + 82, h = Math.max(label.height + 12, 72);
+    label.setPosition(-w / 2 + 76, -h + 6);
+    const g = this.add.graphics();
+    g.fillStyle(0x2a1810).fillRect(-w / 2 - 2, -h - 2, w + 4, h + 4).fillRect(-4, 2, 8, 6);
+    g.fillStyle(0xfff3d6).fillRect(-w / 2, -h, w, h).fillRect(-2, 0, 4, 6);
+    const face = this.add.image(-w / 2 + 4, -h + 4, portrait(this, cfg)).setOrigin(0).setDisplaySize(64, 64);
+    const home = this.avatarCopies.get(peerId ?? 'me');
+    const host = this.cinema && home?.active ? home : target;
+    const bubble = this.add.container(0, -40, [g, face, label]);
+    if (host === target) bubble.setScale(1);
+    else {
+      bubble.setScale(1 / host.scale);
+      bubble.setPosition(((peerId ? 1 : -1) * (w / 2 + 40)) / host.scale, 0);
+    }
+    host.add(bubble);
+    this.bubbles.set(peerId ?? 'me', bubble);
+    this.time.delayedCall(4500, () => bubble.active && bubble.destroy(true));
   }
 
   public updateRemotePlayers(players: PlayerPresenceState[]) {
@@ -513,6 +558,7 @@ export class HouseScene extends Phaser.Scene {
         this.remoteContainers.set(id, c);
       }
       this.pose(c, p.action, p.grid_x, p.grid_y);
+      if (p.action === 'walk') this.time.delayedCall(220, () => c?.active && (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'))));
     }
     this.remoteContainers.forEach((c, id) => {
       if (!seen.has(id)) {
@@ -561,6 +607,11 @@ export class HouseScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
     this.cinema?.destroy(true);
+    if (this.theaterEl) {
+      this.theaterEl.remove();
+      void this.theaterEl.play().catch(() => {});
+      this.theaterEl = undefined;
+    }
     this.cinema = undefined;
     const watching = !!this.theaterStream && !this.cinemaDismissed;
     document.body.classList.toggle('cinema', watching);
@@ -610,17 +661,29 @@ export class HouseScene extends Phaser.Scene {
     g.fillStyle(0x7d1f2e).fillRect(0, 0, (width - sw) / 2 - 6, height).fillRect((width + sw) / 2 + 6, 0, (width - sw) / 2, height);
     g.fillStyle(0x000000).fillRect(cx - sw / 2 - 6, top - 6, sw + 12, sh + 12);
     c.add(g);
-    c.add(this.add.image(cx, top, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDisplaySize(vw, (vw * 9) / 16).setY(top + (sh - (vw * 9) / 16) / 2));
+    const video = this.theaterVideoEl;
+    const canvas = this.game.canvas;
+    if (video && canvas.parentElement) {
+      // a real video element keeps the share at its full resolution
+      Object.assign(video.style, {
+        position: 'absolute', objectFit: 'contain', background: '#000', pointerEvents: 'none',
+        left: `${canvas.offsetLeft + cx - sw / 2}px`, top: `${canvas.offsetTop + top}px`,
+        width: `${sw}px`, height: `${sh}px`,
+      });
+      canvas.parentElement.style.position ||= 'relative';
+      canvas.parentElement.appendChild(video);
+      this.theaterEl = video;
+      void video.play().catch(() => {});
+    }
 
     // two viewers seen from behind, seated on one sofa
     const u = height * 0.01;
     const viewers = [this.localConfig, ...this.remotes.slice(0, 1).map((p) => p.config)];
     viewers.forEach((cfg, i) => {
       const a = this.buildAvatarContainer(cfg ?? this.localConfig, i > 0);
-      const head = this.add.graphics().fillStyle(Phaser.Display.Color.HexStringToColor((cfg ?? this.localConfig).hairColor).color);
-      head.fillCircle(0, -19, 8);
-      a.addAt(head, 1);
-      a.setScale(u * 0.45).setPosition(cx + (i === 0 ? -9 : 9) * u, height - 8 * u);
+      (a.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, cfg ?? this.localConfig, 0, true));
+      this.avatarCopies.set(i ? this.remotes[0].peerId : 'me', a);
+      a.setScale(u * 0.25).setPosition(cx + (i === 0 ? -9 : 9) * u, height - 8 * u);
       c.add(a);
     });
     const sofa = this.add.graphics();
@@ -700,15 +763,10 @@ export class HouseScene extends Phaser.Scene {
         g.fillRect(x + 7, y0 - 44, 3, 3);
       }
       g.fillStyle(0x7a4a2a).fillRect(x0, y0 - 18, w, 18);
+      const key = floorTile(this, id, a, b);
       for (let y = z.minY; y <= z.maxY; y++)
-        for (let x = z.minX; x <= z.maxX; x++) {
-          const tile = id === 'kitchen';
-          g.fillStyle((tile ? (x + y) % 2 : y % 2) ? b : a).fillRect(x * T, y * T, T, T);
-          if (!tile && id !== 'theater') {
-            g.fillStyle(0x3a2012, 0.35).fillRect(x * T, y * T + T - 2, T, 2);
-            g.fillRect(x * T + ((x * 13 + y * 7) % T), y * T, 2, T);
-          }
-        }
+        for (let x = z.minX; x <= z.maxX; x++)
+          this.labelsLayer!.add(this.add.image(x * T, y * T, key).setOrigin(0).setScale(2));
     });
     for (const [a, b, c, d] of DOORWAYS)
       g.fillStyle(0xa8703c).fillRect(a * T, b * T, (c - a + 1) * T, (d - b + 1) * T);
@@ -789,10 +847,10 @@ export class HouseScene extends Phaser.Scene {
       g.fillStyle(col).fillRect(x + 2, y + 2, w - 4, h - 4);
       g.fillStyle(0xffffff, 0.2).fillRect(x + 2, y + 2, w - 4, 2);
     };
-    const dot = (x: number, y: number, rad: number, col: number) => g.fillStyle(col).fillCircle(x, y, rad);
+    const dot = (x: number, y: number, rad: number, col: number) => { g.fillStyle(col); pixelDisc(g, x, y, rad); };
     const glow = (x: number, y: number) => {
-      g.fillStyle(0xffd27a, 0.12).fillCircle(x, y, 34);
-      g.fillStyle(0xffd27a, 0.2).fillCircle(x, y, 18);
+      g.fillStyle(0xffd27a, 0.12); pixelDisc(g, x, y, 34);
+      g.fillStyle(0xffd27a, 0.2); pixelDisc(g, x, y, 18);
     };
     const lamp = (x: number, y: number) => {
       glow(x, y);
@@ -1012,32 +1070,9 @@ export class HouseScene extends Phaser.Scene {
 
   private buildAvatarContainer(cfg: AvatarConfig, isRemote: boolean): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
-    const g = this.add.graphics();
-
-    const skin = Phaser.Display.Color.HexStringToColor(cfg.skinTone).color;
-    const hair = Phaser.Display.Color.HexStringToColor(cfg.hairColor).color;
-    const shirt = Phaser.Display.Color.HexStringToColor(cfg.shirtColor).color;
-    const pants = Phaser.Display.Color.HexStringToColor(cfg.pantsColor).color;
-
-    // Shadow
-    g.fillStyle(0x000000, 0.25);
-    g.fillEllipse(0, 6, 18, 8);
-    // Legs
-    g.fillStyle(pants, 1);
-    g.fillRect(-6, 0, 5, 10);
-    g.fillRect(1, 0, 5, 10);
-    // Body
-    g.fillStyle(shirt, 1);
-    g.fillRect(-7, -12, 14, 14);
-    // Head
-    g.fillStyle(skin, 1);
-    g.fillCircle(0, -18, 7);
-    // Hair
-    g.fillStyle(hair, 1);
-    g.fillCircle(0, -22, 7);
-    g.fillRect(-7, -22, 14, 6);
-
-    c.add(g);
+    const body = this.add.image(0, 10, sprite(this, cfg)).setOrigin(0.5, 1).setScale(2);
+    c.add(body);
+    c.setData('cfg', cfg);
 
     const name = this.add
       .text(0, 14, isRemote ? cfg.name : cfg.name, {

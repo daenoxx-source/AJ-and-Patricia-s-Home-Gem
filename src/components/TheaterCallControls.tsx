@@ -60,7 +60,20 @@ export function TheaterCallControls({
       if (!call) continue;
       callsRef.current.set(rid, call);
       call.on('stream', receive);
+      sharpen(call);
     }
+  };
+
+  // ask WebRTC to keep resolution and allow up to 6 Mbps
+  const sharpen = (call: MediaConnection) => {
+    window.setTimeout(async () => {
+      const sender = call.peerConnection?.getSenders().find((x) => x.track?.kind === 'video');
+      if (!sender) return;
+      const params = sender.getParameters();
+      params.degradationPreference = 'maintain-resolution';
+      params.encodings?.forEach((e) => (e.maxBitrate = 6_000_000));
+      await sender.setParameters(params).catch(() => {});
+    }, 2000);
   };
 
   const hangUp = useCallback(() => {
@@ -164,7 +177,7 @@ export function TheaterCallControls({
     if (!peerRef.current) return;
     try {
       const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 15 },
+        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
         audio: true,
       });
       screenStreamRef.current = display;

@@ -55,6 +55,7 @@ export default function App() {
   const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
+  const [nearby, setNearby] = useState<string[]>([]);
   const [actionMenu, setActionMenu] = useState<{
     item: FurnitureItem;
     x: number;
@@ -130,7 +131,7 @@ export default function App() {
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload?.peerId !== myPeerId && payload?.text) {
-          sceneRef.current?.setBubble(`${payload.name}: ${payload.text}`);
+          sceneRef.current?.setBubble(payload.text, payload.peerId);
         }
       })
       .on('broadcast', { event: 'furniture' }, ({ payload }) => {
@@ -194,6 +195,7 @@ export default function App() {
         }
         setActionMenu({ item, x, y });
       },
+      onNearby: setNearby,
       onPetLucy: () => {
         playPurrSound();
         playMeowSound();
@@ -298,7 +300,7 @@ export default function App() {
     e.preventDefault();
     const text = chatInput.trim();
     if (!text) return;
-    sceneRef.current?.setBubble(`${avatar.name}: ${text}`);
+    sceneRef.current?.setBubble(text);
     channelRef.current?.send({
       type: 'broadcast',
       event: 'chat',
@@ -351,7 +353,7 @@ export default function App() {
 
       {/* Action menu */}
       <div className="absolute top-16 left-3 z-20 flex flex-col gap-1.5">
-        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss']] as const).map(([kind, label]) => (
+        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss']] as const).filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
           <button
             key={kind}
             type="button"
