@@ -19,7 +19,7 @@ import {
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { createGameConfig } from './game/phaserConfig';
-import { HouseScene } from './game/HouseScene';
+import { ACTIVITIES, HouseScene } from './game/HouseScene';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
 import { TheaterCallControls } from './components/TheaterCallControls';
@@ -195,6 +195,8 @@ export default function App() {
         }
         if (item.item_type === 'cinema_screen') {
           setShowTheater(true);
+          window.dispatchEvent(new Event('theater-share'));
+          return;
         }
         setActionMenu({ item, x, y });
       },
@@ -369,12 +371,12 @@ export default function App() {
       </header>
 
       {/* Action menu */}
-      <div className="absolute top-16 left-3 z-20 flex flex-col gap-1.5">
+      <div id="action-bubble" className="absolute z-20 -translate-x-1/2 -translate-y-full flex flex-wrap justify-center gap-1 w-max max-w-[260px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden">
         {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss']] as const).filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
           <button
             key={kind}
             type="button"
-            className="px-3 py-1.5 rounded-xl text-xs font-mono text-left bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100 hover:bg-amber-900"
+            className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300"
             onClick={(e) => {
               e.currentTarget.blur();
               const scene = sceneRef.current;
@@ -386,6 +388,11 @@ export default function App() {
               }
             }}
           >
+            {label}
+          </button>
+        ))}
+        {ACTIVITIES.filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
+          <button key={kind} type="button" className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300" onClick={(e) => { e.currentTarget.blur(); move(kind); }}>
             {label}
           </button>
         ))}
@@ -472,13 +479,13 @@ export default function App() {
       {/* Bottom toolbar */}
       <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
-          {showTheater && (
+          <div className={showTheater ? '' : 'hidden'}>
             <TheaterCallControls
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
               onTheaterStream={handleTheaterStream}
             />
-          )}
+          </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"

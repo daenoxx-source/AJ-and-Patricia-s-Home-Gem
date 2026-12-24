@@ -104,12 +104,11 @@ export function TheaterCallControls({
     peer.on('call', async (call) => {
       try {
         if (!localStreamRef.current) {
-          localStreamRef.current = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: false,
-          });
+          localStreamRef.current = await navigator.mediaDevices
+            .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+            .catch(() => null); // without a mic you can still listen
         }
-        call.answer(localStreamRef.current);
+        call.answer(localStreamRef.current ?? undefined);
         callsRef.current.set(call.peer, call);
         setInCall(true);
         setStatus('In call');
@@ -214,6 +213,23 @@ export function TheaterCallControls({
       setStatus('Screen share cancelled');
     }
   };
+
+  const shareRef = useRef(startScreenShare);
+  shareRef.current = startScreenShare;
+  useEffect(() => {
+    const go = () => !screenStreamRef.current && void shareRef.current();
+    window.addEventListener('theater-share', go);
+    return () => window.removeEventListener('theater-share', go);
+  }, []);
+
+  // connect voice when the partner arrives after you joined
+  const partners = remotePeerIds.join();
+  useEffect(() => {
+    const mic = localStreamRef.current;
+    if (!inCall || !mic || screenStreamRef.current) return;
+    if (remotePeerIds.some((r) => r && !callsRef.current.has(r))) redial(mic);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partners, inCall]);
 
   return (
     <div className="bg-[#1e1b18]/95 border border-purple-400/40 rounded-2xl p-3 shadow-2xl w-64 space-y-2">

@@ -22,6 +22,17 @@ export interface HouseSceneCallbacks {
 }
 
 const T = 32;
+/** kind, label, furniture it needs, icon shown over the head */
+export const ACTIVITIES: [string, string, string[], string][] = [
+  ['eat', 'Eat', ['fridge', 'dining_table', 'island'], '🍎'],
+  ['read', 'Read', ['bookshelf_classics'], '📖'],
+  ['wash', 'Wash up', ['sink', 'basin'], '🫧'],
+  ['shower', 'Take a bath', ['bathtub'], '🛁'],
+  ['toilet', 'Use toilet', ['toilet'], '🚽'],
+  ['water', 'Water plant', ['plant', 'tall_plant'], '💧'],
+  ['nap', 'Nap', ['sofa', 'reading_chair'], '💤'],
+  ['feed', 'Feed Lucy', [], '🐟'],
+];
 const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman'];
 
 const THEATER_STREAM_KEY = 'theater_stream_tex';
@@ -84,6 +95,10 @@ export class HouseScene extends Phaser.Scene {
   private keys?: Record<string, Phaser.Input.Keyboard.Key>;
   private pad = { x: 0, y: 0 };
   private overview = false;
+  private fire?: Phaser.GameObjects.Graphics;
+  private clocks?: Phaser.GameObjects.Graphics;
+  private clockNames: Phaser.GameObjects.Text[] = [];
+  private clockSecond = 0;
   private wasdCooldown = 0;
 
   private buildMode = false;
@@ -189,6 +204,9 @@ export class HouseScene extends Phaser.Scene {
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
     this.checkNearby();
+    this.placeMenu();
+    this.drawFire();
+    this.drawClocks();
     if (this.localAction === 'walk' && !this.localPath.length && this.wasdCooldown < -80) {
       this.localAction = 'idle';
       this.syncPlayerPosition();
@@ -383,6 +401,61 @@ export class HouseScene extends Phaser.Scene {
     return !!p && Math.abs(p.grid_x - this.localPos.x) + Math.abs(p.grid_y - this.localPos.y) <= 2.5;
   }
 
+  private placeMenu() {
+    const el = document.getElementById('action-bubble');
+    const c = this.playerContainer;
+    if (!el || !c) return;
+    const cam = this.cameras.main;
+    const x = (c.x - cam.worldView.x) * cam.zoom;
+    const y = (c.y - 40 - cam.worldView.y) * cam.zoom;
+    el.style.left = `${Phaser.Math.Clamp(x, 130, this.scale.width - 130)}px`;
+    el.style.top = `${Math.max(y, el.offsetHeight + 8)}px`;
+  }
+
+  private drawFire() {
+    const f = this.furniture.find((i) => i.item_type === 'fireplace');
+    if (!f) return;
+    this.fire ??= this.add.graphics();
+    const g = this.fire.clear().setDepth(14.1);
+    const x = f.grid_x * T + 26, y = f.grid_y * T + 62;
+    const t = Math.floor(this.time.now / 90);
+    [[0xc2381f, 30], [0xf0822a, 22], [0xffd84a, 13]].forEach(([col, max], layer) => {
+      g.fillStyle(col);
+      for (let i = layer * 2; i < 11 - layer * 2; i++) {
+        const tall = max * (0.45 + 0.55 * Math.abs(Math.sin(i * 2.3 + t * (0.7 + layer * 0.3)))) * (1 - Math.abs(i - 5) / 9);
+        const h = Math.round(tall / 4) * 4;
+        g.fillRect(x + i * 4, y - 6 - h, 4, h);
+      }
+    });
+    g.fillStyle(0xffd84a).fillRect(x + ((t * 7) % 40), y - 34 - (t % 5) * 2, 2, 2);
+    for (const [lx, ly] of [[0, -8], [20, -8], [10, -13]]) {
+      g.fillStyle(0x2e1a12).fillRect(x + lx, y + ly, 24, 8);
+      g.fillStyle(0x7a4a2a).fillRect(x + lx + 2, y + ly + 2, 16, 4);
+      g.fillStyle(0xd9a56a).fillRect(x + lx + 18, y + ly + 2, 4, 4);
+    }
+  }
+
+  /** two analog clocks on the living room wall */
+  private drawClocks() {
+    const second = Math.floor(Date.now() / 1000);
+    if (second === this.clockSecond) return;
+    this.clockSecond = second;
+    this.clocks ??= this.add.graphics().setDepth(5);
+    const g = this.clocks.clear();
+    [['Sydney', 'Australia/Sydney'], ['Dumaguete', 'Asia/Manila']].forEach(([name, zone], i) => {
+      const x = (20.4 + i * 1.6) * T, y = 11.6 * T;
+      const [h, m, sec] = new Date().toLocaleTimeString('en-GB', { timeZone: zone }).split(':').map(Number);
+      g.fillStyle(0x6b4128); pixelDisc(g, x, y, 18);
+      g.fillStyle(0xfff3d6); pixelDisc(g, x, y, 14);
+      [[(h % 12) / 12 + m / 720, 7, 3], [m / 60, 11, 2], [sec / 60, 12, 1]].forEach(([turn, len, wide]) => {
+        const a = turn * Math.PI * 2;
+        g.lineStyle(wide, wide === 1 ? 0xc0392b : 0x2e1a12).lineBetween(x, y, x + Math.sin(a) * len, y - Math.cos(a) * len);
+      });
+      if (this.clockNames.length < 2)
+        this.clockNames.push(this.add.text(x, y + 24, name, { fontFamily: 'monospace', fontSize: '9px', color: '#fff8eb', backgroundColor: '#2a1810' }).setOrigin(0.5).setDepth(5).setResolution(3));
+    });
+  }
+
   private checkNearby() {
     const list: string[] = [];
     if (!this.cinema) {
@@ -390,6 +463,8 @@ export class HouseScene extends Phaser.Scene {
       if (this.near(SEATS)) list.push('sit');
       if (this.near(['bed'])) list.push('lie');
       if (this.near(['stove'])) list.push('cook');
+      for (const [kind, , types] of ACTIVITIES)
+        if (kind === 'feed' ? list.includes('pet') : this.near(types)) list.push(kind);
       if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
     }
     if (list.join() === this.nearby) return;
@@ -413,6 +488,7 @@ export class HouseScene extends Phaser.Scene {
       const [w, h] = this.size(f);
       if (kind === 'cook') spot = [f.grid_x, f.grid_y + 1];
       else if (kind === 'lie') spot = [f.grid_x + (i ? w - 1.35 : 0.35), f.grid_y + 1.1];
+      else if (f.item_type === 'sofa' && f.room === 'library') spot = [f.grid_x + 0.4, f.grid_y + (i ? 1.6 : 0.5)];
       else if (f.item_type === 'sofa') spot = [f.grid_x + (i ? w - 1.6 : 0.6), f.grid_y + 0.3];
       else spot = [f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.1];
     }
@@ -622,6 +698,12 @@ export class HouseScene extends Phaser.Scene {
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
     if (kind === 'dance')
       this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });
+    const icon = ACTIVITIES.find((a) => a[0] === kind)?.[3];
+    if (icon) {
+      const t = this.add.text(0, -48, icon, { fontSize: '18px' }).setOrigin(0.5, 1);
+      c.add(t);
+      this.tweens.add({ targets: t, y: -60, duration: 500, yoyo: true, repeat: 2, onComplete: () => t.destroy() });
+    }
     if (kind === 'wave') {
       const hand = this.add.text(12, -34, '👋', { fontSize: '14px' }).setOrigin(0.5, 1);
       c.add(hand);
@@ -668,7 +750,7 @@ export class HouseScene extends Phaser.Scene {
         this.callbacks?.onRoomChange(this.lastRoom);
       }
       const z = ROOM_ZONES[this.lastRoom];
-      const all = this.overview;
+      const all = this.overview || this.lastRoom === 'living';
       const x0 = all ? 0 : z.minX * T - 16;
       const y0 = all ? 0 : (z.minY - 2) * T - 16;
       const w = all ? GRID_COLS * T : (z.maxX - z.minX + 1) * T + 32;
@@ -796,6 +878,7 @@ export class HouseScene extends Phaser.Scene {
     this.labelsLayer.removeAll(true);
     const look: Record<RoomId, number[]> = {
       // floor, floor shade, wallpaper, wallpaper pattern
+      bathroom: [0xdcebec, 0xb9d3d8, 0xcfe3df, 0x7fa9a6],
       living: [0xc08247, 0xb47640, 0xe9d3a8, 0x9caf88],
       kitchen: [0xf1e4c4, 0xd8c39a, 0xdfe3c8, 0x8fa878],
       library: [0x6b4128, 0x5e3822, 0xcdb187, 0x6e4a32],
@@ -935,12 +1018,18 @@ export class HouseScene extends Phaser.Scene {
     };
     switch (type) {
       case 'sofa': {
+        if (item.room === 'library') {
+          r(0, 0, 22, H, 0xd4b48e); r(16, 0, W - 20, 16, 0xe6cfae); r(16, H - 16, W - 20, 16, 0xe6cfae);
+          r(18, 14, W - 22, H / 2 - 14, 0xe6cfae); r(18, H / 2, W - 22, H / 2 - 14, 0xe6cfae);
+          r(16, 18, 14, 22, 0x9caf88); r(16, H - 40, 14, 22, 0xc9818a); r(30, H / 2 - 8, W - 34, 22, 0x8e3b46);
+          break;
+        }
         if (item.room === 'theater') {
           r(0, 22, W, H - 22, 0x8e2a36); r(0, 14, 16, H - 14, 0xa93a46); r(W - 16, 14, 16, H - 14, 0xa93a46);
           r(W / 2 - 1, 24, 3, H - 26, 0x4a1219);
           break;
         }
-        const lib = item.room === 'library';
+        const lib = (item.room as RoomId) === 'library';
         const col = lib ? 0xe6cfae : 0xc9818a;
         r(0, 14, W, H - 18, col);
         r(8, 6, W / 2 - 8, 30, col); r(W / 2, 6, W / 2 - 8, 30, col);
@@ -995,8 +1084,6 @@ export class HouseScene extends Phaser.Scene {
         r(4, 6, W - 8, H - 6, 0xa85a44);
         for (let y = 16; y < H; y += 9) g.fillStyle(0xe0b8a0, 0.5).fillRect(8, y, W - 16, 1);
         r(0, 4, W, 10, 0x6b4128); r(24, 24, W - 48, H - 24, 0x241310);
-        g.fillStyle(0xe8622c).fillTriangle(32, H - 3, 46, 30, 60, H - 3);
-        g.fillStyle(0xffc23e).fillTriangle(40, H - 3, 52, 38, 66, H - 3);
         r(10, -6, 7, 11, 0xf4ead2); r(W - 17, -6, 7, 11, 0xf4ead2); dot(W / 2, -2, 8, 0xd1a13a);
         break;
       case 'coffee_table':
@@ -1010,6 +1097,11 @@ export class HouseScene extends Phaser.Scene {
         break;
       case 'reading_chair':
       case 'theater_seat': {
+        if (item.room === 'library') {
+          r(W - 22, 2, 22, H - 4, 0x7f9670); r(8, 0, W - 24, 16, 0x8fa878); r(8, H - 16, W - 24, 16, 0x8fa878);
+          r(12, 14, W - 32, H - 28, 0x8fa878); r(W - 32, 20, 14, 24, 0xf0e0bc);
+          break;
+        }
         const col = type === 'theater_seat' ? 0xa22c36 : 0x7f9670;
         r(6, 4, W - 12, 34, col); r(0, 22, 14, H - 24, col); r(W - 14, 22, 14, H - 24, col);
         r(12, 32, W - 24, H - 36, col); if (item.room === 'living' && type === 'reading_chair') r(34, 8, 20, 34, 0xe8d3a6); dot(7, 27, 4, 0x1d1b20); dot(W - 7, 27, 4, 0x1d1b20);
@@ -1060,6 +1152,9 @@ export class HouseScene extends Phaser.Scene {
       case 'console': r(0, 12, 32, 16, 0x8a5530); dot(10, 9, 7, 0x3f6b8a); dot(9, 8, 3, 0xd1a13a); lamp(23, -4); break;
       case 'shoe_rack': r(1, 10, 30, 20, 0x8a5530); r(5, 14, 10, 6, 0x3a3038); r(18, 22, 10, 6, 0x9e3b3b); break;
       case 'coat_rack': r(14, -18, 5, 46, 0x6b4128); r(3, -12, 14, 26, 0x3f6b8a); r(17, -8, 12, 24, 0xbd6a45); break;
+      case 'bathtub': r(0, 10, W, H - 12, 0xf4f1ea); r(8, 18, W - 16, H - 30, 0x8cc7d8); r(6, 0, 6, 16, 0xb8bcc0); for (let i = 0; i < 6; i++) dot(20 + i * 11, 26 + (i % 2) * 6, 5, 0xffffff); break;
+      case 'basin': r(3, -22, 26, 20, 0xcfe8ee); r(2, 4, 28, 10, 0xf4f1ea); r(10, 14, 12, 18, 0xd9d2c4); r(14, -2, 4, 8, 0xb8bcc0); break;
+      case 'toilet': r(6, -8, 20, 16, 0xf4f1ea); r(4, 8, 24, 14, 0xffffff); r(9, 20, 14, 10, 0xd9d2c4); break;
       case 'ottoman': r(4, 8, 24, 18, 0x7f9670); r(7, 25, 5, 5, 0x6b4128); r(20, 25, 5, 5, 0x6b4128); break;
       case 'basket': r(3, 4, 12, 14, 0x9caf88); r(15, 2, 12, 16, 0xc9818a); r(2, 14, 28, 17, 0xb9804a); r(2, 18, 28, 4, 0x8a5530); break;
       case 'bench': r(2, 6, W - 4, 16, 0xc9818a); r(6, 21, 6, 9, 0x6b4128); r(W - 12, 21, 6, 9, 0x6b4128); break;
@@ -1257,68 +1352,23 @@ export class HouseScene extends Phaser.Scene {
 
   private drawLucyPose() {
     if (!this.lucyBody) return;
-    const g = this.lucyBody;
-    g.clear();
-    const t = this.lucyAnimT;
-    const face = this.lucyFacing;
-
-    g.fillStyle(0x000000, 0.2);
-    g.fillEllipse(0, 5, 14, 6);
-
-    const bodyY =
-      this.lucyPose === 'sleeping'
-        ? 2
-        : this.lucyPose === 'sitting'
-          ? 1
-          : this.lucyPose === 'stretching'
-            ? 0
-            : Math.sin(t * 0.02) * (this.lucyPose === 'walking' || this.lucyPose === 'following' ? 1.5 : 0.4);
-
-    // Tail
-    g.lineStyle(3, 0xf5f5f4, 1);
-    const tailWag =
-      this.lucyPose === 'playing' || this.lucyPose === 'purring' ? Math.sin(t * 0.03) * 6 : Math.sin(t * 0.01) * 2;
-    g.beginPath();
-    g.moveTo(-8 * face, bodyY - 2);
-    g.lineTo(-14 * face, bodyY - 8 + tailWag);
-    g.strokePath();
-
-    // Body
-    g.fillStyle(0xf5f5f4, 1);
-    if (this.lucyPose === 'sleeping') {
-      g.fillEllipse(0, bodyY, 18, 10);
-    } else if (this.lucyPose === 'sitting') {
-      g.fillEllipse(0, bodyY, 12, 12);
-    } else if (this.lucyPose === 'stretching') {
-      g.fillEllipse(0, bodyY, 22, 8);
-    } else {
-      g.fillEllipse(0, bodyY, 14, 10);
-    }
-
-    // Head
-    const headX = this.lucyPose === 'sleeping' ? 8 * face : 10 * face;
-    const headY = this.lucyPose === 'sleeping' ? bodyY : bodyY - 8;
-    g.fillStyle(0xf5f5f4, 1);
-    g.fillCircle(headX, headY, 6);
-    // Ears
-    g.fillStyle(0xe7e5e4, 1);
-    g.fillTriangle(headX - 5, headY - 2, headX - 2, headY - 10, headX + 1, headY - 4);
-    g.fillTriangle(headX - 1, headY - 4, headX + 2, headY - 10, headX + 5, headY - 2);
-    // Eyes
-    if (this.lucyPose !== 'sleeping') {
-      g.fillStyle(0x1c1917, 1);
-      g.fillCircle(headX - 2 * face, headY - 1, this.lucyPose === 'purring' ? 1.2 : 1.6);
-      g.fillCircle(headX + 2 * face, headY - 1, this.lucyPose === 'purring' ? 1.2 : 1.6);
-    } else {
-      g.lineStyle(1, 0x1c1917, 1);
-      g.lineBetween(headX - 3, headY, headX - 1, headY);
-      g.lineBetween(headX + 1, headY, headX + 3, headY);
-    }
-
-    if (this.lucyPose === 'purring') {
-      g.fillStyle(0xf9a8d4, 0.8);
-      g.fillCircle(4, -16 - Math.sin(t * 0.05) * 3, 2);
-    }
+    const g = this.lucyBody.clear();
+    const moving = this.lucyPath.length > 0;
+    const asleep = this.lucyPose === 'sleeping';
+    // k outline, w fur, o ginger patch, p pink, e eye
+    const art = asleep
+      ? ['................', '....kkkkkk......', '..kkwwooookk.k.k', '.kwwwwoooowwkwkk', 'kwwwwwwoowwwwwwk', 'kowwwwwwwwwkkpkk', '.koooowwwwwwwwk.', '..kkkkkkkkkkkk..']
+      : ['..........k...k.', '.........kpk.kpk', '.kk......kwwwwwk', 'kok......kwewewk', 'kok......kwwpwwk', '.kok.kkkkkkwwwk.', '..kokwwoooowwk..', '...kwwwooowwwk..', '...kwwwwwwwwwk..', '...kwk.kk.kwk...'];
+    const legs = moving && Math.floor(this.lucyAnimT / 150) % 2 ? '....kwk...kwk...' : '...kk.....kk....';
+    const rows = asleep ? art : [...art, legs];
+    const colors: Record<string, number> = { k: 0x3a2418, w: 0xfff6ea, o: 0xe8964a, p: 0xf29bb0, e: 0x2e6b45 };
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const col = colors[row[i]];
+        if (col === undefined) continue;
+        g.fillStyle(col).fillRect((this.lucyFacing > 0 ? i : 15 - i) * 2 - 16, (j - rows.length) * 2 + 8, 2, 2);
+      }
+    });
   }
 
   private updateLucyAI(delta: number) {
