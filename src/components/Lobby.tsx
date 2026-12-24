@@ -3,7 +3,6 @@ import { DoorOpen, Upload, Users } from 'lucide-react';
 import { AvatarConfig } from '../types/game';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { HeaderWallClock } from './HeaderWallClock';
-import lobbyCottageImg from '../assets/lobby-cottage.png';
 
 interface LobbyProps {
   avatar: AvatarConfig;
@@ -93,10 +92,13 @@ export const Lobby: React.FC<LobbyProps> = ({
       <main className="my-6 grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl w-full mx-auto items-center">
         <div className="relative rounded-3xl overflow-hidden border-4 border-amber-200/70 shadow-2xl bg-[#3d2c2e] aspect-[16/10] flex flex-col justify-end p-5">
           <img
-            src={lobbyCottageImg}
+            src="/lobby-cottage.png"
             alt="Pixel-art cottage lobby by the sunset beach"
             decoding="async"
             loading="eager"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.display = 'none';
+            }}
             className="absolute inset-0 w-full h-full object-cover pixel-canvas"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b18]/65 via-transparent to-transparent" />
