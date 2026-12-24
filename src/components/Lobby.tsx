@@ -84,7 +84,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             Welcome to our Cozy Home — AJ &amp; Patricia, together always.
           </h1>
           <p className="text-xs text-amber-200/80 font-mono">
-            Cottage Porch, Beach &amp; Sunset Lobby · 2-Player Pixel Simulation
+            2-Player Pixel Simulation
           </p>
         </div>
         <HeaderWallClock />
@@ -106,10 +106,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             </>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b18]/75 via-transparent to-[#1e1b18]/15" />
-          <div className="relative z-10 flex items-end justify-between gap-3">
-            <div className="bg-[#2b1d16]/90 border border-amber-300/40 rounded-2xl px-3.5 py-2 text-xs font-mono text-amber-100">
-              ✦ Cottage Porch, Beach &amp; Sunset · Click Door to Enter ✦
-            </div>
+          <div className="relative z-10 flex items-end justify-end">
             <button
               onClick={onEnterHouse}
               disabled={roomFull}
