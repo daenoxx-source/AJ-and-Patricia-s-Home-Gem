@@ -21,7 +21,9 @@ export type FurnitureType =
   | 'theater_seat'
   | 'popcorn_stand'
   | 'rug'
-  | 'lamp';
+  | 'lamp'
+  | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
+  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace';
 
 export interface AvatarConfig {
   name: string;
@@ -29,6 +31,8 @@ export interface AvatarConfig {
   hairColor: string;
   shirtColor: string;
   pantsColor: string;
+  faceDataUrl?: string;
+  facePublicUrl?: string;
 }
 
 export interface FurnitureItem {
@@ -39,6 +43,8 @@ export interface FurnitureItem {
   grid_y: number;
   rotation: number;
   label?: string;
+  w?: number;
+  h?: number;
 }
 
 export interface PetState {

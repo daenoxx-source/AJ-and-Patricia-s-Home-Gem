@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GRID_COLS, GRID_ROWS, ROOM_ZONES } from '../data/defaultHouse';
+import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS, SIZES } from '../data/defaultHouse';
 import {
   AvatarConfig,
   FurnitureItem,
@@ -18,11 +18,10 @@ export interface HouseSceneCallbacks {
   onRoomChange: (room: RoomId) => void;
 }
 
-const TILE_W = 48;
-const TILE_H = 24;
+const T = 32;
 
 const THEATER_STREAM_KEY = 'theater_stream_tex';
-const THEATER_VIDEO_W = 320;
+const THEATER_VIDEO_W = 420;
 const THEATER_VIDEO_H = 180;
 
 type LucyPose =
@@ -49,7 +48,7 @@ export class HouseScene extends Phaser.Scene {
     pantsColor: '#2b2d42',
   };
 
-  private localPos: GridPoint = { x: 12, y: 14 };
+  private localPos: GridPoint = { x: 22, y: 20 };
   private localAction: PlayerAction = 'idle';
   private localPath: GridPoint[] = [];
   private moveTimer = 0;
@@ -61,7 +60,7 @@ export class HouseScene extends Phaser.Scene {
 
   private lucyContainer?: Phaser.GameObjects.Container;
   private lucyBody?: Phaser.GameObjects.Graphics;
-  private lucyPos: GridPoint = { x: 10, y: 15 };
+  private lucyPos: GridPoint = { x: 23, y: 18 };
   private lucyPath: GridPoint[] = [];
   private lucyPose: LucyPose = 'idle';
   private lucyTimer = 0;
@@ -71,8 +70,8 @@ export class HouseScene extends Phaser.Scene {
   private readonly lucyStepMs = 220;
   private petState: PetState = {
     id: 'lucy',
-    grid_x: 10,
-    grid_y: 15,
+    grid_x: 23,
+    grid_y: 18,
     mood: 'happy',
     last_petted_at: new Date().toISOString(),
   };
@@ -113,6 +112,10 @@ export class HouseScene extends Phaser.Scene {
 
   // ─── Lifecycle ───────────────────────────────────────────────
 
+  preload() {
+    this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
+  }
+
   create() {
     this.computeOrigin();
     this.floorGraphics = this.add.graphics().setDepth(0);
@@ -151,8 +154,9 @@ export class HouseScene extends Phaser.Scene {
       this.walkTo(grid.x, grid.y, 'idle');
     });
 
+    this.fitCamera();
     this.scale.on('resize', () => {
-      this.computeOrigin();
+      this.fitCamera();
       this.rebuildStaticMap();
       this.renderFurniture();
       this.syncPlayerPosition();
@@ -182,10 +186,12 @@ export class HouseScene extends Phaser.Scene {
     if (!stream) {
       this.detachTheaterVideo();
       this.drawTheaterPlaceholder();
+      this.fitCamera();
       return;
     }
 
     this.attachTheaterVideo(stream);
+    this.fitCamera();
   }
 
   private ensureTheaterTexture() {
@@ -278,8 +284,8 @@ export class HouseScene extends Phaser.Scene {
         return;
       }
 
-      // Cover-fit
-      const scale = Math.max(THEATER_VIDEO_W / vw, THEATER_VIDEO_H / vh);
+      // Contain-fit: whole picture, no stretching
+      const scale = Math.min(THEATER_VIDEO_W / vw, THEATER_VIDEO_H / vh);
       const dw = vw * scale;
       const dh = vh * scale;
       const dx = (THEATER_VIDEO_W - dw) / 2;
@@ -301,41 +307,19 @@ export class HouseScene extends Phaser.Scene {
     if (!screenItem) return;
 
     const p = this.gridToScreen(screenItem.grid_x, screenItem.grid_y);
-    const x = Math.round(p.x);
-    const y = Math.round(p.y - 10);
+    const x = p.x + 3.5 * T;
+    const y = p.y;
     this.theaterScreenWorldPos = { x, y };
-
-    const depth = 12 + screenItem.grid_x + screenItem.grid_y;
-
-    // Outer wooden/purple bezel
-    if (!this.theaterFrameGfx) {
-      this.theaterFrameGfx = this.add.graphics().setDepth(depth);
-    }
-    this.theaterFrameGfx.clear().setDepth(depth);
-    this.theaterFrameGfx.fillStyle(0x2a1838, 1);
-    this.theaterFrameGfx.fillRoundedRect(x - 44, y - 56, 88, 52, 4);
-    this.theaterFrameGfx.lineStyle(2, 0x7c3aed, 0.95);
-    this.theaterFrameGfx.strokeRoundedRect(x - 44, y - 56, 88, 52, 4);
-    // Stand
-    this.theaterFrameGfx.fillStyle(0x1a1020, 1);
-    this.theaterFrameGfx.fillRect(x - 6, y - 4, 12, 8);
-
+    if (!this.theaterFrameGfx) this.theaterFrameGfx = this.add.graphics().setDepth(4);
+    const f = this.theaterFrameGfx.clear();
+    f.fillStyle(0x100c10).fillRect(x - 118, y - 6, 236, 108);
+    f.fillStyle(0x8e1f2f);
+    for (const cx of [x - 134, x + 118]) f.fillRect(cx, y - 8, 16, 112);
     if (!this.theaterScreenImage) {
       this.ensureTheaterTexture();
-      this.theaterScreenImage = this.add
-        .image(x, y - 8, THEATER_STREAM_KEY)
-        .setOrigin(0.5, 1)
-        .setDisplaySize(80, 44)
-        .setDepth(depth + 0.5);
-    } else {
-      this.theaterScreenImage.setPosition(x, y - 8).setDepth(depth + 0.5);
-    }
-
-    if (!this.theaterPlaceholder) {
-      this.theaterPlaceholder = this.add.graphics().setDepth(depth + 0.4);
-    } else {
-      this.theaterPlaceholder.setDepth(depth + 0.4);
-    }
+      this.theaterScreenImage = this.add.image(x, y, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDisplaySize(224, 96).setDepth(5);
+    } else this.theaterScreenImage.setPosition(x, y);
+    if (!this.theaterPlaceholder) this.theaterPlaceholder = this.add.graphics().setDepth(4.5);
 
     if (this.theaterHasVideoFrame && this.theaterStream) {
       this.theaterScreenImage.setVisible(true);
@@ -352,17 +336,8 @@ export class HouseScene extends Phaser.Scene {
     g.clear();
     g.setVisible(true);
 
-    g.fillStyle(0x0c1020, 1);
-    g.fillRect(x - 40, y - 52, 80, 44);
-    g.lineStyle(1, 0xa78bfa, 0.7);
-    g.strokeRect(x - 40, y - 52, 80, 44);
-    // Play diamond
-    g.fillStyle(0xa78bfa, 0.9);
-    g.fillTriangle(x - 6, y - 42, x - 6, y - 22, x + 12, y - 32);
-    // Soft glow bar
-    g.fillStyle(0x6d28d9, 0.35);
-    g.fillRect(x - 28, y - 16, 56, 3);
-
+    g.fillStyle(0xd9d2c4).fillRect(x - 112, y, 224, 96);
+    g.fillStyle(0x7a2e3a).fillTriangle(x - 12, y + 32, x - 12, y + 64, x + 18, y + 48);
     if (this.theaterScreenImage) this.theaterScreenImage.setVisible(false);
   }
 
@@ -400,7 +375,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setPetState(pet: PetState) {
     this.petState = pet;
-    this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
+    if (this.isWalkable(pet.grid_x, pet.grid_y)) this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
     if (pet.mood === 'purring') {
       this.lucyPose = 'purring';
       this.lucyTimer = 0;
@@ -448,7 +423,7 @@ export class HouseScene extends Phaser.Scene {
       }
       const pos = this.gridToScreen(p.grid_x, p.grid_y);
       c.setPosition(Math.round(pos.x), Math.round(pos.y));
-      c.setDepth(20 + p.grid_x + p.grid_y);
+      c.setDepth(11.1 + p.grid_y);
     }
     this.remoteContainers.forEach((c, id) => {
       if (!seen.has(id)) {
@@ -488,43 +463,52 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private computeOrigin() {
-    const w = this.scale.width || window.innerWidth || 1280;
-    this.originX = Math.max(280, Math.floor(w * 0.5));
-    this.originY = 80;
+    this.originX = 0;
+    this.originY = 0;
+  }
+
+  /** Fit the house; move in on the cinema while watching a share */
+  private fitCamera() {
+    const cam = this.cameras.main;
+    const { width, height } = this.scale;
+    const watching = !!this.theaterStream && this.lastRoom === 'theater';
+    const w = watching ? 11 * T : GRID_COLS * T;
+    const h = watching ? 10 * T : GRID_ROWS * T;
+    cam.setZoom(Math.min(width / w, height / h) * 0.94);
+    if (watching) cam.centerOn(5.5 * T, 5 * T);
+    else cam.centerOn(w / 2, h / 2);
   }
 
   private gridToScreen(gx: number, gy: number): { x: number; y: number } {
-    return {
-      x: this.originX + (gx - gy) * (TILE_W / 2),
-      y: this.originY + (gx + gy) * (TILE_H / 2),
-    };
+    return { x: this.originX + gx * T, y: this.originY + gy * T };
   }
 
   private screenToGrid(sx: number, sy: number): GridPoint {
-    const dx = sx - this.originX;
-    const dy = sy - this.originY;
-    const gx = Math.round((dx / (TILE_W / 2) + dy / (TILE_H / 2)) / 2);
-    const gy = Math.round((dy / (TILE_H / 2) - dx / (TILE_W / 2)) / 2);
-    return { x: gx, y: gy };
+    return { x: Math.floor(sx / T), y: Math.floor(sy / T) };
   }
 
   private inWalkableBounds(x: number, y: number): boolean {
-    return x >= 1 && y >= 4 && x < GRID_COLS - 1 && y < GRID_ROWS - 1;
+    return (
+      Object.values(ROOM_ZONES).some((z) => x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY) ||
+      DOORWAYS.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)
+    );
+  }
+
+  private size(f: FurnitureItem): [number, number] {
+    const [w, h] = SIZES[f.item_type] ?? [1, 1];
+    return [f.w ?? w, f.h ?? h];
   }
 
   private isCellOccupied(x: number, y: number, ignoreId?: string): boolean {
-    return this.furniture.some(
-      (f) => f.grid_x === x && f.grid_y === y && f.id !== ignoreId && f.item_type !== 'rug'
-    );
+    return this.furniture.some((f) => {
+      if (f.id === ignoreId || f.item_type === 'rug') return false;
+      const [w, h] = this.size(f);
+      return x >= f.grid_x && x < f.grid_x + w && y >= f.grid_y && y < f.grid_y + h;
+    });
   }
 
-  private isWalkable = (x: number, y: number): boolean => {
-    if (!this.inWalkableBounds(x, y)) return false;
-    // Rugs are walkable; solid furniture is not
-    return !this.furniture.some(
-      (f) => f.grid_x === x && f.grid_y === y && f.item_type !== 'rug'
-    );
-  };
+  private isWalkable = (x: number, y: number): boolean =>
+    this.inWalkableBounds(x, y) && !this.isCellOccupied(x, y);
 
   private detectRoom(x: number, y: number): RoomId {
     for (const [id, z] of Object.entries(ROOM_ZONES) as [RoomId, (typeof ROOM_ZONES)[RoomId]][]) {
@@ -535,52 +519,40 @@ export class HouseScene extends Phaser.Scene {
 
   private rebuildStaticMap() {
     if (!this.floorGraphics || !this.labelsLayer) return;
-    this.floorGraphics.clear();
+    const g = this.floorGraphics.clear();
     this.labelsLayer.removeAll(true);
-
-    const roomColors: Record<RoomId, number> = {
-      living: 0xe8d4a8,
-      kitchen: 0xf0e0c0,
-      bedroom: 0xe8c8d0,
-      library: 0xc8b090,
-      theater: 0x3a3450,
+    const look: Record<RoomId, number[]> = {
+      // floor, floor shade, wallpaper, wallpaper pattern
+      living: [0xc08247, 0xb47640, 0xe9d3a8, 0x9caf88],
+      kitchen: [0xf1e4c4, 0xd8c39a, 0xdfe3c8, 0x8fa878],
+      library: [0x6b4128, 0x5e3822, 0xcdb187, 0x6e4a32],
+      bedroom: [0xd29a5c, 0xc78f52, 0xf3d9d6, 0xd98c98],
+      theater: [0x4a1f2b, 0x421b26, 0x2b262d, 0x453c48],
     };
-
-    for (let y = 4; y < GRID_ROWS - 1; y++) {
-      for (let x = 1; x < GRID_COLS - 1; x++) {
-        const room = this.detectRoom(x, y);
-        const base = roomColors[room];
-        const shade =
-          (x + y) % 2 === 0 ? base : Phaser.Display.Color.ValueToColor(base).darken(8).color;
-        const p = this.gridToScreen(x, y);
-        this.floorGraphics.fillStyle(shade, 1);
-        this.floorGraphics.lineStyle(1, 0x2a2018, 0.35);
-        this.floorGraphics.beginPath();
-        this.floorGraphics.moveTo(p.x, p.y);
-        this.floorGraphics.lineTo(p.x + TILE_W / 2, p.y + TILE_H / 2);
-        this.floorGraphics.lineTo(p.x, p.y + TILE_H);
-        this.floorGraphics.lineTo(p.x - TILE_W / 2, p.y + TILE_H / 2);
-        this.floorGraphics.closePath();
-        this.floorGraphics.fillPath();
-        this.floorGraphics.strokePath();
+    (Object.keys(ROOM_ZONES) as RoomId[]).forEach((id) => {
+      const z = ROOM_ZONES[id];
+      const [a, b, wall, dot] = look[id];
+      const x0 = z.minX * T, y0 = z.minY * T, w = (z.maxX - z.minX + 1) * T, h = (z.maxY - z.minY + 1) * T;
+      g.fillStyle(0x5a3320).fillRect(x0 - 8, y0 - 2 * T - 8, w + 16, h + 2 * T + 16);
+      g.fillStyle(wall).fillRect(x0, y0 - 2 * T, w, 2 * T);
+      g.fillStyle(dot);
+      for (let x = x0 + 6; x < x0 + w - 4; x += 16) {
+        g.fillRect(x, y0 - 58, 3, 34);
+        g.fillRect(x + 7, y0 - 44, 3, 3);
       }
-    }
-
-    (Object.keys(ROOM_ZONES) as RoomId[]).forEach((roomId) => {
-      const z = ROOM_ZONES[roomId];
-      const center = this.gridToScreen((z.minX + z.maxX) / 2, z.minY + 0.15);
-      const label = this.add
-        .text(Math.round(center.x), Math.round(center.y - 16), z.name.toUpperCase(), {
-          fontFamily: 'monospace',
-          fontSize: '10px',
-          color: roomId === 'theater' ? '#fde68a' : '#3d2c2e',
-          backgroundColor: roomId === 'theater' ? '#1e1b2e99' : '#fff8ebcc',
-          padding: { x: 4, y: 2 },
-        })
-        .setOrigin(0.5);
-      this.labelsLayer!.add(label);
+      g.fillStyle(0x7a4a2a).fillRect(x0, y0 - 18, w, 18);
+      for (let y = z.minY; y <= z.maxY; y++)
+        for (let x = z.minX; x <= z.maxX; x++) {
+          const tile = id === 'kitchen';
+          g.fillStyle((tile ? (x + y) % 2 : y % 2) ? b : a).fillRect(x * T, y * T, T, T);
+          if (!tile && id !== 'theater') {
+            g.fillStyle(0x3a2012, 0.35).fillRect(x * T, y * T + T - 2, T, 2);
+            g.fillRect(x * T + ((x * 13 + y * 7) % T), y * T, 2, T);
+          }
+        }
     });
-
+    for (const [a, b, c, d] of DOORWAYS)
+      g.fillStyle(0xa8703c).fillRect(a * T, b * T, (c - a + 1) * T, (d - b + 1) * T);
     this.drawBeachWindow();
   }
 
@@ -588,8 +560,8 @@ export class HouseScene extends Phaser.Scene {
     if (!this.windowGraphics) return;
     this.windowGraphics.clear();
 
-    const p = this.gridToScreen(13.5, 10);
-    const w = 128;
+    const p = this.gridToScreen(22, 2.4);
+    const w = 56;
     const h = 40;
     const x = Math.round(p.x - w / 2);
     const y = Math.round(p.y - 58);
@@ -601,7 +573,7 @@ export class HouseScene extends Phaser.Scene {
       this.windowGraphics.fillStyle(0x6bb8f0, 1);
       this.windowGraphics.fillRect(x, y, w, Math.floor(h * 0.55));
       this.windowGraphics.fillStyle(0xf5c84a, 1);
-      this.windowGraphics.fillRect(x + w - 28, y + 8, 12, 12);
+      this.windowGraphics.fillRect(x + w - 18, y + 8, 12, 12);
       this.windowGraphics.fillStyle(0x1a8fd0, 1);
       this.windowGraphics.fillRect(x, y + Math.floor(h * 0.55), w, Math.floor(h * 0.25));
       this.windowGraphics.fillStyle(0xf5ecd8, 1);
@@ -612,8 +584,8 @@ export class HouseScene extends Phaser.Scene {
       this.windowGraphics.fillStyle(0xf0e8a0, 1);
       this.windowGraphics.fillRect(x + 20, y + 10, 10, 10);
       this.windowGraphics.fillStyle(0xffffff, 1);
-      this.windowGraphics.fillRect(x + 50, y + 8, 2, 2);
-      this.windowGraphics.fillRect(x + 80, y + 16, 2, 2);
+      this.windowGraphics.fillRect(x + 36, y + 8, 2, 2);
+      this.windowGraphics.fillRect(x + 44, y + 16, 2, 2);
       this.windowGraphics.fillStyle(0x1a3050, 1);
       this.windowGraphics.fillRect(x, y + Math.floor(h * 0.65), w, Math.floor(h * 0.2));
       this.windowGraphics.fillStyle(0xb8c4d0, 1);
@@ -628,26 +600,11 @@ export class HouseScene extends Phaser.Scene {
     this.furnitureContainers.clear();
 
     for (const item of this.furniture) {
-      // Cinema screen visual is handled by layoutTheaterScreen (video layer)
       if (item.item_type === 'cinema_screen') {
-        // Still register a clickable hit area
         const p = this.gridToScreen(item.grid_x, item.grid_y);
-        const hit = this.add.container(Math.round(p.x), Math.round(p.y - 20));
-        const g = this.add.graphics();
-        g.fillStyle(0xffffff, 0.001);
-        g.fillRect(-42, -40, 84, 56);
-        hit.add(g);
-        hit.setSize(84, 56);
-        hit.setDepth(11 + item.grid_x + item.grid_y);
-        hit.setInteractive(
-          new Phaser.Geom.Rectangle(-42, -40, 84, 56),
-          Phaser.Geom.Rectangle.Contains
-        );
-        hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-          pointer.event?.stopPropagation?.();
-          this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y);
-        });
-        if (this.buildMode) this.enableDrag(hit, item);
+        const hit = this.add.container(p.x, p.y).setDepth(6);
+        hit.setInteractive(new Phaser.Geom.Rectangle(0, 0, 7 * T, 3 * T), Phaser.Geom.Rectangle.Contains);
+        hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y));
         this.furnitureContainers.set(item.id, hit);
         continue;
       }
@@ -661,141 +618,163 @@ export class HouseScene extends Phaser.Scene {
 
   private drawFurnitureItem(item: FurnitureItem): Phaser.GameObjects.Container {
     const p = this.gridToScreen(item.grid_x, item.grid_y);
-    const c = this.add.container(Math.round(p.x), Math.round(p.y));
+    const c = this.add.container(p.x, p.y);
     const g = this.add.graphics();
-    const depth = 10 + item.grid_x + item.grid_y;
-    c.setDepth(depth);
-
     const type = item.item_type;
-    // Simple isometric-ish props
+    const [tw, th] = this.size(item);
+    const W = tw * T, H = th * T;
+    c.setDepth(type === 'rug' ? 3 : 10 + item.grid_y + th);
+    // outlined block with a top highlight
+    const r = (x: number, y: number, w: number, h: number, col: number) => {
+      g.fillStyle(0x2e1a12).fillRect(x, y, w, h);
+      g.fillStyle(col).fillRect(x + 2, y + 2, w - 4, h - 4);
+      g.fillStyle(0xffffff, 0.2).fillRect(x + 2, y + 2, w - 4, 2);
+    };
+    const dot = (x: number, y: number, rad: number, col: number) => g.fillStyle(col).fillCircle(x, y, rad);
+    const glow = (x: number, y: number) => {
+      g.fillStyle(0xffd27a, 0.12).fillCircle(x, y, 34);
+      g.fillStyle(0xffd27a, 0.2).fillCircle(x, y, 18);
+    };
+    const lamp = (x: number, y: number) => {
+      glow(x, y);
+      r(x - 2, y, 5, 16, 0x6b4128);
+      r(x - 9, y - 10, 19, 12, 0xffd98a);
+    };
+    const plant = (x: number, y: number) => {
+      for (const [dx, dy] of [[-8, -6], [8, -8], [0, -17], [-5, -13], [6, -2]]) {
+        dot(x + dx, y + dy, 8, 0x25502f);
+        dot(x + dx - 1, y + dy - 2, 5, 0x4f8a4b);
+      }
+      r(x - 8, y, 16, 13, 0xbd6a45);
+    };
+    const books = (x: number, y: number, n: number) => {
+      const cols = [0x9e3b3b, 0x3f6b8a, 0xd1a13a, 0x57794a, 0x7d5a8c];
+      for (let i = 0; i < n; i++) r(x + i * 6, y + (i % 3) * 2, 7, 15 - (i % 3) * 2, cols[i % 5]);
+    };
     switch (type) {
-      case 'sofa':
-        g.fillStyle(0xc47a6a, 1);
-        g.fillRect(-22, -10, 44, 16);
-        g.fillStyle(0xa85a4c, 1);
-        g.fillRect(-22, -18, 10, 10);
-        g.fillRect(12, -18, 10, 10);
+      case 'sofa': {
+        const lib = item.room === 'library';
+        const col = lib ? 0xe6cfae : 0xc9818a;
+        r(0, 14, W, H - 18, col);
+        r(8, 6, W / 2 - 8, 30, col); r(W / 2, 6, W / 2 - 8, 30, col);
+        r(0, 18, 14, H - 20, col); r(W - 14, 18, 14, H - 20, col);
+        r(8, 34, W - 16, H - 38, lib ? 0xd4b48e : 0xb06a75);
+        r(20, 18, 22, 18, 0x9caf88); r(W - 44, 18, 22, 18, 0xf0e0bc);
+        r(W - 16, 20, 15, 30, 0x8e3b46);
+        r(6, H - 5, 8, 7, 0x6b4128); r(W - 14, H - 5, 8, 7, 0x6b4128);
         break;
-      case 'coffee_table':
-        g.fillStyle(0x8b5a2b, 1);
-        g.fillRect(-12, -4, 24, 12);
+      }
+      case 'tv': {
+        r(4, 0, W - 8, 46, 0x1d1b20);
+        if (this.textures.exists('tv_picture')) c.add([g, this.add.image(W / 2, 23, 'tv_picture').setDisplaySize(W - 18, 38)]);
+        else {
+          // original placeholder scene
+          g.fillStyle(0x8cc7d8).fillRect(9, 4, W - 18, 38);
+          dot(32, 16, 7, 0xffe28a);
+          g.fillStyle(0x5f8f4e).fillEllipse(38, 40, 60, 22).fillEllipse(92, 42, 70, 18);
+          r(80, 18, 12, 22, 0xd9c7b0); r(96, 24, 10, 16, 0xd9c7b0);
+          g.fillStyle(0x9e3b3b).fillTriangle(78, 19, 86, 8, 94, 19).fillTriangle(94, 25, 101, 17, 108, 25);
+        }
+        const m = this.add.graphics();
+        m.fillStyle(0x2e1a12).fillRect(0, 47, W, 17);
+        m.fillStyle(0x8a5530).fillRect(2, 49, W - 4, 13);
+        for (const x of [8, W - 20]) m.fillStyle(0x2a2630).fillRect(x, 40, 12, 14);
+        m.fillStyle(0xd1a13a).fillRect(40, 54, 8, 3).fillRect(W - 48, 54, 8, 3);
+        c.add(m);
         break;
-      case 'tv_stand':
-        g.fillStyle(0x3d2c2e, 1);
-        g.fillRect(-16, -8, 32, 14);
-        g.fillStyle(0x111827, 1);
-        g.fillRect(-12, -22, 24, 14);
-        break;
-      case 'plant':
-        g.fillStyle(0x8b5a2b, 1);
-        g.fillRect(-5, 0, 10, 8);
-        g.fillStyle(0x3d8b5a, 1);
-        g.fillCircle(0, -8, 10);
-        break;
-      case 'dining_table':
-        g.fillStyle(0xa67c52, 1);
-        g.fillRect(-16, -6, 32, 14);
-        break;
-      case 'chair':
-      case 'reading_chair':
-      case 'theater_seat':
-        g.fillStyle(type === 'theater_seat' ? 0x5b21b6 : 0x7c5c4a, 1);
-        g.fillRect(-8, -6, 16, 12);
-        g.fillRect(-8, -14, 16, 8);
-        break;
-      case 'stove':
-        g.fillStyle(0x6b7280, 1);
-        g.fillRect(-12, -10, 24, 16);
-        g.fillStyle(0xef4444, 1);
-        g.fillCircle(-5, -4, 3);
-        g.fillCircle(5, -4, 3);
-        break;
-      case 'fridge':
-        g.fillStyle(0xe5e7eb, 1);
-        g.fillRect(-10, -24, 20, 32);
-        g.fillStyle(0x9ca3af, 1);
-        g.fillRect(6, -10, 2, 8);
+      }
+      case 'rug':
+        g.fillStyle(0x7d2f3a).fillRect(2, 2, W - 4, H - 4);
+        g.fillStyle(0xe8d3a6).fillRect(8, 8, W - 16, H - 16);
+        g.fillStyle(0x93404a).fillRect(12, 12, W - 24, H - 24);
+        for (let x = 26; x < W - 20; x += 24)
+          for (let y = 24; y < H - 16; y += 24) { dot(x, y, 5, 0xd1a13a); dot(x, y, 2, 0xf3d9d6); }
         break;
       case 'bed':
-        g.fillStyle(0xf8fafc, 1);
-        g.fillRect(-18, -12, 36, 20);
-        g.fillStyle(0x93c5fd, 1);
-        g.fillRect(-18, -16, 36, 8);
-        break;
-      case 'nightstand':
-        g.fillStyle(0x92400e, 1);
-        g.fillRect(-8, -8, 16, 14);
-        break;
-      case 'wardrobe':
-        g.fillStyle(0x78350f, 1);
-        g.fillRect(-14, -28, 28, 36);
-        g.lineStyle(1, 0x451a03, 1);
-        g.strokeRect(-14, -28, 28, 36);
-        g.lineBetween(0, -28, 0, 8);
+        r(0, 0, W, 26, 0x6b4128); r(4, 18, W - 8, H - 20, 0xf4ead2);
+        r(10, 24, 34, 18, 0xffffff); r(W - 44, 24, 34, 18, 0xffffff);
+        r(4, 46, W - 8, H - 50, 0xc9818a); r(4, H - 24, W - 8, 12, 0x9caf88);
         break;
       case 'bookshelf_classics':
-        g.fillStyle(0x5c4033, 1);
-        g.fillRect(-14, -28, 28, 36);
-        g.fillStyle(0xdc2626, 1);
-        g.fillRect(-12, -24, 6, 10);
-        g.fillStyle(0x2563eb, 1);
-        g.fillRect(-4, -24, 6, 10);
-        g.fillStyle(0xca8a04, 1);
-        g.fillRect(4, -24, 6, 10);
-        g.fillStyle(0x16a34a, 1);
-        g.fillRect(-12, -10, 6, 10);
-        g.fillStyle(0x7c3aed, 1);
-        g.fillRect(-4, -10, 6, 10);
+        r(0, 0, W, H, 0x6b4128);
+        for (let y = 5; y < H - 16; y += 19) { books(6, y, 7); dot(W - 11, y + 9, 5, 0xbd6a45); r(3, y + 15, W - 6, 5, 0x8a5530); }
+        break;
+      case 'fireplace':
+        glow(W / 2, H - 12);
+        r(4, 6, W - 8, H - 6, 0xa85a44);
+        for (let y = 16; y < H; y += 9) g.fillStyle(0xe0b8a0, 0.5).fillRect(8, y, W - 16, 1);
+        r(0, 4, W, 10, 0x6b4128); r(24, 24, W - 48, H - 24, 0x241310);
+        g.fillStyle(0xe8622c).fillTriangle(32, H - 3, 46, 30, 60, H - 3);
+        g.fillStyle(0xffc23e).fillTriangle(40, H - 3, 52, 38, 66, H - 3);
+        r(10, -6, 7, 11, 0xf4ead2); r(W - 17, -6, 7, 11, 0xf4ead2); dot(W / 2, -2, 8, 0xd1a13a);
+        break;
+      case 'coffee_table':
+      case 'dining_table':
+        r(5, H - 12, 6, 14, 0x4a2a1a); r(W - 11, H - 12, 6, 14, 0x4a2a1a);
+        r(0, 4, W, H - 12, 0x8a5530);
+        r(W / 2 - 10, 6, 20, H - 16, 0xe8d3a6);
+        dot(14, H / 2, 6, 0xf4ead2); dot(W - 14, H / 2, 6, 0xf4ead2);
+        dot(W / 2, H / 2 - 8, 5, 0xe59aa6); dot(W / 2 + 5, H / 2 - 4, 4, 0xffd98a);
+        break;
+      case 'reading_chair':
+      case 'theater_seat': {
+        const col = type === 'theater_seat' ? 0xa22c36 : 0x7f9670;
+        r(6, 4, W - 12, 34, col); r(0, 22, 14, H - 24, col); r(W - 14, 22, 14, H - 24, col);
+        r(12, 32, W - 24, H - 36, col); dot(7, 27, 4, 0x1d1b20); dot(W - 7, 27, 4, 0x1d1b20);
+        break;
+      }
+      case 'chair': r(6, 2, 20, 18, 0x6b4128); r(4, 16, 24, 14, 0xbd6a45); break;
+      case 'stove':
+        r(0, -4, W, H + 4, 0xb8bcc0);
+        for (const [x, y] of [[9, 3], [23, 3], [9, 12], [23, 12]]) dot(x, y, 4, 0x2a2630);
+        r(5, 18, 22, 11, 0x3a3038); r(10, -12, 13, 12, 0x9e3b3b);
+        break;
+      case 'sink':
+      case 'counter':
+        r(0, 8, W, H - 8, 0x8fa878); r(0, 0, W, 12, 0xb9804a);
+        for (let x = 10; x < W; x += 32) r(x, 17, 12, 5, 0xd1a13a);
+        if (type === 'sink') { r(5, 1, 22, 9, 0xcfd8dc); r(14, -10, 5, 12, 0xcfd8dc); }
+        else { r(6, -12, 14, 14, 0x3a3038); r(W - 22, -8, 16, 11, 0xf4ead2); if (W > 70) plant(W / 2, -10); }
+        break;
+      case 'fridge':
+        r(2, 0, W - 4, H, 0xe9e4da); r(2, 24, W - 4, 3, 0xb8bcc0); r(22, 30, 4, 16, 0x8a8f94);
+        dot(10, 10, 3, 0x9e3b3b); dot(18, 15, 3, 0x3f6b8a); r(8, 36, 11, 13, 0xffd98a);
+        break;
+      case 'wardrobe':
+        r(0, -8, W, H + 8, 0x8a5530); r(W / 2 - 1, -4, 3, H, 0x4a2a1a);
+        dot(W / 2 - 6, H / 2, 2, 0xd1a13a); dot(W / 2 + 6, H / 2, 2, 0xd1a13a);
         break;
       case 'desk':
-        g.fillStyle(0x92400e, 1);
-        g.fillRect(-18, -8, 36, 14);
-        g.fillRect(-16, 4, 4, 8);
-        g.fillRect(12, 4, 4, 8);
+        r(0, 4, W, 20, 0x8a5530); r(3, 22, 6, 10, 0x4a2a1a); r(W - 9, 22, 6, 10, 0x4a2a1a);
+        r(10, 7, 22, 12, 0xf4ead2); lamp(W - 14, -2);
         break;
+      case 'nightstand':
+      case 'side_table':
+        r(2, 10, 28, 20, 0x8a5530); r(12, 18, 8, 4, 0xd1a13a); lamp(12, -4); r(20, 3, 9, 9, 0xf4ead2);
+        break;
+      case 'lamp': glow(16, -6); r(14, -4, 5, 32, 0x6b4128); r(5, -16, 23, 16, 0xffd98a); break;
+      case 'plant': plant(16, 17); break;
       case 'popcorn_stand':
-        g.fillStyle(0xfbbf24, 1);
-        g.fillRect(-10, -16, 20, 22);
-        g.fillStyle(0xef4444, 1);
-        g.fillRect(-10, -16, 20, 4);
+        r(2, -10, 28, 40, 0xc0392b); r(6, -5, 20, 17, 0xcfe8ee);
+        for (let i = 0; i < 6; i++) dot(10 + (i % 3) * 6, 5 + Math.floor(i / 3) * 4, 3, 0xffe28a);
         break;
-      case 'rug':
-        g.fillStyle(0xc4a484, 0.85);
-        g.fillEllipse(0, 4, 40, 18);
-        break;
-      case 'lamp':
-        g.fillStyle(0x44403c, 1);
-        g.fillRect(-2, -4, 4, 14);
-        g.fillStyle(0xfde68a, 1);
-        g.fillCircle(0, -12, 8);
-        break;
-      default:
-        g.fillStyle(0x78716c, 1);
-        g.fillRect(-10, -8, 20, 14);
+      case 'painting':
+        r(1, 2, 30, 26, 0xd1a13a); r(5, 6, 22, 18, 0x8cc7d8); g.fillStyle(0x57794a).fillEllipse(16, 21, 20, 8); break;
+      case 'clock': dot(16, 14, 12, 0x6b4128); dot(16, 14, 9, 0xf4ead2); r(15, 7, 3, 9, 0x2e1a12); r(15, 13, 9, 3, 0x2e1a12); break;
+      case 'sconce': glow(16, 16); r(11, 8, 11, 12, 0xffd98a); r(13, 20, 7, 5, 0xd1a13a); break;
+      case 'shelf':
+        r(0, 22, 64, 6, 0x8a5530); books(4, 7, 4); dot(36, 16, 6, 0xf4ead2); r(48, 8, 11, 14, 0xbd6a45); break;
+      case 'console': r(0, 12, 32, 16, 0x8a5530); dot(10, 8, 5, 0x3f6b8a); r(18, -4, 9, 16, 0xf4ead2); break;
+      case 'shoe_rack': r(1, 10, 30, 20, 0x8a5530); r(5, 14, 10, 6, 0x3a3038); r(18, 22, 10, 6, 0x9e3b3b); break;
+      case 'coat_rack': r(14, -18, 5, 46, 0x6b4128); r(3, -12, 14, 26, 0x3f6b8a); r(17, -8, 12, 24, 0xbd6a45); break;
+      case 'door': r(2, 0, W - 4, 24, 0x6b4128); dot(W - 14, 12, 3, 0xd1a13a); break;
+      case 'cat_tree': r(12, 8, 9, H - 14, 0xd9c7b0); r(0, 0, 32, 12, 0x9caf88); r(2, H - 12, 28, 12, 0x9caf88); dot(27, 20, 5, 0xe59aa6); break;
+      case 'cat_bed': g.fillStyle(0xbd6a45).fillEllipse(W / 2, 17, 56, 28); g.fillStyle(0xf3d9d6).fillEllipse(W / 2, 17, 40, 18); break;
+      case 'bowls': dot(9, 20, 8, 0x3f6b8a); dot(9, 19, 4, 0xbd6a45); dot(24, 20, 8, 0x9e3b3b); dot(24, 19, 4, 0x8cc7d8); break;
     }
+    if (!c.exists(g)) c.addAt(g, 0);
 
-    c.add(g);
-
-    if (item.label) {
-      const t = this.add
-        .text(0, 14, item.label, {
-          fontFamily: 'monospace',
-          fontSize: '8px',
-          color: '#fff8eb',
-          backgroundColor: '#00000066',
-          padding: { x: 2, y: 1 },
-        })
-        .setOrigin(0.5, 0);
-      c.add(t);
-    }
-
-    const hitW = 40;
-    const hitH = 36;
-    c.setSize(hitW, hitH);
-    c.setInteractive(
-      new Phaser.Geom.Rectangle(-hitW / 2, -hitH / 2, hitW, hitH),
-      Phaser.Geom.Rectangle.Contains
-    );
+    c.setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), Phaser.Geom.Rectangle.Contains);
 
     c.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.dragItemId) return;
@@ -805,7 +784,7 @@ export class HouseScene extends Phaser.Scene {
       }
     });
 
-    if (this.buildMode) this.enableDrag(c, item);
+    if (this.buildMode && this.inWalkableBounds(item.grid_x, item.grid_y)) this.enableDrag(c, item);
 
     return c;
   }
@@ -823,16 +802,16 @@ export class HouseScene extends Phaser.Scene {
     container.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number, dragY: number) => {
       container.x = dragX;
       container.y = dragY;
-      const g = this.screenToGrid(dragX, dragY);
+      const g = this.screenToGrid(dragX + T / 2, dragY + T / 2);
       const free =
-        this.inWalkableBounds(g.x, g.y) && !this.isCellOccupied(g.x, g.y, item.id);
+        this.canPlace(item, g.x, g.y);
       container.setAlpha(free ? 0.85 : 0.4);
     });
 
     container.on('dragend', () => {
-      const g = this.screenToGrid(container.x, container.y);
+      const g = this.screenToGrid(container.x + T / 2, container.y + T / 2);
       const free =
-        this.inWalkableBounds(g.x, g.y) && !this.isCellOccupied(g.x, g.y, item.id);
+        this.canPlace(item, g.x, g.y);
 
       if (free) {
         const room = this.detectRoom(g.x, g.y);
@@ -850,6 +829,14 @@ export class HouseScene extends Phaser.Scene {
       this.dragItemId = null;
       this.renderFurniture();
     });
+  }
+
+  private canPlace(item: FurnitureItem, x: number, y: number): boolean {
+    const [w, h] = this.size(item);
+    for (let dx = 0; dx < w; dx++)
+      for (let dy = 0; dy < h; dy++)
+        if (!this.inWalkableBounds(x + dx, y + dy) || this.isCellOccupied(x + dx, y + dy, item.id)) return false;
+    return true;
   }
 
   // ─── Player ──────────────────────────────────────────────────
@@ -906,7 +893,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.playerContainer) return;
     const p = this.gridToScreen(this.localPos.x, this.localPos.y);
     this.playerContainer.setPosition(Math.round(p.x), Math.round(p.y));
-    this.playerContainer.setDepth(20 + this.localPos.x + this.localPos.y);
+    this.playerContainer.setDepth(11.1 + this.localPos.y);
   }
 
   private walkTo(tx: number, ty: number, endAction: PlayerAction) {
@@ -936,6 +923,7 @@ export class HouseScene extends Phaser.Scene {
     if (room !== this.lastRoom) {
       this.lastRoom = room;
       this.callbacks?.onRoomChange(room);
+      this.fitCamera();
     }
   }
 
@@ -967,6 +955,7 @@ export class HouseScene extends Phaser.Scene {
     if (room !== this.lastRoom) {
       this.lastRoom = room;
       this.callbacks?.onRoomChange(room);
+      this.fitCamera();
     }
   }
 
@@ -994,7 +983,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.lucyContainer) return;
     const p = this.gridToScreen(this.lucyPos.x, this.lucyPos.y);
     this.lucyContainer.setPosition(Math.round(p.x), Math.round(p.y));
-    this.lucyContainer.setDepth(19 + this.lucyPos.x + this.lucyPos.y);
+    this.lucyContainer.setDepth(11.05 + this.lucyPos.y);
   }
 
   private drawLucyPose() {
@@ -1084,8 +1073,8 @@ export class HouseScene extends Phaser.Scene {
         this.lucyPath = path.slice(0, Math.min(path.length, 8));
       } else if (roll < 0.6) {
         this.lucyPose = 'walking';
-        const tx = Phaser.Math.Clamp(this.lucyPos.x + Phaser.Math.Between(-3, 3), 2, GRID_COLS - 3);
-        const ty = Phaser.Math.Clamp(this.lucyPos.y + Phaser.Math.Between(-3, 3), 5, GRID_ROWS - 3);
+        const tx = Phaser.Math.Clamp(this.lucyPos.x + Phaser.Math.Between(-3, 3), 11, 26);
+        const ty = Phaser.Math.Clamp(this.lucyPos.y + Phaser.Math.Between(-3, 3), 13, 21);
         this.lucyPath = findPathAStar(this.lucyPos, { x: tx, y: ty }, this.isWalkable);
       } else if (roll < 0.75) {
         this.lucyPose = 'sitting';

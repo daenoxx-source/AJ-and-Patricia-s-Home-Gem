@@ -43,8 +43,8 @@ export default function App() {
   );
   const [petState, setPetState] = useState<PetState>({
     id: 'lucy',
-    grid_x: 10,
-    grid_y: 15,
+    grid_x: 23,
+    grid_y: 18,
     mood: 'happy',
     last_petted_at: new Date().toISOString(),
   });
@@ -155,8 +155,8 @@ export default function App() {
             peerId: myPeerId,
             config: latestRef.current.avatar,
             room: latestRef.current.currentRoom,
-            grid_x: 12,
-            grid_y: 14,
+            grid_x: 22,
+            grid_y: 20,
             action: 'idle' as PlayerAction,
           });
         }
