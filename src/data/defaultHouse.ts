@@ -25,7 +25,7 @@ export const SIZES: Partial<Record<FurnitureItem['item_type'], [number, number]>
   tv: [4, 2], sofa: [4, 2], coffee_table: [2, 1], rug: [3, 2], cat_tree: [1, 2], cat_bed: [2, 1],
   door: [2, 1], fridge: [1, 2], dining_table: [3, 2], cinema_screen: [7, 3], theater_seat: [2, 2],
   bookshelf_classics: [2, 2], fireplace: [3, 2], desk: [2, 1], bed: [3, 3], wardrobe: [1, 2],
-  reading_chair: [2, 2],
+  reading_chair: [2, 2], island: [2, 1],
 };
 
 export const DEFAULT_FURNITURE: FurnitureItem[] = [
@@ -81,8 +81,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v2_library_2', room: 'library', item_type: 'fireplace', grid_x: 14, grid_y: 2, rotation: 0 },
   { id: 'v2_library_3', room: 'library', item_type: 'rug', grid_x: 13, grid_y: 4, rotation: 0, w: 5, h: 4 },
   { id: 'v2_library_4', room: 'library', item_type: 'coffee_table', grid_x: 14, grid_y: 5, rotation: 0 },
-  { id: 'v2_library_5', room: 'library', item_type: 'sofa', grid_x: 14, grid_y: 7, rotation: 0, w: 3, h: 2 },
-  { id: 'v2_library_6', room: 'library', item_type: 'reading_chair', grid_x: 11, grid_y: 5, rotation: 0 },
+  { id: 'v3_library_5', room: 'library', item_type: 'sofa', grid_x: 11, grid_y: 4, rotation: 0, w: 3, h: 2 },
+  { id: 'v3_library_6', room: 'library', item_type: 'reading_chair', grid_x: 11, grid_y: 6, rotation: 0 },
   { id: 'v2_library_7', room: 'library', item_type: 'desk', grid_x: 17, grid_y: 7, rotation: 0 },
   { id: 'v2_library_8', room: 'library', item_type: 'chair', grid_x: 17, grid_y: 8, rotation: 0 },
   { id: 'v2_library_9', room: 'library', item_type: 'lamp', grid_x: 18, grid_y: 5, rotation: 0 },
@@ -99,6 +99,21 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v2_bedroom_8', room: 'bedroom', item_type: 'counter', grid_x: 22, grid_y: 8, rotation: 0, w: 2, h: 1 },
   { id: 'v2_bedroom_9', room: 'bedroom', item_type: 'painting', grid_x: 24, grid_y: 1, rotation: 0 },
   { id: 'v2_bedroom_10', room: 'bedroom', item_type: 'plant', grid_x: 20, grid_y: 9, rotation: 0 },
+  { id: 'v3_0', room: 'library', item_type: 'side_table', grid_x: 14, grid_y: 4, rotation: 0 },
+  { id: 'v3_1', room: 'library', item_type: 'basket', grid_x: 13, grid_y: 3, rotation: 0 },
+  { id: 'v3_2', room: 'library', item_type: 'ottoman', grid_x: 12, grid_y: 8, rotation: 0 },
+  { id: 'v3_3', room: 'library', item_type: 'painting', grid_x: 11, grid_y: 1, rotation: 0 },
+  { id: 'v3_4', room: 'bedroom', item_type: 'bench', grid_x: 22, grid_y: 6, rotation: 0, w: 3, h: 1 },
+  { id: 'v3_5', room: 'bedroom', item_type: 'tall_plant', grid_x: 26, grid_y: 9, rotation: 0 },
+  { id: 'v3_6', room: 'kitchen', item_type: 'island', grid_x: 7, grid_y: 15, rotation: 0 },
+  { id: 'v3_7', room: 'kitchen', item_type: 'stool', grid_x: 7, grid_y: 16, rotation: 0 },
+  { id: 'v3_8', room: 'kitchen', item_type: 'herbs', grid_x: 9, grid_y: 11, rotation: 0 },
+  { id: 'v3_9', room: 'kitchen', item_type: 'cat_bed', grid_x: 2, grid_y: 21, rotation: 0 },
+  { id: 'v3_10', room: 'living', item_type: 'side_table', grid_x: 19, grid_y: 20, rotation: 0 },
+  { id: 'v3_11', room: 'living', item_type: 'rack', grid_x: 20, grid_y: 14, rotation: 0 },
+  { id: 'v3_12', room: 'living', item_type: 'tall_plant', grid_x: 14, grid_y: 13, rotation: 0 },
+  { id: 'v3_13', room: 'living', item_type: 'bench', grid_x: 25, grid_y: 21, rotation: 0 },
+  { id: 'v3_14', room: 'living', item_type: 'plant', grid_x: 26, grid_y: 20, rotation: 0 },
 ];
 
 /** Runtime guard — throws in dev if two items share a cell */

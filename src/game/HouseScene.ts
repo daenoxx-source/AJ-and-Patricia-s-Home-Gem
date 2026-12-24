@@ -18,9 +18,11 @@ export interface HouseSceneCallbacks {
   onFurnitureMoved: (item: FurnitureItem) => void;
   onRoomChange: (room: RoomId) => void;
   onNearby: (actions: string[]) => void;
+  onJump: () => void;
 }
 
 const T = 32;
+const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman'];
 
 const THEATER_STREAM_KEY = 'theater_stream_tex';
 const THEATER_VIDEO_W = 1280;
@@ -79,11 +81,9 @@ export class HouseScene extends Phaser.Scene {
     last_petted_at: new Date().toISOString(),
   };
 
-  private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keyW?: Phaser.Input.Keyboard.Key;
-  private keyA?: Phaser.Input.Keyboard.Key;
-  private keyS?: Phaser.Input.Keyboard.Key;
-  private keyD?: Phaser.Input.Keyboard.Key;
+  private keys?: Record<string, Phaser.Input.Keyboard.Key>;
+  private pad = { x: 0, y: 0 };
+  private overview = false;
   private wasdCooldown = 0;
 
   private buildMode = false;
@@ -387,7 +387,7 @@ export class HouseScene extends Phaser.Scene {
     const list: string[] = [];
     if (!this.cinema) {
       if (Math.abs(this.lucyPos.x - this.localPos.x) + Math.abs(this.lucyPos.y - this.localPos.y) <= 2.5) list.push('pet');
-      if (this.near(['sofa', 'chair', 'reading_chair'])) list.push('sit');
+      if (this.near(SEATS)) list.push('sit');
       if (this.near(['bed'])) list.push('lie');
       if (this.near(['stove'])) list.push('cook');
       if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
@@ -408,7 +408,7 @@ export class HouseScene extends Phaser.Scene {
       if (!p) return false;
       spot = i ? [this.localPos.x, this.localPos.y] : [p.grid_x - 0.45, p.grid_y];
     } else {
-      const f = this.near(kind === 'sit' ? ['sofa', 'chair', 'reading_chair'] : kind === 'lie' ? ['bed'] : ['stove']);
+      const f = this.near(kind === 'sit' ? SEATS : kind === 'lie' ? ['bed'] : ['stove']);
       if (!f) return false;
       const [w, h] = this.size(f);
       if (kind === 'cook') spot = [f.grid_x, f.grid_y + 1];
@@ -424,6 +424,7 @@ export class HouseScene extends Phaser.Scene {
     this.callbacks?.onMovePlayer(spot[0], spot[1], kind);
     this.lastRoom = this.detectRoom(Math.round(spot[0]), Math.round(spot[1]));
     this.callbacks?.onRoomChange(this.lastRoom);
+    this.fitCamera();
     if (couple) this.spawnHeartBurst((spot[0] + 0.5) * T, spot[1] * T - 10);
     return true;
   }
@@ -534,7 +535,7 @@ export class HouseScene extends Phaser.Scene {
     const home = this.avatarCopies.get(peerId ?? 'me');
     const host = this.cinema && home?.active ? home : target;
     const bubble = this.add.container(0, -40, [g, face, label]);
-    if (host === target) bubble.setScale(1);
+    if (host === target) bubble.setScale(Math.min(1, 1.2 / this.cameras.main.zoom));
     else {
       bubble.setScale(1 / host.scale);
       bubble.setPosition(((peerId ? 1 : -1) * (w / 2 + 40)) / host.scale, 0);
@@ -589,12 +590,54 @@ export class HouseScene extends Phaser.Scene {
   // ─── Grid / map helpers ──────────────────────────────────────
 
   private setupKeyboard() {
-    if (!this.input.keyboard) return;
-    this.cursors = this.input.keyboard.createCursorKeys();
-    this.keyW = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W);
-    this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
-    this.keyS = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S);
-    this.keyD = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    kb.disableGlobalCapture();
+    this.keys = kb.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT', space: 'SPACE', shift: 'SHIFT' }, false) as Record<string, Phaser.Input.Keyboard.Key>;
+    kb.on('keydown-SPACE', () => !this.typing() && this.callbacks?.onJump());
+  }
+
+  private typing() {
+    return ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
+  }
+
+  /** on-screen arrows */
+  public setPad(dx: number, dy: number) {
+    this.pad = { x: dx, y: dy };
+    if (dx || dy) this.wasdCooldown = Math.min(this.wasdCooldown, 0);
+  }
+
+  public toggleMap() {
+    this.overview = !this.overview;
+    this.fitCamera();
+  }
+
+  /** jump, wave or dance */
+  public emote(kind: string, peerId?: string) {
+    const c = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
+    if (!c || this.cinema) return;
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    this.tweens.killTweensOf(body);
+    body.setY(10).setFlipX(false);
+    if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
+    if (kind === 'dance')
+      this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });
+    if (kind === 'wave') {
+      const hand = this.add.text(12, -34, '👋', { fontSize: '14px' }).setOrigin(0.5, 1);
+      c.add(hand);
+      this.tweens.add({ targets: hand, angle: 30, duration: 180, yoyo: true, repeat: 4, onComplete: () => hand.destroy() });
+    }
+  }
+
+  private enter(x: number, y: number) {
+    const found = (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
+      const z = ROOM_ZONES[id];
+      return x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY;
+    });
+    if (!found || found === this.lastRoom) return; // stairs keep the current view
+    this.lastRoom = found;
+    this.callbacks?.onRoomChange(found);
+    this.fitCamera();
   }
 
   private computeOrigin() {
@@ -624,8 +667,14 @@ export class HouseScene extends Phaser.Scene {
         this.lastRoom = this.detectRoom(this.localPos.x, this.localPos.y);
         this.callbacks?.onRoomChange(this.lastRoom);
       }
-      cam.setZoom(Math.min(width / (GRID_COLS * T), height / (GRID_ROWS * T)) * 0.94);
-      cam.centerOn((GRID_COLS * T) / 2, (GRID_ROWS * T) / 2);
+      const z = ROOM_ZONES[this.lastRoom];
+      const all = this.overview;
+      const x0 = all ? 0 : z.minX * T - 16;
+      const y0 = all ? 0 : (z.minY - 2) * T - 16;
+      const w = all ? GRID_COLS * T : (z.maxX - z.minX + 1) * T + 32;
+      const h = all ? GRID_ROWS * T : (z.maxY - z.minY + 3) * T + 32;
+      cam.pan(x0 + w / 2, y0 + h / 2, 350, 'Sine.easeInOut', true);
+      cam.zoomTo(Math.min(width / w, height / h) * 0.92, 350, 'Sine.easeInOut', true);
       return;
     }
     if (!this.beforeCinema) {
@@ -637,6 +686,8 @@ export class HouseScene extends Phaser.Scene {
       this.lastRoom = 'theater';
       this.callbacks?.onRoomChange('theater');
     }
+    cam.panEffect.reset();
+    cam.zoomEffect.reset();
     this.buildCinema(width, height);
     cam.setZoom(1);
     cam.centerOn(5000 + width / 2, height / 2);
@@ -768,8 +819,22 @@ export class HouseScene extends Phaser.Scene {
         for (let x = z.minX; x <= z.maxX; x++)
           this.labelsLayer!.add(this.add.image(x * T, y * T, key).setOrigin(0).setScale(2));
     });
-    for (const [a, b, c, d] of DOORWAYS)
-      g.fillStyle(0xa8703c).fillRect(a * T, b * T, (c - a + 1) * T, (d - b + 1) * T);
+    for (const [a, b, c, d] of DOORWAYS) {
+      const x = a * T, y = b * T, w = (c - a + 1) * T, h = (d - b + 1) * T;
+      const up = h > w; // stairs running up and down the screen
+      g.fillStyle(0xc98d4f).fillRect(x, y, w, h);
+      for (let i = 0; i < (up ? h : w); i += 8) {
+        g.fillStyle(0xf0c283);
+        if (up) g.fillRect(x, y + i, w, 2);
+        else g.fillRect(x + i, y, 2, h);
+        g.fillStyle(0x5a3320);
+        if (up) g.fillRect(x, y + i + 5, w, 3);
+        else g.fillRect(x + i + 5, y, 3, h);
+      }
+      g.fillStyle(0x2e1a12);
+      if (up) g.fillRect(x - 4, y, 5, h).fillRect(x + w - 1, y, 5, h);
+      else g.fillRect(x, y - 4, w, 5).fillRect(x, y + h - 1, w, 5);
+    }
     this.drawBeachWindow();
   }
 
@@ -884,6 +949,8 @@ export class HouseScene extends Phaser.Scene {
         r(20, 18, 22, 18, 0x9caf88); r(W - 44, 18, 22, 18, 0xf0e0bc);
         r(W - 16, 20, 15, 30, 0x8e3b46);
         r(6, H - 5, 8, 7, 0x6b4128); r(W - 14, H - 5, 8, 7, 0x6b4128);
+        r(44, 24, 16, 14, 0xd1a13a);
+        if (!lib) { r(W - 66, 24, 16, 14, 0xf3d9d6); r(14, 36, 22, 18, 0x7f9670); }
         break;
       }
       case 'tv': {
@@ -916,10 +983,12 @@ export class HouseScene extends Phaser.Scene {
         r(0, 0, W, 26, 0x6b4128); r(4, 18, W - 8, H - 20, 0xf4ead2);
         r(10, 24, 34, 18, 0xffffff); r(W - 44, 24, 34, 18, 0xffffff);
         r(4, 46, W - 8, H - 50, 0xc9818a); r(4, H - 24, W - 8, 12, 0x9caf88);
+        r(20, 36, 22, 14, 0x9caf88); r(W - 42, 36, 22, 14, 0xe59aa6);
         break;
       case 'bookshelf_classics':
         r(0, 0, W, H, 0x6b4128);
         for (let y = 5; y < H - 16; y += 19) { books(6, y, 7); dot(W - 11, y + 9, 5, 0xbd6a45); r(3, y + 15, W - 6, 5, 0x8a5530); }
+        if (item.room === 'library' && item.grid_x > 14) plant(W - 16, -10);
         break;
       case 'fireplace':
         glow(W / 2, H - 12);
@@ -936,13 +1005,14 @@ export class HouseScene extends Phaser.Scene {
         r(0, 4, W, H - 12, 0x8a5530);
         r(W / 2 - 10, 6, 20, H - 16, 0xe8d3a6);
         dot(14, H / 2, 6, 0xf4ead2); dot(W - 14, H / 2, 6, 0xf4ead2);
-        dot(W / 2, H / 2 - 8, 5, 0xe59aa6); dot(W / 2 + 5, H / 2 - 4, 4, 0xffd98a);
+        if (type === 'dining_table') { dot(W / 2, H / 2, 10, 0xf4ead2); dot(W / 2 - 4, H / 2 - 2, 4, 0xc0392b); dot(W / 2 + 4, H / 2, 4, 0xe8a13a); }
+        else dot(W / 2, H / 2 - 8, 5, 0xe59aa6); dot(W / 2 + 5, H / 2 - 4, 4, 0xffd98a);
         break;
       case 'reading_chair':
       case 'theater_seat': {
         const col = type === 'theater_seat' ? 0xa22c36 : 0x7f9670;
         r(6, 4, W - 12, 34, col); r(0, 22, 14, H - 24, col); r(W - 14, 22, 14, H - 24, col);
-        r(12, 32, W - 24, H - 36, col); dot(7, 27, 4, 0x1d1b20); dot(W - 7, 27, 4, 0x1d1b20);
+        r(12, 32, W - 24, H - 36, col); if (item.room === 'living' && type === 'reading_chair') r(34, 8, 20, 34, 0xe8d3a6); dot(7, 27, 4, 0x1d1b20); dot(W - 7, 27, 4, 0x1d1b20);
         break;
       }
       case 'chair': r(6, 2, 20, 18, 0x6b4128); r(4, 16, 24, 14, 0xbd6a45); break;
@@ -956,6 +1026,7 @@ export class HouseScene extends Phaser.Scene {
         r(0, 8, W, H - 8, 0x8fa878); r(0, 0, W, 12, 0xb9804a);
         for (let x = 10; x < W; x += 32) r(x, 17, 12, 5, 0xd1a13a);
         if (type === 'sink') { r(5, 1, 22, 9, 0xcfd8dc); r(14, -10, 5, 12, 0xcfd8dc); }
+        else if (item.room === 'bedroom') { r(8, -6, 24, 8, 0xd1a13a); dot(16, -3, 3, 0xe59aa6); dot(25, -3, 3, 0x8cc7d8); r(W - 20, -12, 9, 14, 0xf3d9d6); }
         else { r(6, -12, 14, 14, 0x3a3038); r(W - 22, -8, 16, 11, 0xf4ead2); if (W > 70) plant(W / 2, -10); }
         break;
       case 'fridge':
@@ -986,9 +1057,17 @@ export class HouseScene extends Phaser.Scene {
       case 'sconce': glow(16, 16); r(11, 8, 11, 12, 0xffd98a); r(13, 20, 7, 5, 0xd1a13a); break;
       case 'shelf':
         r(0, 22, 64, 6, 0x8a5530); books(4, 7, 4); dot(36, 16, 6, 0xf4ead2); r(48, 8, 11, 14, 0xbd6a45); break;
-      case 'console': r(0, 12, 32, 16, 0x8a5530); dot(10, 8, 5, 0x3f6b8a); r(18, -4, 9, 16, 0xf4ead2); break;
+      case 'console': r(0, 12, 32, 16, 0x8a5530); dot(10, 9, 7, 0x3f6b8a); dot(9, 8, 3, 0xd1a13a); lamp(23, -4); break;
       case 'shoe_rack': r(1, 10, 30, 20, 0x8a5530); r(5, 14, 10, 6, 0x3a3038); r(18, 22, 10, 6, 0x9e3b3b); break;
       case 'coat_rack': r(14, -18, 5, 46, 0x6b4128); r(3, -12, 14, 26, 0x3f6b8a); r(17, -8, 12, 24, 0xbd6a45); break;
+      case 'ottoman': r(4, 8, 24, 18, 0x7f9670); r(7, 25, 5, 5, 0x6b4128); r(20, 25, 5, 5, 0x6b4128); break;
+      case 'basket': r(3, 4, 12, 14, 0x9caf88); r(15, 2, 12, 16, 0xc9818a); r(2, 14, 28, 17, 0xb9804a); r(2, 18, 28, 4, 0x8a5530); break;
+      case 'bench': r(2, 6, W - 4, 16, 0xc9818a); r(6, 21, 6, 9, 0x6b4128); r(W - 12, 21, 6, 9, 0x6b4128); break;
+      case 'stool': r(7, 6, 18, 10, 0xbd6a45); r(9, 15, 4, 15, 0x6b4128); r(19, 15, 4, 15, 0x6b4128); break;
+      case 'tall_plant': plant(16, -6); plant(16, 16); break;
+      case 'island': r(0, 6, W, H - 6, 0x8fa878); r(-3, 0, W + 6, 12, 0xb9804a); r(8, -5, 22, 8, 0xe8d3a6); dot(46, -2, 7, 0xc0392b); r(10, 18, 16, 4, 0xd1a13a); break;
+      case 'rack': r(2, 4, 28, 26, 0x8a5530); books(5, 7, 4); r(6, 20, 20, 7, 0xf4ead2); break;
+      case 'herbs': for (const x of [2, 18]) { r(x + 6, 0, 2, 10, 0x6b4128); dot(x + 7, 14, 8, 0x4f8a4b); r(x + 1, 16, 13, 10, 0xbd6a45); } break;
       case 'door': r(2, 0, W - 4, 24, 0x6b4128); dot(W - 14, 12, 3, 0xd1a13a); break;
       case 'cat_tree': r(12, 8, 9, H - 14, 0xd9c7b0); r(0, 0, 32, 12, 0x9caf88); r(2, H - 12, 28, 12, 0x9caf88); dot(27, 20, 5, 0xe59aa6); break;
       case 'cat_bed': g.fillStyle(0xbd6a45).fillEllipse(W / 2, 17, 56, 28); g.fillStyle(0xf3d9d6).fillEllipse(W / 2, 17, 40, 18); break;
@@ -1116,12 +1195,7 @@ export class HouseScene extends Phaser.Scene {
     this.syncPlayerPosition();
     this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction);
 
-    const room = this.detectRoom(this.localPos.x, this.localPos.y);
-    if (room !== this.lastRoom) {
-      this.lastRoom = room;
-      this.callbacks?.onRoomChange(room);
-      this.fitCamera();
-    }
+    this.enter(this.localPos.x, this.localPos.y);
   }
 
   private handleWasd(delta: number) {
@@ -1129,12 +1203,15 @@ export class HouseScene extends Phaser.Scene {
     if (this.wasdCooldown > 0) return;
     if (this.localPath.length) return;
 
-    let dx = 0;
-    let dy = 0;
-    if (this.keyW?.isDown || this.cursors?.up.isDown) dy = -1;
-    else if (this.keyS?.isDown || this.cursors?.down.isDown) dy = 1;
-    if (this.keyA?.isDown || this.cursors?.left.isDown) dx = -1;
-    else if (this.keyD?.isDown || this.cursors?.right.isDown) dx = 1;
+    let dx = this.pad.x;
+    let dy = this.pad.y;
+    const k = this.keys;
+    if (k && !this.typing()) {
+      if (k.up.isDown) dy = -1;
+      else if (k.down.isDown) dy = 1;
+      if (k.left.isDown) dx = -1;
+      else if (k.right.isDown) dx = 1;
+    }
 
     if (dx === 0 && dy === 0) return;
     this.stand();
@@ -1147,14 +1224,9 @@ export class HouseScene extends Phaser.Scene {
     this.localAction = 'walk';
     this.syncPlayerPosition();
     this.callbacks?.onMovePlayer(nx, ny, 'walk');
-    this.wasdCooldown = this.stepMs;
+    this.wasdCooldown = this.keys?.shift.isDown && !this.typing() ? this.stepMs / 2 : this.stepMs;
 
-    const room = this.detectRoom(nx, ny);
-    if (room !== this.lastRoom) {
-      this.lastRoom = room;
-      this.callbacks?.onRoomChange(room);
-      this.fitCamera();
-    }
+    this.enter(nx, ny);
   }
 
   // ─── Lucy (cat AI) ───────────────────────────────────────────

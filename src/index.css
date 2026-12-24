@@ -20,3 +20,7 @@ html, body, #root {
 body.cinema #phaser-house-root ~ * { opacity: 0.15; transition: opacity 0.2s; }
 body.cinema #phaser-house-root ~ *:hover,
 body.cinema #phaser-house-root ~ *:focus-within { opacity: 1; }
+
+/* on-screen arrows for touch devices only */
+.dpad { display: none; }
+@media (pointer: coarse) { .dpad { display: grid; } }

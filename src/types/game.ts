@@ -22,6 +22,7 @@ export type FurnitureType =
   | 'popcorn_stand'
   | 'rug'
   | 'lamp'
+  | 'ottoman' | 'basket' | 'bench' | 'stool' | 'tall_plant' | 'island' | 'rack' | 'herbs'
   | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
   | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace';
 

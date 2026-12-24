@@ -143,6 +143,9 @@ export default function App() {
           );
         }
       })
+      .on('broadcast', { event: 'move' }, ({ payload }) => {
+        if (payload?.kind) sceneRef.current?.emote(payload.kind, payload.peerId);
+      })
       .on('broadcast', { event: 'act' }, ({ payload }) => {
         if (payload?.kind) sceneRef.current?.doAction(payload.kind, 1);
       })
@@ -196,6 +199,7 @@ export default function App() {
         setActionMenu({ item, x, y });
       },
       onNearby: setNearby,
+      onJump: () => move('jump'),
       onPetLucy: () => {
         playPurrSound();
         playMeowSound();
@@ -296,6 +300,19 @@ export default function App() {
     sceneRef.current?.setTheaterStream(stream);
   };
 
+  const move = (kind: string) => {
+    sceneRef.current?.emote(kind);
+    void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
+  };
+
+  const hold = (dx: number, dy: number) => ({
+    onPointerDown: () => sceneRef.current?.setPad(dx, dy),
+    onPointerUp: () => sceneRef.current?.setPad(0, 0),
+    onPointerLeave: () => sceneRef.current?.setPad(0, 0),
+    onPointerCancel: () => sceneRef.current?.setPad(0, 0),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
   const sendChat = (e: React.FormEvent) => {
     e.preventDefault();
     const text = chatInput.trim();
@@ -370,6 +387,31 @@ export default function App() {
             }}
           >
             {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="absolute top-16 right-3 z-20 flex flex-col gap-1.5">
+        {['jump', 'wave', 'dance', 'map'].map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className="px-3 py-1.5 rounded-xl text-xs font-mono capitalize bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              if (kind === 'map') sceneRef.current?.toggleMap();
+              else move(kind);
+            }}
+          >
+            {kind}
+          </button>
+        ))}
+      </div>
+
+      <div className="dpad absolute right-3 bottom-24 z-30 grid-cols-3 gap-1 select-none touch-none">
+        {([['▲', 0, -1, 2, 1], ['◀', -1, 0, 1, 2], ['▼', 0, 1, 2, 2], ['▶', 1, 0, 3, 2]] as const).map(([icon, dx, dy, col, row]) => (
+          <button key={icon} type="button" aria-label={`Move ${icon}`} {...hold(dx, dy)} style={{ gridColumn: col, gridRow: row }} className="w-12 h-12 rounded-xl bg-[#1e1b18]/80 border border-amber-400/50 text-amber-100">
+            {icon}
           </button>
         ))}
       </div>
