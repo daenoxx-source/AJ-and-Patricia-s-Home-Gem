@@ -3,6 +3,7 @@ import { DoorOpen, Upload, Users } from 'lucide-react';
 import { AvatarConfig } from '../types/game';
 import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 import { HeaderWallClock } from './HeaderWallClock';
+import lobbyCottageImg from '../assets/lobby-cottage.png';
 
 interface LobbyProps {
   avatar: AvatarConfig;
@@ -26,7 +27,6 @@ export const Lobby: React.FC<LobbyProps> = ({
   onEnterHouse,
 }) => {
   const [uploading, setUploading] = useState(false);
-  const [lobbyImageFailed, setLobbyImageFailed] = useState(false);
 
   const handleFaceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -78,7 +78,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-[#2b193d] via-[#7c4d35] to-[#d99b52] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
-      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/85 backdrop-blur-md border border-amber-300/30 rounded-2xl px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/85 border border-amber-300/30 rounded-2xl px-4 py-3">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-amber-100 tracking-wide">
             Welcome to our Cozy Home — AJ &amp; Patricia, together always.
@@ -92,20 +92,14 @@ export const Lobby: React.FC<LobbyProps> = ({
 
       <main className="my-6 grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl w-full mx-auto items-center">
         <div className="relative rounded-3xl overflow-hidden border-4 border-amber-200/70 shadow-2xl bg-[#3d2c2e] aspect-[16/10] flex flex-col justify-end p-5">
-          {!lobbyImageFailed ? (
-            <img
-              src="/lobby-cottage.jpg"
-              alt="Pixel-art cottage lobby by the sunset beach"
-              onError={() => setLobbyImageFailed(true)}
-              className="absolute inset-0 w-full h-full object-cover pixel-canvas"
-            />
-          ) : (
-            <>
-              <div className="absolute inset-0 bg-gradient-to-b from-[#ff7b54] via-[#ffb26b] to-[#ffd56b]" />
-              <div className="absolute top-8 right-12 w-16 h-16 rounded-full bg-amber-100 shadow-[0_0_40px_#fef08a]" />
-            </>
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b18]/75 via-transparent to-[#1e1b18]/15" />
+          <img
+            src={lobbyCottageImg}
+            alt="Pixel-art cottage lobby by the sunset beach"
+            decoding="async"
+            loading="eager"
+            className="absolute inset-0 w-full h-full object-cover pixel-canvas"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1e1b18]/65 via-transparent to-transparent" />
           <div className="relative z-10 flex items-end justify-end">
             <button
               onClick={onEnterHouse}

@@ -11,65 +11,55 @@ export interface HouseSceneCallbacks {
   onRoomChange: (room: RoomId) => void;
 }
 
-const TILE_W = 48;
-const TILE_H = 24;
+const TILE_W = 44;
+const TILE_H = 22;
 
 export class HouseScene extends Phaser.Scene {
-  private callbacks!: HouseSceneCallbacks;
+  private callbacks?: HouseSceneCallbacks;
   private furniture: FurnitureItem[] = [];
   private furnitureContainers = new Map<string, Phaser.GameObjects.Container>();
-  private localConfig!: AvatarConfig;
-  private localPos: GridPoint = { x: 10, y: 9 };
+  private localConfig: AvatarConfig = {
+    name: 'AJ',
+    skinTone: '#f1c27d',
+    hairColor: '#2b1d16',
+    shirtColor: '#f4a261',
+    pantsColor: '#2b2d42',
+  };
+  private localPos: GridPoint = { x: 10, y: 8 };
   private localAction: PlayerAction = 'idle';
   private localPath: GridPoint[] = [];
   private moveTimer = 0;
 
-  private playerContainer!: Phaser.GameObjects.Container;
-  private playerBubble!: Phaser.GameObjects.Container;
-  private playerBubbleText!: Phaser.GameObjects.Text;
+  private playerContainer?: Phaser.GameObjects.Container;
+  private playerBubble?: Phaser.GameObjects.Container;
+  private playerBubbleText?: Phaser.GameObjects.Text;
   private remoteContainers = new Map<string, Phaser.GameObjects.Container>();
 
-  private lucyContainer!: Phaser.GameObjects.Container;
+  private lucyContainer?: Phaser.GameObjects.Container;
   private lucyPos: GridPoint = { x: 11, y: 8 };
   private lucyTimer = 0;
-  private lucyMood: PetState['mood'] = 'happy';
 
   private buildMode = false;
   private isDaytime = true;
-  private windowGraphics!: Phaser.GameObjects.Graphics;
-  private floorLayer!: Phaser.GameObjects.Container;
-  private originX = 520;
-  private originY = 120;
+  private isReady = false;
+  private floorGraphics?: Phaser.GameObjects.Graphics;
+  private labelsLayer?: Phaser.GameObjects.Container;
+  private windowGraphics?: Phaser.GameObjects.Graphics;
+  private originX = 640;
+  private originY = 125;
 
   constructor() {
     super({ key: 'HouseScene' });
   }
 
-  init(data: {
-    callbacks: HouseSceneCallbacks;
-    furniture: FurnitureItem[];
-    avatar: AvatarConfig;
-    pet: PetState;
-    isDaytime: boolean;
-  }) {
-    this.callbacks = data.callbacks;
-    this.furniture = data.furniture;
-    this.localConfig = data.avatar;
-    this.lucyPos = { x: data.pet.grid_x, y: data.pet.grid_y };
-    this.lucyMood = data.pet.mood;
-    this.isDaytime = data.isDaytime;
-  }
-
   create() {
-    this.originX = Math.max(360, this.scale.width * 0.5);
-    this.originY = 95;
+    this.computeOrigin();
+    this.floorGraphics = this.add.graphics().setDepth(0);
+    this.labelsLayer = this.add.container(0, 0).setDepth(1);
+    this.windowGraphics = this.add.graphics().setDepth(2);
 
-    this.floorLayer = this.add.container(0, 0);
-    this.drawFloorAndRooms();
-
-    this.windowGraphics = this.add.graphics();
-    this.drawBeachWindow();
-
+    this.isReady = true;
+    this.rebuildStaticMap();
     this.renderFurniture();
     this.createLocalPlayer();
     this.createLucy();
@@ -81,15 +71,19 @@ export class HouseScene extends Phaser.Scene {
       this.walkTo(grid.x, grid.y, 'idle');
     });
 
-    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
-      this.originX = Math.max(320, gameSize.width * 0.5);
-      this.floorLayer.removeAll(true);
-      this.drawFloorAndRooms();
-      this.drawBeachWindow();
+    this.scale.on('resize', () => {
+      this.computeOrigin();
+      this.rebuildStaticMap();
       this.renderFurniture();
       this.syncPlayerPosition();
       this.syncLucyPosition();
     });
+  }
+
+  private computeOrigin() {
+    const w = this.scale.width || window.innerWidth || 1280;
+    this.originX = Math.max(260, w * 0.5);
+    this.originY = 105;
   }
 
   private gridToScreen(gx: number, gy: number): { x: number; y: number } {
@@ -107,9 +101,11 @@ export class HouseScene extends Phaser.Scene {
     return { x: gx, y: gy };
   }
 
-  private drawFloorAndRooms() {
-    const g = this.add.graphics();
-    this.floorLayer.add(g);
+  private rebuildStaticMap() {
+    if (!this.isReady || !this.floorGraphics || !this.labelsLayer) return;
+
+    this.floorGraphics.clear();
+    this.labelsLayer.removeAll(true);
 
     const roomColors: Record<RoomId, number> = {
       living: 0xf4e4c1,
@@ -123,43 +119,51 @@ export class HouseScene extends Phaser.Scene {
       for (let x = 1; x < GRID_COLS - 1; x++) {
         const room = this.detectRoom(x, y);
         const baseColor = roomColors[room];
-        const shade = (x + y) % 2 === 0 ? baseColor : Phaser.Display.Color.ValueToColor(baseColor).darken(6).color;
+        const shade =
+          (x + y) % 2 === 0
+            ? baseColor
+            : Phaser.Display.Color.ValueToColor(baseColor).darken(5).color;
         const p = this.gridToScreen(x, y);
 
-        g.fillStyle(shade, 1);
-        g.lineStyle(1, 0x000000, 0.12);
-        g.beginPath();
-        g.moveTo(p.x, p.y);
-        g.lineTo(p.x + TILE_W / 2, p.y + TILE_H / 2);
-        g.lineTo(p.x, p.y + TILE_H);
-        g.lineTo(p.x - TILE_W / 2, p.y + TILE_H / 2);
-        g.closePath();
-        g.fillPath();
-        g.strokePath();
+        this.floorGraphics.fillStyle(shade, 1);
+        this.floorGraphics.lineStyle(1, 0x000000, 0.12);
+        this.floorGraphics.beginPath();
+        this.floorGraphics.moveTo(p.x, p.y);
+        this.floorGraphics.lineTo(p.x + TILE_W / 2, p.y + TILE_H / 2);
+        this.floorGraphics.lineTo(p.x, p.y + TILE_H);
+        this.floorGraphics.lineTo(p.x - TILE_W / 2, p.y + TILE_H / 2);
+        this.floorGraphics.closePath();
+        this.floorGraphics.fillPath();
+        this.floorGraphics.strokePath();
       }
     }
 
     (Object.keys(ROOM_ZONES) as RoomId[]).forEach((roomId) => {
       const z = ROOM_ZONES[roomId];
-      const center = this.gridToScreen((z.minX + z.maxX) / 2, z.minY + 0.3);
-      const label = this.add.text(center.x, center.y - 18, z.name.toUpperCase(), {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: roomId === 'theater' ? '#fde68a' : '#4a3525',
-        backgroundColor: roomId === 'theater' ? '#1e1b2e99' : '#fff8ebcc',
-        padding: { x: 6, y: 2 },
-      }).setOrigin(0.5);
-      this.floorLayer.add(label);
+      const center = this.gridToScreen((z.minX + z.maxX) / 2, z.minY + 0.25);
+      const label = this.add
+        .text(center.x, center.y - 18, z.name.toUpperCase(), {
+          fontFamily: 'monospace',
+          fontSize: '11px',
+          color: roomId === 'theater' ? '#fde68a' : '#4a3525',
+          backgroundColor: roomId === 'theater' ? '#1e1b2e99' : '#fff8ebcc',
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5);
+      this.labelsLayer?.add(label);
     });
+
+    this.drawBeachWindow();
   }
 
   private drawBeachWindow() {
+    if (!this.windowGraphics) return;
     this.windowGraphics.clear();
     const p = this.gridToScreen(10.5, 4);
-    const w = 130;
+    const w = 136;
     const h = 44;
     const x = p.x - w / 2;
-    const y = p.y - 68;
+    const y = p.y - 66;
 
     this.windowGraphics.fillStyle(0x5c3a21, 1);
     this.windowGraphics.fillRect(x - 4, y - 4, w + 8, h + 8);
@@ -195,61 +199,77 @@ export class HouseScene extends Phaser.Scene {
     return 'living';
   }
 
+  public setCallbacks(callbacks: HouseSceneCallbacks) {
+    this.callbacks = callbacks;
+  }
+
+  public setAvatarConfig(cfg: AvatarConfig) {
+    this.localConfig = cfg;
+    if (this.isReady && this.playerContainer) {
+      this.playerContainer.destroy();
+      this.createLocalPlayer();
+    }
+  }
+
   public setFurniture(items: FurnitureItem[]) {
     this.furniture = items;
-    if (this.scene.isActive()) {
+    if (this.isReady) {
       this.renderFurniture();
     }
   }
 
   public setBuildMode(enabled: boolean) {
     this.buildMode = enabled;
-    this.renderFurniture();
+    if (this.isReady) {
+      this.renderFurniture();
+    }
   }
 
   public setDaytime(isDaytime: boolean) {
     this.isDaytime = isDaytime;
-    if (this.windowGraphics) this.drawBeachWindow();
+    if (this.isReady) this.drawBeachWindow();
   }
 
   private renderFurniture() {
     this.furnitureContainers.forEach((c) => c.destroy());
     this.furnitureContainers.clear();
 
+    const colorMap: Record<string, number> = {
+      cozy_couch: 0xe07a5f,
+      flatscreen_tv: 0x1f2937,
+      coffee_table: 0xb07d4f,
+      potted_plant: 0x2a9d8f,
+      wall_clock_sydney: 0xfef3c7,
+      wall_clock_dumaguete: 0xfde68a,
+      classic_fridge: 0xf4a261,
+      kitchen_sink: 0x94a3b8,
+      table_for_two_vase: 0xd4a373,
+      double_bed: 0xf28482,
+      nightstand_lamp: 0xf6bd60,
+      bookshelf_classics: 0x6f4e37,
+      moving_ladder: 0xc9ada7,
+      cinema_screen: 0x111827,
+      cinema_couch: 0x9b2226,
+    };
+
     for (const item of this.furniture) {
       const p = this.gridToScreen(item.grid_x, item.grid_y);
       const container = this.add.container(p.x, p.y);
       const g = this.add.graphics();
-
-      const colorMap: Record<string, number> = {
-        cozy_couch: 0xe07a5f,
-        flatscreen_tv: 0x1f2937,
-        coffee_table: 0xb07d4f,
-        potted_plant: 0x2a9d8f,
-        wall_clock_sydney: 0xfef3c7,
-        wall_clock_dumaguete: 0xfde68a,
-        classic_fridge: 0xf4a261,
-        kitchen_sink: 0x94a3b8,
-        table_for_two_vase: 0xd4a373,
-        double_bed: 0xf28482,
-        nightstand_lamp: 0xf6bd60,
-        bookshelf_classics: 0x6f4e37,
-        moving_ladder: 0xc9ada7,
-        cinema_screen: 0x111827,
-        cinema_couch: 0x9b2226,
-      };
-
       const col = colorMap[item.item_type] ?? 0x8d99ae;
+
       g.fillStyle(col, 1);
-      g.lineStyle(2, 0x2b2d42, 0.8);
+      g.lineStyle(2, 0x2b2d42, 0.85);
       g.fillRoundedRect(-22, -22, 44, 28, 5);
       g.strokeRoundedRect(-22, -22, 44, 28, 5);
 
-      const tag = this.add.text(0, -8, item.label.split(' ')[0], {
-        fontFamily: 'monospace',
-        fontSize: '9px',
-        color: '#ffffff',
-      }).setOrigin(0.5);
+      const tag = this.add
+        .text(0, -8, item.label.split(' ')[0], {
+          fontFamily: 'monospace',
+          fontSize: '9px',
+          color: '#ffffff',
+        })
+        .setOrigin(0.5);
 
       container.add([g, tag]);
       container.setSize(48, 36);
@@ -268,12 +288,12 @@ export class HouseScene extends Phaser.Scene {
             grid_x: Math.max(1, Math.min(GRID_COLS - 2, snapped.x)),
             grid_y: Math.max(4, Math.min(GRID_ROWS - 2, snapped.y)),
           };
-          this.callbacks.onFurnitureMoved(updated);
+          this.callbacks?.onFurnitureMoved(updated);
         });
       } else {
         container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           pointer.event.stopPropagation();
-          this.callbacks.onSelectFurniture(item, pointer.worldX, pointer.worldY);
+          this.callbacks?.onSelectFurniture(item, pointer.worldX, pointer.worldY);
         });
       }
 
@@ -285,21 +305,23 @@ export class HouseScene extends Phaser.Scene {
   private createLocalPlayer() {
     const p = this.gridToScreen(this.localPos.x, this.localPos.y);
     this.playerContainer = this.add.container(p.x, p.y);
-    this.drawAvatarBody(this.playerContainer, this.localConfig, 'You');
+    this.drawAvatarBody(this.playerContainer, this.localConfig, this.localConfig.name || 'You');
 
     this.playerBubble = this.add.container(0, -56);
     this.playerBubble.setVisible(false);
     const bg = this.add.graphics();
     bg.fillStyle(0xfffbeb, 0.96);
     bg.lineStyle(2, 0x3d2c2e, 1);
-    bg.fillRoundedRect(-72, -24, 144, 28, 8);
-    bg.strokeRoundedRect(-72, -24, 144, 28, 8);
-    this.playerBubbleText = this.add.text(0, -10, '', {
-      fontFamily: 'monospace',
-      fontSize: '10px',
-      color: '#3d2c2e',
-      wordWrap: { width: 132 },
-    }).setOrigin(0.5);
+    bg.fillRoundedRect(-76, -24, 152, 28, 8);
+    bg.strokeRoundedRect(-76, -24, 152, 28, 8);
+    this.playerBubbleText = this.add
+      .text(0, -10, '', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        color: '#3d2c2e',
+        wordWrap: { width: 140 },
+      })
+      .setOrigin(0.5);
     this.playerBubble.add([bg, this.playerBubbleText]);
     this.playerContainer.add(this.playerBubble);
     this.playerContainer.setDepth(50);
@@ -325,13 +347,15 @@ export class HouseScene extends Phaser.Scene {
     g.fillStyle(hair, 1);
     g.fillRect(-10, -40, 20, 7);
 
-    const nameTag = this.add.text(0, 14, label, {
-      fontFamily: 'monospace',
-      fontSize: '9px',
-      color: '#ffffff',
-      backgroundColor: '#00000088',
-      padding: { x: 3, y: 1 },
-    }).setOrigin(0.5);
+    const nameTag = this.add
+      .text(0, 14, label, {
+        fontFamily: 'monospace',
+        fontSize: '9px',
+        color: '#ffffff',
+        backgroundColor: '#00000088',
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5);
 
     container.add([g, nameTag]);
   }
@@ -348,38 +372,43 @@ export class HouseScene extends Phaser.Scene {
     g.fillTriangle(7, -17, 11, -23, 12, -16);
     g.strokeRoundedRect(-10, -10, 20, 12, 5);
 
-    const label = this.add.text(0, 6, 'Lucy 🐱', {
-      fontFamily: 'monospace',
-      fontSize: '9px',
-      color: '#fef3c7',
-      backgroundColor: '#3d2c2ecc',
-      padding: { x: 3, y: 1 },
-    }).setOrigin(0.5);
+    const label = this.add
+      .text(0, 6, 'Lucy 🐱', {
+        fontFamily: 'monospace',
+        fontSize: '9px',
+        color: '#fef3c7',
+        backgroundColor: '#3d2c2ecc',
+        padding: { x: 3, y: 1 },
+      })
+      .setOrigin(0.5);
 
     this.lucyContainer.add([g, label]);
     this.lucyContainer.setSize(32, 28);
     this.lucyContainer.setInteractive({ useHandCursor: true });
     this.lucyContainer.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       pointer.event.stopPropagation();
-      this.spawnHeartBurst(this.lucyContainer.x, this.lucyContainer.y - 18);
-      this.callbacks.onPetLucy();
+      this.spawnHeartBurst(this.lucyContainer!.x, this.lucyContainer!.y - 18);
+      this.callbacks?.onPetLucy();
     });
     this.lucyContainer.setDepth(45);
   }
 
   public spawnHeartBurst(x: number, y: number) {
+    if (!this.isReady) return;
     for (let i = 0; i < 6; i++) {
-      const heart = this.add.text(x + (Math.random() - 0.5) * 24, y, '♥', {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#fb7185',
-      });
+      const heart = this.add
+        .text(x + (Math.random() - 0.5) * 24, y, '♥', {
+          fontFamily: 'monospace',
+          fontSize: '14px',
+          color: '#fb7185',
+        })
+        .setDepth(80);
       this.tweens.add({
         targets: heart,
         y: y - 36,
         alpha: 0,
-        duration: 900,
-        delay: i * 80,
+        duration: 850,
+        delay: i * 75,
         onComplete: () => heart.destroy(),
       });
     }
@@ -389,11 +418,11 @@ export class HouseScene extends Phaser.Scene {
     const blocked = new Set<string>();
     this.localPath = findPathAStar(this.localPos, { x: gx, y: gy }, blocked);
     this.localAction = action;
-    this.callbacks.onRoomChange(this.detectRoom(gx, gy));
+    this.callbacks?.onRoomChange(this.detectRoom(gx, gy));
   }
 
   public setBubble(text: string) {
-    if (!this.playerBubbleText || !this.playerBubble) return;
+    if (!this.isReady || !this.playerBubbleText || !this.playerBubble) return;
     this.playerBubbleText.setText(text);
     this.playerBubble.setVisible(true);
     this.time.delayedCall(4500, () => {
@@ -402,6 +431,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   public updateRemotePlayers(players: PlayerPresenceState[]) {
+    if (!this.isReady) return;
     const activeIds = new Set(players.map((p) => p.peerId));
     this.remoteContainers.forEach((c, id) => {
       if (!activeIds.has(id)) {
@@ -426,35 +456,38 @@ export class HouseScene extends Phaser.Scene {
 
   public setPetState(pet: PetState) {
     this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
-    this.lucyMood = pet.mood;
     this.syncLucyPosition();
   }
 
   private syncPlayerPosition() {
+    if (!this.playerContainer) return;
     const p = this.gridToScreen(this.localPos.x, this.localPos.y);
     this.playerContainer.setPosition(p.x, p.y);
     this.playerContainer.setDepth(this.localPos.y + 10);
   }
 
   private syncLucyPosition() {
+    if (!this.lucyContainer) return;
     const p = this.gridToScreen(this.lucyPos.x, this.lucyPos.y);
     this.lucyContainer.setPosition(p.x, p.y);
     this.lucyContainer.setDepth(this.lucyPos.y + 8);
   }
 
   update(_time: number, delta: number) {
+    if (!this.isReady) return;
+
     this.moveTimer += delta;
-    if (this.localPath.length > 0 && this.moveTimer > 180) {
+    if (this.localPath.length > 0 && this.moveTimer > 170) {
       this.moveTimer = 0;
       const next = this.localPath.shift()!;
       this.localPos = next;
       this.syncPlayerPosition();
       const actionToSend: PlayerAction = this.localPath.length === 0 ? this.localAction : 'walking';
-      this.callbacks.onMovePlayer(next.x, next.y, actionToSend);
+      this.callbacks?.onMovePlayer(next.x, next.y, actionToSend);
     }
 
     this.lucyTimer += delta;
-    if (this.lucyTimer > 4200) {
+    if (this.lucyTimer > 4500) {
       this.lucyTimer = 0;
       const room = ROOM_ZONES.living;
       this.lucyPos = {

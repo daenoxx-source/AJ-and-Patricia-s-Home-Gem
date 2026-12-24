@@ -46,6 +46,8 @@ export default function App() {
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<HouseScene | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const latestRef = useRef({ avatar, petState, currentRoom });
+  latestRef.current = { avatar, petState, currentRoom };
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -101,10 +103,10 @@ export default function App() {
         if (status === 'SUBSCRIBED') {
           await channel.track({
             peerId: myPeerId,
-            config: avatar,
-            room: currentRoom,
+            config: latestRef.current.avatar,
+            room: latestRef.current.currentRoom,
             grid_x: 10,
-            grid_y: 9,
+            grid_y: 8,
             action: 'idle',
           });
         }
@@ -126,67 +128,62 @@ export default function App() {
     const game = new Phaser.Game(config);
     gameRef.current = game;
 
+    scene.setCallbacks({
+      onSelectFurniture: (item: FurnitureItem, x: number, y: number) => {
+        if (item.item_type === 'bookshelf_classics') {
+          setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
+          return;
+        }
+        setActionMenu({ item, x, y });
+      },
+      onPetLucy: () => {
+        playPurrSound();
+        playMeowSound();
+        const updated: PetState = {
+          ...latestRef.current.petState,
+          mood: 'purring',
+          last_petted_at: new Date().toISOString(),
+        };
+        setPetState(updated);
+        channelRef.current?.send({ type: 'broadcast', event: 'pet', payload: { pet: updated } });
+        if (isSupabaseConfigured) {
+          supabase.from('pet_state').upsert(updated);
+        }
+      },
+      onMovePlayer: (gx: number, gy: number, action: PlayerAction) => {
+        channelRef.current?.track({
+          peerId: myPeerId,
+          config: latestRef.current.avatar,
+          room: latestRef.current.currentRoom,
+          grid_x: gx,
+          grid_y: gy,
+          action,
+        });
+      },
+      onFurnitureMoved: (updatedItem: FurnitureItem) => {
+        setFurniture((prev) => prev.map((f) => (f.id === updatedItem.id ? updatedItem : f)));
+        channelRef.current?.send({ type: 'broadcast', event: 'furniture', payload: { item: updatedItem } });
+        if (isSupabaseConfigured) {
+          supabase.from('house_furniture').upsert({
+            id: updatedItem.id,
+            room: updatedItem.room,
+            item_type: updatedItem.item_type,
+            grid_x: updatedItem.grid_x,
+            grid_y: updatedItem.grid_y,
+            rotation: updatedItem.rotation,
+            updated_at: new Date().toISOString(),
+          });
+        }
+      },
+      onRoomChange: (room: RoomId) => setCurrentRoom(room),
+    });
+
+    scene.setFurniture(furniture);
+    scene.setDaytime(getWorldTimeState().isDaytime);
+
     const clockInterval = window.setInterval(() => {
       scene.setDaytime(getWorldTimeState().isDaytime);
     }, 30000);
-
-    game.events.once('ready', () => {
-      scene.scene.restart({
-        furniture,
-        avatar,
-        pet: petState,
-        isDaytime: getWorldTimeState().isDaytime,
-        callbacks: {
-          onSelectFurniture: (item: FurnitureItem, x: number, y: number) => {
-            if (item.item_type === 'bookshelf_classics') {
-              setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
-              return;
-            }
-            setActionMenu({ item, x, y });
-          },
-          onPetLucy: () => {
-            playPurrSound();
-            playMeowSound();
-            const updated: PetState = {
-              ...petState,
-              mood: 'purring',
-              last_petted_at: new Date().toISOString(),
-            };
-            setPetState(updated);
-            channelRef.current?.send({ type: 'broadcast', event: 'pet', payload: { pet: updated } });
-            if (isSupabaseConfigured) {
-              supabase.from('pet_state').upsert(updated);
-            }
-          },
-          onMovePlayer: (gx: number, gy: number, action: PlayerAction) => {
-            channelRef.current?.track({
-              peerId: myPeerId,
-              config: avatar,
-              room: currentRoom,
-              grid_x: gx,
-              grid_y: gy,
-              action,
-            });
-          },
-          onFurnitureMoved: (updatedItem: FurnitureItem) => {
-            setFurniture((prev) => prev.map((f) => (f.id === updatedItem.id ? updatedItem : f)));
-            channelRef.current?.send({ type: 'broadcast', event: 'furniture', payload: { item: updatedItem } });
-            if (isSupabaseConfigured) {
-              supabase.from('house_furniture').upsert({
-                id: updatedItem.id,
-                room: updatedItem.room,
-                item_type: updatedItem.item_type,
-                grid_x: updatedItem.grid_x,
-                grid_y: updatedItem.grid_y,
-                rotation: updatedItem.rotation,
-                updated_at: new Date().toISOString(),
-              });
-            }
-          },
-          onRoomChange: (room: RoomId) => setCurrentRoom(room),
-        },
-      });
-    });
 
     return () => {
       window.clearInterval(clockInterval);
