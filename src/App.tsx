@@ -1,7 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
-import { BookOpen, Film, Hammer, LogOut, MessageSquare, Send, Sparkles } from 'lucide-react';
-import { AvatarConfig, FurnitureItem, PetState, PlayerAction, PlayerPresenceState, RoomId } from './types/game';
+import {
+  BookOpen,
+  Film,
+  Hammer,
+  LogOut,
+  MessageSquare,
+  Send,
+  X,
+} from 'lucide-react';
+import {
+  AvatarConfig,
+  FurnitureItem,
+  PetState,
+  PlayerAction,
+  PlayerPresenceState,
+  RoomId,
+} from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { createGameConfig } from './game/phaserConfig';
 import { HouseScene } from './game/HouseScene';
@@ -23,11 +38,13 @@ export default function App() {
     pantsColor: '#2b2d42',
   });
 
-  const [furniture, setFurniture] = useState<FurnitureItem[]>(DEFAULT_FURNITURE);
+  const [furniture, setFurniture] = useState<FurnitureItem[]>(() =>
+    DEFAULT_FURNITURE.map((f) => ({ ...f }))
+  );
   const [petState, setPetState] = useState<PetState>({
     id: 'lucy',
-    grid_x: 11,
-    grid_y: 8,
+    grid_x: 10,
+    grid_y: 15,
     mood: 'happy',
     last_petted_at: new Date().toISOString(),
   });
@@ -38,17 +55,29 @@ export default function App() {
   const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
-  const [actionMenu, setActionMenu] = useState<{ item: FurnitureItem; x: number; y: number } | null>(null);
+  const [actionMenu, setActionMenu] = useState<{
+    item: FurnitureItem;
+    x: number;
+    y: number;
+  } | null>(null);
   const [remotePlayers, setRemotePlayers] = useState<PlayerPresenceState[]>([]);
 
-  const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 8)}`, []);
+  const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 9)}`, []);
   const phaserContainerRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<HouseScene | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  const latestRef = useRef({ avatar, petState, currentRoom });
-  latestRef.current = { avatar, petState, currentRoom };
+  const latestRef = useRef({ avatar, petState, currentRoom, furniture });
+  latestRef.current = { avatar, petState, currentRoom, furniture };
 
+  const theaterStreamRef = useRef<MediaStream | null>(null);
+
+  const remotePeerIds = useMemo(
+    () => remotePlayers.map((p) => p.peerId).filter(Boolean),
+    [remotePlayers]
+  );
+
+  // Supabase presence + furniture
   useEffect(() => {
     if (!isSupabaseConfigured) return;
 
@@ -57,12 +86,28 @@ export default function App() {
       .select('*')
       .then(({ data }) => {
         if (data && data.length > 0) {
-          setFurniture((prev) =>
-            prev.map((def) => {
-              const found = data.find((row: { id: string; grid_x: number; grid_y: number; rotation: number }) => row.id === def.id);
-              return found ? { ...def, grid_x: found.grid_x, grid_y: found.grid_y, rotation: found.rotation } : def;
-            })
-          );
+          setFurniture((prev) => {
+            const byId = new Map(prev.map((f) => [f.id, f]));
+            for (const row of data as {
+              id: string;
+              grid_x: number;
+              grid_y: number;
+              rotation: number;
+              room?: RoomId;
+            }[]) {
+              const cur = byId.get(row.id);
+              if (cur) {
+                byId.set(row.id, {
+                  ...cur,
+                  grid_x: row.grid_x,
+                  grid_y: row.grid_y,
+                  rotation: row.rotation,
+                  room: row.room ?? cur.room,
+                });
+              }
+            }
+            return dedupeFurniturePositions([...byId.values()]);
+          });
         }
       });
 
@@ -79,8 +124,9 @@ export default function App() {
           const latest = (metas as unknown as PlayerPresenceState[])[0];
           if (latest) others.push(latest);
         });
-        setRemotePlayers(others.slice(0, 1));
-        sceneRef.current?.updateRemotePlayers(others.slice(0, 1));
+        const slice = others.slice(0, 1);
+        setRemotePlayers(slice);
+        sceneRef.current?.updateRemotePlayers(slice);
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload?.peerId !== myPeerId && payload?.text) {
@@ -89,7 +135,11 @@ export default function App() {
       })
       .on('broadcast', { event: 'furniture' }, ({ payload }) => {
         if (payload?.item) {
-          setFurniture((prev) => prev.map((f) => (f.id === payload.item.id ? payload.item : f)));
+          setFurniture((prev) =>
+            dedupeFurniturePositions(
+              prev.map((f) => (f.id === payload.item.id ? payload.item : f))
+            )
+          );
         }
       })
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
@@ -105,9 +155,9 @@ export default function App() {
             peerId: myPeerId,
             config: latestRef.current.avatar,
             room: latestRef.current.currentRoom,
-            grid_x: 10,
-            grid_y: 8,
-            action: 'idle',
+            grid_x: 12,
+            grid_y: 14,
+            action: 'idle' as PlayerAction,
           });
         }
       });
@@ -115,9 +165,11 @@ export default function App() {
     channelRef.current = channel;
     return () => {
       channel.unsubscribe();
+      channelRef.current = null;
     };
   }, [roomCode, myPeerId]);
 
+  // Phaser boot
   useEffect(() => {
     if (!inHouse || !phaserContainerRef.current) return;
 
@@ -129,10 +181,13 @@ export default function App() {
     gameRef.current = game;
 
     scene.setCallbacks({
-      onSelectFurniture: (item: FurnitureItem, x: number, y: number) => {
+      onSelectFurniture: (item, x, y) => {
         if (item.item_type === 'bookshelf_classics') {
           setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
           return;
+        }
+        if (item.item_type === 'cinema_screen') {
+          setShowTheater(true);
         }
         setActionMenu({ item, x, y });
       },
@@ -145,13 +200,18 @@ export default function App() {
           last_petted_at: new Date().toISOString(),
         };
         setPetState(updated);
-        channelRef.current?.send({ type: 'broadcast', event: 'pet', payload: { pet: updated } });
+        scene.setPetState(updated);
+        channelRef.current?.send({
+          type: 'broadcast',
+          event: 'pet',
+          payload: { pet: updated },
+        });
         if (isSupabaseConfigured) {
-          supabase.from('pet_state').upsert(updated);
+          void supabase.from('pet_state').upsert(updated);
         }
       },
-      onMovePlayer: (gx: number, gy: number, action: PlayerAction) => {
-        channelRef.current?.track({
+      onMovePlayer: (gx, gy, action) => {
+        void channelRef.current?.track({
           peerId: myPeerId,
           config: latestRef.current.avatar,
           room: latestRef.current.currentRoom,
@@ -160,11 +220,26 @@ export default function App() {
           action,
         });
       },
-      onFurnitureMoved: (updatedItem: FurnitureItem) => {
-        setFurniture((prev) => prev.map((f) => (f.id === updatedItem.id ? updatedItem : f)));
-        channelRef.current?.send({ type: 'broadcast', event: 'furniture', payload: { item: updatedItem } });
+      onFurnitureMoved: (updatedItem) => {
+        setFurniture((prev) => {
+          const clash = prev.some(
+            (f) =>
+              f.id !== updatedItem.id &&
+              f.grid_x === updatedItem.grid_x &&
+              f.grid_y === updatedItem.grid_y &&
+              f.item_type !== 'rug' &&
+              updatedItem.item_type !== 'rug'
+          );
+          if (clash) return prev;
+          return prev.map((f) => (f.id === updatedItem.id ? updatedItem : f));
+        });
+        channelRef.current?.send({
+          type: 'broadcast',
+          event: 'furniture',
+          payload: { item: updatedItem },
+        });
         if (isSupabaseConfigured) {
-          supabase.from('house_furniture').upsert({
+          void supabase.from('house_furniture').upsert({
             id: updatedItem.id,
             room: updatedItem.room,
             item_type: updatedItem.item_type,
@@ -175,11 +250,15 @@ export default function App() {
           });
         }
       },
-      onRoomChange: (room: RoomId) => setCurrentRoom(room),
+      onRoomChange: (room) => setCurrentRoom(room),
     });
 
+    scene.setAvatarConfig(avatar);
     scene.setFurniture(furniture);
     scene.setDaytime(getWorldTimeState().isDaytime);
+    if (theaterStreamRef.current) {
+      scene.setTheaterStream(theaterStreamRef.current);
+    }
 
     const clockInterval = window.setInterval(() => {
       scene.setDaytime(getWorldTimeState().isDaytime);
@@ -191,6 +270,8 @@ export default function App() {
       gameRef.current = null;
       sceneRef.current = null;
     };
+    // Only boot once per enter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inHouse]);
 
   useEffect(() => {
@@ -200,6 +281,15 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setBuildMode(buildMode);
   }, [buildMode]);
+
+  useEffect(() => {
+    sceneRef.current?.setAvatarConfig(avatar);
+  }, [avatar]);
+
+  const handleTheaterStream = (stream: MediaStream | null, _source: 'local' | 'remote') => {
+    theaterStreamRef.current = stream;
+    sceneRef.current?.setTheaterStream(stream);
+  };
 
   const sendChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,7 +317,8 @@ export default function App() {
     );
   }
 
-  const currentQuote = bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
+  const currentQuote =
+    bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#1e1b18]">
@@ -242,10 +333,10 @@ export default function App() {
             {ROOM_ZONES[currentRoom].name}
           </span>
         </div>
-
         <div className="pointer-events-auto flex items-center gap-2">
           <HeaderWallClock />
           <button
+            type="button"
             onClick={() => setInHouse(false)}
             className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 hover:bg-amber-900/60"
             title="Back to Sunset Lobby"
@@ -255,106 +346,167 @@ export default function App() {
         </div>
       </header>
 
+      {/* Action menu */}
       {actionMenu && (
         <div
-          style={{ left: Math.min(actionMenu.x, window.innerWidth - 180), top: Math.min(actionMenu.y, window.innerHeight - 180) }}
-          className="fixed z-30 bg-[#1e1b18]/95 border border-amber-400/50 rounded-2xl p-2 shadow-2xl w-44 space-y-1"
+          className="absolute z-30 bg-[#1e1b18]/95 border border-amber-400/40 rounded-xl p-2 shadow-xl min-w-[140px]"
+          style={{
+            left: Math.min(actionMenu.x, window.innerWidth - 160),
+            top: Math.min(actionMenu.y, window.innerHeight - 120),
+          }}
         >
-          <div className="text-[11px] font-mono text-amber-300 px-2 py-1 border-b border-white/10">
-            {actionMenu.item.label}
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <span className="text-[11px] font-mono text-amber-100">
+              {actionMenu.item.label || actionMenu.item.item_type.replace(/_/g, ' ')}
+            </span>
+            <button type="button" onClick={() => setActionMenu(null)} className="text-amber-200/70">
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          {actionMenu.item.actions.map((act) => (
+          {actionMenu.item.item_type === 'cinema_screen' && (
             <button
-              key={act}
+              type="button"
+              className="w-full text-left text-xs font-mono px-2 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-500"
               onClick={() => {
-                sceneRef.current?.walkTo(actionMenu.item.grid_x, actionMenu.item.grid_y + 1, act);
+                setShowTheater(true);
                 setActionMenu(null);
               }}
-              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-mono text-amber-50 hover:bg-amber-500/30 capitalize"
             >
-              {act}
+              Open Theater &amp; Share
             </button>
-          ))}
-          <button
-            onClick={() => setActionMenu(null)}
-            className="w-full text-left px-2.5 py-1 rounded-lg text-[11px] font-mono text-rose-300 hover:bg-white/10"
-          >
-            Cancel
-          </button>
+          )}
         </div>
       )}
 
+      {/* Book quote toast */}
       {currentQuote && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 max-w-md w-[90%] bg-[#2b1d16]/95 border-2 border-amber-400/60 rounded-2xl p-4 shadow-2xl">
-          <div className="flex items-center justify-between text-xs font-mono text-amber-300 mb-1">
-            <span className="inline-flex items-center gap-1.5">
-              <BookOpen className="w-4 h-4" /> {currentQuote.title}
-            </span>
-            <button onClick={() => setBookQuoteIndex(null)} className="text-amber-100 hover:text-rose-300">
-              ✕
+        <div className="absolute top-20 left-1/2 -translate-x-1/2 z-30 max-w-md bg-[#1e1b18]/95 border border-amber-400/40 rounded-2xl px-4 py-3 shadow-xl">
+          <div className="flex items-start gap-2">
+            <BookOpen className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm text-amber-50 italic">&ldquo;{currentQuote.quote}&rdquo;</p>
+              <p className="text-[11px] font-mono text-amber-200/70 mt-1">
+                — {currentQuote.author}, {currentQuote.title}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="text-amber-200/60"
+              onClick={() => setBookQuoteIndex(null)}
+            >
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          <p className="text-sm text-amber-50 italic">{currentQuote.quote}</p>
-          <p className="text-xs font-mono text-amber-200/80 mt-2 text-right">— {currentQuote.author}</p>
         </div>
       )}
 
-      {showTheater && (
-        <div className="fixed bottom-20 right-3 z-30">
-          <TheaterCallControls myPeerId={myPeerId} remotePeerIds={remotePlayers.map((p) => p.peerId)} />
-        </div>
-      )}
-
-      <div className="fixed bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1.5 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl p-1.5 backdrop-blur-md">
-          <button
-            onClick={() => setBuildMode((b) => !b)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono ${buildMode ? 'bg-amber-500 text-[#1e1b18] font-bold' : 'text-amber-100 hover:bg-white/10'}`}
-          >
-            <Hammer className="w-3.5 h-3.5" /> {buildMode ? 'Done Moving' : 'Move Furniture'}
-          </button>
-          <button
-            onClick={() => {
-              playPurrSound();
-              sceneRef.current?.spawnHeartBurst(520, 260);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono text-amber-100 hover:bg-white/10"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-rose-400" /> Pet Lucy
-          </button>
-          <button
-            onClick={() => setShowTheater((s) => !s)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono ${showTheater ? 'bg-purple-600 text-white' : 'text-amber-100 hover:bg-white/10'}`}
-          >
-            <Film className="w-3.5 h-3.5" /> Theater &amp; Call
-          </button>
-          <button
-            onClick={() => setShowChat((s) => !s)}
-            className="p-2 rounded-xl text-amber-100 hover:bg-white/10"
-            title="Toggle Chat"
-          >
-            <MessageSquare className="w-4 h-4" />
-          </button>
+      {/* Bottom toolbar */}
+      <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
+        <div className="pointer-events-auto flex flex-col gap-2">
+          {showTheater && (
+            <TheaterCallControls
+              myPeerId={myPeerId}
+              remotePeerIds={remotePeerIds}
+              onTheaterStream={handleTheaterStream}
+            />
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setBuildMode((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
+                buildMode
+                  ? 'bg-amber-500 text-[#1e1b18] border-amber-400'
+                  : 'bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+              }`}
+            >
+              <Hammer className="w-3.5 h-3.5" />
+              {buildMode ? 'Build ON' : 'Build'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowTheater((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
+                showTheater
+                  ? 'bg-purple-600 text-white border-purple-400'
+                  : 'bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+              }`}
+            >
+              <Film className="w-3.5 h-3.5" />
+              Theater
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowChat((v) => !v)}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/90 text-amber-100 border border-amber-400/30"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              Chat
+            </button>
+          </div>
         </div>
 
         {showChat && (
           <form
             onSubmit={sendChat}
-            className="pointer-events-auto flex items-center gap-1.5 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl p-1.5 backdrop-blur-md flex-1 max-w-sm"
+            className="pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl px-3 py-2 w-full max-w-md"
           >
             <input
-              type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Say something (speech bubble above head)..."
-              className="flex-1 bg-transparent px-2.5 py-1.5 text-xs text-amber-50 focus:outline-none"
+              placeholder="Say something cozy…"
+              className="flex-1 bg-transparent text-sm text-amber-50 outline-none font-mono placeholder:text-amber-100/40"
+              maxLength={80}
             />
-            <button type="submit" className="p-2 rounded-xl bg-amber-500 text-[#1e1b18] hover:bg-amber-400">
-              <Send className="w-3.5 h-3.5" />
+            <button
+              type="submit"
+              className="p-2 rounded-xl bg-amber-500 text-[#1e1b18] hover:bg-amber-400"
+            >
+              <Send className="w-4 h-4" />
             </button>
           </form>
         )}
       </div>
     </div>
   );
+}
+
+/** If two items share a solid cell, nudge the later one to the nearest free tile */
+function dedupeFurniturePositions(items: FurnitureItem[]): FurnitureItem[] {
+  const taken = new Set<string>();
+  const out: FurnitureItem[] = [];
+
+  for (const raw of items) {
+    const item = { ...raw };
+    if (item.item_type === 'rug') {
+      out.push(item);
+      continue;
+    }
+    let key = `${item.grid_x},${item.grid_y}`;
+    if (!taken.has(key)) {
+      taken.add(key);
+      out.push(item);
+      continue;
+    }
+    // Spiral search for free cell
+    let placed = false;
+    for (let r = 1; r <= 6 && !placed; r++) {
+      for (let dx = -r; dx <= r && !placed; dx++) {
+        for (let dy = -r; dy <= r && !placed; dy++) {
+          const x = item.grid_x + dx;
+          const y = item.grid_y + dy;
+          const k = `${x},${y}`;
+          if (!taken.has(k)) {
+            item.grid_x = x;
+            item.grid_y = y;
+            taken.add(k);
+            out.push(item);
+            placed = true;
+          }
+        }
+      }
+    }
+    if (!placed) out.push(item);
+  }
+  return out;
 }
