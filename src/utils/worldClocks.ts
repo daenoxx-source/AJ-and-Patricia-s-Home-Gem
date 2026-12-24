@@ -1,6 +1,10 @@
 export interface WorldTimeState {
   sydneyTime: string;
   dumagueteTime: string;
+  localTime: string;
+  localHours: number;
+  localMinutes: number;
+  localSeconds: number;
   isDaytime: boolean;
 }
 
@@ -21,6 +25,12 @@ export function getWorldTimeState(): WorldTimeState {
     hour12: true,
   }).format(now);
 
+  const localTime = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(now);
+
   const phHour = Number(
     new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Manila',
@@ -29,7 +39,13 @@ export function getWorldTimeState(): WorldTimeState {
     }).format(now)
   );
 
-  const isDaytime = phHour >= 6 && phHour < 18;
-
-  return { sydneyTime, dumagueteTime, isDaytime };
+  return {
+    sydneyTime,
+    dumagueteTime,
+    localTime,
+    localHours: now.getHours(),
+    localMinutes: now.getMinutes(),
+    localSeconds: now.getSeconds(),
+    isDaytime: phHour >= 6 && phHour < 18,
+  };
 }
