@@ -21,8 +21,8 @@ export interface HouseSceneCallbacks {
 const T = 32;
 
 const THEATER_STREAM_KEY = 'theater_stream_tex';
-const THEATER_VIDEO_W = 420;
-const THEATER_VIDEO_H = 180;
+const THEATER_VIDEO_W = 1280;
+const THEATER_VIDEO_H = 720;
 
 type LucyPose =
   | 'idle'
@@ -102,6 +102,13 @@ export class HouseScene extends Phaser.Scene {
   private theaterScreenWorldPos = { x: 0, y: 0 };
   private theaterHasVideoFrame = false;
 
+  private cinema?: Phaser.GameObjects.Container;
+  private cinemaDismissed = false;
+  private beforeCinema?: GridPoint;
+  private remotes: PlayerPresenceState[] = [];
+
+  private standPos?: GridPoint;
+
   private dragItemId: string | null = null;
   private dragGhost?: Phaser.GameObjects.Container;
   private lastRoom: RoomId = 'living';
@@ -130,18 +137,19 @@ export class HouseScene extends Phaser.Scene {
     this.createLocalPlayer();
     this.createLucy();
     this.setupKeyboard();
+    this.textures.get(THEATER_STREAM_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.input.keyboard?.on('keydown-ESC', () => this.closeCinema());
+    this.events.once('shutdown', () => document.body.classList.remove('cinema'));
+    this.events.once('destroy', () => document.body.classList.remove('cinema'));
     this.layoutTheaterScreen();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.rightButtonDown()) return;
+      if (pointer.rightButtonDown() || this.cinema) return;
 
       if (this.lucyContainer) {
-        const bounds = this.lucyContainer.getBounds();
-        if (Phaser.Geom.Rectangle.Contains(bounds, pointer.worldX, pointer.worldY)) {
-          this.callbacks?.onPetLucy();
-          this.lucyPose = 'purring';
-          this.lucyTimer = 0;
-          this.spawnHeartBurst(this.lucyContainer.x, this.lucyContainer.y - 20);
+        const l = this.lucyContainer;
+        if (Phaser.Math.Distance.Between(pointer.worldX, pointer.worldY, l.x, l.y - 4) < 24) {
+          this.petLucy();
           return;
         }
       }
@@ -151,6 +159,7 @@ export class HouseScene extends Phaser.Scene {
       const grid = this.screenToGrid(pointer.worldX, pointer.worldY);
       if (!this.inWalkableBounds(grid.x, grid.y)) return;
       if (!this.isWalkable(grid.x, grid.y)) return;
+      this.stand();
       this.walkTo(grid.x, grid.y, 'idle');
     });
 
@@ -169,7 +178,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.isReady) return;
 
     this.updateTheaterVideoFrame();
-    this.handleWasd(delta);
+    if (!this.cinema) this.handleWasd(delta);
     this.stepPlayerAlongPath(delta);
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
@@ -180,6 +189,7 @@ export class HouseScene extends Phaser.Scene {
 
   /** App calls this when local/remote screen-share starts or stops */
   public setTheaterStream(stream: MediaStream | null) {
+    this.cinemaDismissed = false;
     this.theaterStream = stream;
     this.theaterHasVideoFrame = false;
 
@@ -317,7 +327,7 @@ export class HouseScene extends Phaser.Scene {
     for (const cx of [x - 134, x + 118]) f.fillRect(cx, y - 8, 16, 112);
     if (!this.theaterScreenImage) {
       this.ensureTheaterTexture();
-      this.theaterScreenImage = this.add.image(x, y, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDisplaySize(224, 96).setDepth(5);
+      this.theaterScreenImage = this.add.image(x, y, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDisplaySize(170, 96).setDepth(5);
     } else this.theaterScreenImage.setPosition(x, y);
     if (!this.theaterPlaceholder) this.theaterPlaceholder = this.add.graphics().setDepth(4.5);
 
@@ -342,6 +352,84 @@ export class HouseScene extends Phaser.Scene {
   }
 
   // ─── Public API ──────────────────────────────────────────────
+
+  /** Sit, lie down, cook, or a couple action. side 1 = the partner who was asked */
+  public doAction(kind: PlayerAction, side?: number): boolean {
+    if (this.cinema) return false;
+    const couple = kind === 'hug' || kind === 'kiss' || kind === 'cuddle';
+    if (couple && !this.remotes.length) {
+      this.setBubble('Waiting for my love to join…');
+      return false;
+    }
+    const i = side ?? (this.remotes.some((p) => p.action === kind) ? 1 : 0);
+    const spots: Partial<Record<PlayerAction, number[][]>> = {
+      sit: [[15.6, 20.3], [17.4, 20.3]],
+      cuddle: [[16.2, 20.3], [16.8, 20.3]],
+      lie: [[22.35, 4.1], [23.65, 4.1]],
+      cook: [[1, 14], [2, 14]],
+      hug: [[18, 19], [18.45, 19]],
+      kiss: [[18, 19], [18.5, 19]],
+    };
+    const spot = spots[kind]?.[i];
+    if (!spot) return false;
+    this.standPos ??= this.localPos;
+    this.localPath = [];
+    this.localPos = { x: spot[0], y: spot[1] };
+    this.localAction = kind;
+    this.syncPlayerPosition();
+    this.callbacks?.onMovePlayer(spot[0], spot[1], kind);
+    this.lastRoom = this.detectRoom(Math.round(spot[0]), Math.round(spot[1]));
+    this.callbacks?.onRoomChange(this.lastRoom);
+    if (couple) this.spawnHeartBurst((spot[0] + 0.5) * T, spot[1] * T - 10);
+    return true;
+  }
+
+  private stand() {
+    if (!this.standPos) return;
+    this.localPos = this.standPos;
+    this.standPos = undefined;
+    this.localAction = 'idle';
+    this.syncPlayerPosition();
+    this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
+  }
+
+  public petLucy() {
+    this.lucyPath = [];
+    this.callbacks?.onPetLucy();
+    this.showLucyLove();
+  }
+
+  public showLucyLove() {
+    if (!this.lucyContainer) return;
+    this.lucyPose = 'purring';
+    this.lucyTimer = 0;
+    this.spawnHeartBurst(this.lucyContainer.x, this.lucyContainer.y - 20);
+  }
+
+  private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number) {
+    c.getByName('prop')?.destroy();
+    c.setPosition((x + 0.5) * T, (y + 0.5) * T);
+    const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
+    c.setDepth(posed ? 40 : 11.6 + y);
+    const body = c.list[0] as Phaser.GameObjects.Graphics;
+    body.setAngle(0);
+    if (!posed) return;
+    const g = this.add.graphics().setName('prop');
+    const left = !this.remotes.length || x <= this.remotes[0].grid_x;
+    if (action === 'lie') g.fillStyle(0xc9818a).fillRect(-18, -9, 36, 40).fillStyle(0xf4ead2).fillRect(-18, -11, 36, 6);
+    if (action === 'sit') g.fillStyle(0xb06a75).fillRect(-11, 3, 22, 9);
+    if (action === 'cuddle') {
+      body.setAngle(left ? 10 : -10);
+      g.fillStyle(0x9caf88).fillRect(-14, -2, 28, 15);
+    }
+    if (action === 'kiss') body.setAngle(left ? 16 : -16);
+    if (action === 'hug') g.lineStyle(4, 0x2e1a12).lineBetween(left ? 4 : -4, -8, left ? 17 : -17, -4);
+    if (action === 'cook') {
+      g.fillStyle(0xffffff).fillRect(-6, -34, 12, 6).fillStyle(0xffffff, 0.6).fillCircle(-8, -46, 4).fillCircle(0, -54, 5);
+      g.fillStyle(0xd9c7b0).fillRect(7, -6, 12, 3);
+    }
+    c.add(g);
+  }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
     this.callbacks = cb;
@@ -375,7 +463,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setPetState(pet: PetState) {
     this.petState = pet;
-    if (this.isWalkable(pet.grid_x, pet.grid_y)) this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
+    if (pet.mood !== 'purring' && this.isWalkable(pet.grid_x, pet.grid_y)) this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
     if (pet.mood === 'purring') {
       this.lucyPose = 'purring';
       this.lucyTimer = 0;
@@ -412,6 +500,9 @@ export class HouseScene extends Phaser.Scene {
   }
 
   public updateRemotePlayers(players: PlayerPresenceState[]) {
+    const changed = players.map((p) => p.peerId).join() !== this.remotes.map((p) => p.peerId).join();
+    this.remotes = players;
+    if (changed && this.cinema) this.fitCamera();
     const seen = new Set<string>();
     for (const p of players) {
       const id = p.peerId;
@@ -421,9 +512,7 @@ export class HouseScene extends Phaser.Scene {
         c = this.buildAvatarContainer(p.config ?? this.localConfig, true);
         this.remoteContainers.set(id, c);
       }
-      const pos = this.gridToScreen(p.grid_x, p.grid_y);
-      c.setPosition(Math.round(pos.x), Math.round(pos.y));
-      c.setDepth(11.1 + p.grid_y);
+      this.pose(c, p.action, p.grid_x, p.grid_y);
     }
     this.remoteContainers.forEach((c, id) => {
       if (!seen.has(id)) {
@@ -467,16 +556,86 @@ export class HouseScene extends Phaser.Scene {
     this.originY = 0;
   }
 
-  /** Fit the house; move in on the cinema while watching a share */
+  /** Whole house normally; full-window cinema while a screen is shared */
   private fitCamera() {
     const cam = this.cameras.main;
     const { width, height } = this.scale;
-    const watching = !!this.theaterStream && this.lastRoom === 'theater';
-    const w = watching ? 11 * T : GRID_COLS * T;
-    const h = watching ? 10 * T : GRID_ROWS * T;
-    cam.setZoom(Math.min(width / w, height / h) * 0.94);
-    if (watching) cam.centerOn(5.5 * T, 5 * T);
-    else cam.centerOn(w / 2, h / 2);
+    this.cinema?.destroy(true);
+    this.cinema = undefined;
+    const watching = !!this.theaterStream && !this.cinemaDismissed;
+    document.body.classList.toggle('cinema', watching);
+    if (!watching) {
+      if (this.beforeCinema) {
+        this.localPos = this.beforeCinema;
+        this.beforeCinema = undefined;
+        this.syncPlayerPosition();
+        this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
+        this.lastRoom = this.detectRoom(this.localPos.x, this.localPos.y);
+        this.callbacks?.onRoomChange(this.lastRoom);
+      }
+      cam.setZoom(Math.min(width / (GRID_COLS * T), height / (GRID_ROWS * T)) * 0.94);
+      cam.centerOn((GRID_COLS * T) / 2, (GRID_ROWS * T) / 2);
+      return;
+    }
+    if (!this.beforeCinema) {
+      this.beforeCinema = this.localPos;
+      this.localPath = [];
+      this.localPos = { x: 4, y: 6 };
+      this.syncPlayerPosition();
+      this.callbacks?.onMovePlayer(4, 6, 'sit');
+      this.lastRoom = 'theater';
+      this.callbacks?.onRoomChange('theater');
+    }
+    this.buildCinema(width, height);
+    cam.setZoom(1);
+    cam.centerOn(5000 + width / 2, height / 2);
+  }
+
+  private closeCinema() {
+    if (!this.cinema) return;
+    this.cinemaDismissed = true;
+    this.fitCamera();
+  }
+
+  private buildCinema(width: number, height: number) {
+    const c = this.add.container(5000, 0).setDepth(500);
+    // screen area: most of the window, leaving a strip for the sofa
+    const sw = width * 0.88;
+    const sh = height * 0.76;
+    const vw = Math.min(sw, (sh * 16) / 9);
+    const cx = width / 2;
+    const top = height * 0.02;
+    const g = this.add.graphics();
+    g.fillStyle(0x140d12).fillRect(0, 0, width, height);
+    g.fillStyle(0x7d1f2e).fillRect(0, 0, (width - sw) / 2 - 6, height).fillRect((width + sw) / 2 + 6, 0, (width - sw) / 2, height);
+    g.fillStyle(0x000000).fillRect(cx - sw / 2 - 6, top - 6, sw + 12, sh + 12);
+    c.add(g);
+    c.add(this.add.image(cx, top, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDisplaySize(vw, (vw * 9) / 16).setY(top + (sh - (vw * 9) / 16) / 2));
+
+    // two viewers seen from behind, seated on one sofa
+    const u = height * 0.01;
+    const viewers = [this.localConfig, ...this.remotes.slice(0, 1).map((p) => p.config)];
+    viewers.forEach((cfg, i) => {
+      const a = this.buildAvatarContainer(cfg ?? this.localConfig, i > 0);
+      const head = this.add.graphics().fillStyle(Phaser.Display.Color.HexStringToColor((cfg ?? this.localConfig).hairColor).color);
+      head.fillCircle(0, -19, 8);
+      a.addAt(head, 1);
+      a.setScale(u * 0.45).setPosition(cx + (i === 0 ? -9 : 9) * u, height - 8 * u);
+      c.add(a);
+    });
+    const sofa = this.add.graphics();
+    sofa.fillStyle(0x8e2a36).fillRoundedRect(cx - 24 * u, height - 11 * u, 48 * u, 12 * u, 2 * u);
+    sofa.fillStyle(0xa93a46).fillRoundedRect(cx - 28 * u, height - 9 * u, 7 * u, 10 * u, 2 * u).fillRoundedRect(cx + 21 * u, height - 9 * u, 7 * u, 10 * u, 2 * u);
+    sofa.lineStyle(2, 0x4a1219).lineBetween(cx, height - 11 * u, cx, height);
+    c.add(sofa);
+
+    const exit = this.add
+      .text(width - 12, height - 12, 'Back to house (Esc)', { fontSize: '13px', color: '#fff8eb', backgroundColor: '#000000aa', padding: { x: 8, y: 6 } })
+      .setOrigin(1, 1)
+      .setInteractive({ useHandCursor: true });
+    exit.on('pointerdown', () => this.closeCinema());
+    c.add(exit);
+    this.cinema = c;
   }
 
   private gridToScreen(gx: number, gy: number): { x: number; y: number } {
@@ -653,6 +812,11 @@ export class HouseScene extends Phaser.Scene {
     };
     switch (type) {
       case 'sofa': {
+        if (item.room === 'theater') {
+          r(0, 22, W, H - 22, 0x8e2a36); r(0, 14, 16, H - 14, 0xa93a46); r(W - 16, 14, 16, H - 14, 0xa93a46);
+          r(W / 2 - 1, 24, 3, H - 26, 0x4a1219);
+          break;
+        }
         const lib = item.room === 'library';
         const col = lib ? 0xe6cfae : 0xc9818a;
         r(0, 14, W, H - 18, col);
@@ -891,9 +1055,7 @@ export class HouseScene extends Phaser.Scene {
 
   private syncPlayerPosition() {
     if (!this.playerContainer) return;
-    const p = this.gridToScreen(this.localPos.x, this.localPos.y);
-    this.playerContainer.setPosition(Math.round(p.x), Math.round(p.y));
-    this.playerContainer.setDepth(11.1 + this.localPos.y);
+    this.pose(this.playerContainer, this.localAction, this.localPos.x, this.localPos.y);
   }
 
   private walkTo(tx: number, ty: number, endAction: PlayerAction) {
@@ -940,6 +1102,7 @@ export class HouseScene extends Phaser.Scene {
     else if (this.keyD?.isDown || this.cursors?.right.isDown) dx = 1;
 
     if (dx === 0 && dy === 0) return;
+    this.stand();
 
     const nx = this.localPos.x + dx;
     const ny = this.localPos.y + dy;
@@ -981,8 +1144,7 @@ export class HouseScene extends Phaser.Scene {
 
   private syncLucyPosition() {
     if (!this.lucyContainer) return;
-    const p = this.gridToScreen(this.lucyPos.x, this.lucyPos.y);
-    this.lucyContainer.setPosition(Math.round(p.x), Math.round(p.y));
+    this.lucyContainer.setPosition((this.lucyPos.x + 0.5) * T, (this.lucyPos.y + 0.5) * T);
     this.lucyContainer.setDepth(11.05 + this.lucyPos.y);
   }
 

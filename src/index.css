@@ -15,3 +15,8 @@ html, body, #root {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* fade the on-screen controls while watching; hover or tap to use them */
+body.cinema #phaser-house-root ~ * { opacity: 0.15; transition: opacity 0.2s; }
+body.cinema #phaser-house-root ~ *:hover,
+body.cinema #phaser-house-root ~ *:focus-within { opacity: 1; }

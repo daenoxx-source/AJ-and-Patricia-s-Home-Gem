@@ -142,11 +142,14 @@ export default function App() {
           );
         }
       })
+      .on('broadcast', { event: 'act' }, ({ payload }) => {
+        if (payload?.kind) sceneRef.current?.doAction(payload.kind, 1);
+      })
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
         if (payload?.pet) {
           setPetState(payload.pet);
           sceneRef.current?.setPetState(payload.pet);
-          sceneRef.current?.spawnHeartBurst(520, 260);
+          sceneRef.current?.showLucyLove();
         }
       })
       .subscribe(async (status) => {
@@ -347,7 +350,29 @@ export default function App() {
       </header>
 
       {/* Action menu */}
-      {actionMenu && (
+      <div className="absolute top-16 left-3 z-20 flex flex-col gap-1.5">
+        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss']] as const).map(([kind, label]) => (
+          <button
+            key={kind}
+            type="button"
+            className="px-3 py-1.5 rounded-xl text-xs font-mono text-left bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100 hover:bg-amber-900"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              const scene = sceneRef.current;
+              if (!scene) return;
+              if (kind === 'pet') return scene.petLucy();
+              const done = scene.doAction(kind, kind === 'hug' || kind === 'kiss' || kind === 'cuddle' ? 0 : undefined);
+              if (done && (kind === 'hug' || kind === 'kiss' || kind === 'cuddle')) {
+                void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind } });
+              }
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {actionMenu?.item.item_type === 'cinema_screen' && (
         <div
           className="absolute z-30 bg-[#1e1b18]/95 border border-amber-400/40 rounded-xl p-2 shadow-xl min-w-[140px]"
           style={{

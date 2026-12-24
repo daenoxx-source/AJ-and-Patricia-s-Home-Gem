@@ -1,6 +1,6 @@
 export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater';
 
-export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance';
+export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss';
 
 export type FurnitureType =
   | 'sofa'

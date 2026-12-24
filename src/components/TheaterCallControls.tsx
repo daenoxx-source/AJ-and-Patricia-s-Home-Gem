@@ -28,9 +28,40 @@ export function TheaterCallControls({
   const stopScreenShare = useCallback(() => {
     screenStreamRef.current?.getTracks().forEach((t) => t.stop());
     screenStreamRef.current = null;
+    void mixer.current?.close();
+    mixer.current = null;
     setSharing(false);
     onTheaterStream(null, 'local');
   }, [onTheaterStream]);
+
+  const remoteShowing = useRef(false);
+  const speaker = useRef<HTMLAudioElement | null>(null);
+  const mixer = useRef<AudioContext | null>(null);
+  const receive = (remote: MediaStream) => {
+    // play partner's voice and shared-tab sound
+    speaker.current ??= new Audio();
+    speaker.current.srcObject = remote;
+    speaker.current.play().catch(() => setStatus('Click the page to hear sound'));
+    document.addEventListener('click', () => void speaker.current?.play(), { once: true });
+    if (remote.getVideoTracks().length > 0) {
+      remoteShowing.current = true;
+      onTheaterStream(remote, 'remote');
+    } else if (remoteShowing.current) {
+      remoteShowing.current = false;
+      onTheaterStream(null, 'remote');
+    }
+  };
+
+  // PeerJS can't add video to a live call, so place a fresh one
+  const redial = (stream: MediaStream) => {
+    for (const rid of remotePeerIds.filter(Boolean)) {
+      callsRef.current.get(rid)?.close();
+      const call = peerRef.current?.call(rid, stream);
+      if (!call) continue;
+      callsRef.current.set(rid, call);
+      call.on('stream', receive);
+    }
+  };
 
   const hangUp = useCallback(() => {
     callsRef.current.forEach((c) => c.close());
@@ -38,6 +69,7 @@ export function TheaterCallControls({
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
     stopScreenShare();
+    if (speaker.current) speaker.current.srcObject = null;
     setInCall(false);
     setStatus('Call ended');
   }, [stopScreenShare]);
@@ -69,13 +101,9 @@ export function TheaterCallControls({
         setInCall(true);
         setStatus('In call');
 
-        call.on('stream', (remote) => {
-          if (remote.getVideoTracks().length > 0) {
-            onTheaterStream(remote, 'remote');
-          }
-        });
+        call.on('stream', receive);
         call.on('close', () => {
-          callsRef.current.delete(call.peer);
+          if (callsRef.current.get(call.peer) === call) callsRef.current.delete(call.peer);
           if (callsRef.current.size === 0) setInCall(false);
         });
       } catch {
@@ -110,11 +138,7 @@ export function TheaterCallControls({
         if (callsRef.current.has(rid)) continue;
         const call = peerRef.current.call(rid, localStreamRef.current);
         callsRef.current.set(rid, call);
-        call.on('stream', (remote) => {
-          if (remote.getVideoTracks().length > 0) {
-            onTheaterStream(remote, 'remote');
-          }
-        });
+        call.on('stream', receive);
         call.on('close', () => {
           callsRef.current.delete(rid);
           if (callsRef.current.size === 0) setInCall(false);
@@ -141,7 +165,7 @@ export function TheaterCallControls({
     try {
       const display = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: 15 },
-        audio: false,
+        audio: true,
       });
       screenStreamRef.current = display;
       setSharing(true);
@@ -150,40 +174,29 @@ export function TheaterCallControls({
 
       display.getVideoTracks()[0]?.addEventListener('ended', () => {
         stopScreenShare();
+        if (localStreamRef.current) redial(localStreamRef.current);
       });
+
+      // a mic track is needed so the call can fall back to audio afterwards
+      localStreamRef.current ??= await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
 
       const mic = localStreamRef.current;
       const outbound = new MediaStream([
         ...display.getVideoTracks(),
-        ...(mic?.getAudioTracks() ?? []),
       ]);
-
-      const targets = remotePeerIds.filter(Boolean);
-      for (const rid of targets) {
-        const existing = callsRef.current.get(rid);
-        if (existing) {
-          const pc = (existing as MediaConnection & { peerConnection?: RTCPeerConnection })
-            .peerConnection;
-          const senders = pc?.getSenders?.() ?? [];
-          const videoSender = senders.find((s) => s.track?.kind === 'video');
-          const track = display.getVideoTracks()[0];
-          if (videoSender && track) {
-            await videoSender.replaceTrack(track);
-          } else if (track && pc) {
-            pc.addTrack(track, outbound);
-          }
-        } else if (peerRef.current) {
-          const call = peerRef.current.call(rid, outbound);
-          callsRef.current.set(rid, call);
-          call.on('stream', (remote) => {
-            if (remote.getVideoTracks().length > 0) {
-              onTheaterStream(remote, 'remote');
-            }
-          });
-        }
+      // a call carries one audio track, so mix tab sound with the microphone
+      const ctx = new AudioContext();
+      mixer.current = ctx;
+      const mix = ctx.createMediaStreamDestination();
+      for (const src of [display, mic]) {
+        if (src?.getAudioTracks().length) ctx.createMediaStreamSource(src).connect(mix);
       }
+      outbound.addTrack(mix.stream.getAudioTracks()[0]);
+      const noTabSound = !display.getAudioTracks().length;
+
+      redial(outbound);
       setInCall(true);
-      setStatus('Sharing → theater screen');
+      setStatus(noTabSound ? 'No tab sound: reshare with audio on' : 'Sharing → theater screen');
     } catch {
       setStatus('Screen share cancelled');
     }
@@ -233,7 +246,10 @@ export function TheaterCallControls({
         ) : (
           <button
             type="button"
-            onClick={stopScreenShare}
+            onClick={() => {
+              stopScreenShare();
+              if (localStreamRef.current) redial(localStreamRef.current);
+            }}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-amber-900 text-amber-100 hover:bg-amber-800"
           >
             <MonitorOff className="w-3.5 h-3.5" /> Stop share
