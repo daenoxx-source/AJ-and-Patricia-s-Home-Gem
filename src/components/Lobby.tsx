@@ -101,7 +101,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/85 border border-amber-300/30 rounded-2xl px-4 py-3">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-amber-100 tracking-wide">
-            Welcome to our Cozy Home — AJ &amp; Patricia, together always.
+            Welcome to our Cozy House - AJ &amp; Patricia&apos;s
           </h1>
           <p className="text-xs text-amber-200/80 font-mono">
             2-Player Pixel Simulation
