@@ -9,6 +9,7 @@ import {
   RoomId,
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
+import { animate } from './animations';
 import { findPathAStar, GridPoint } from './pathfinding';
 
 export interface HouseSceneCallbacks {
@@ -23,15 +24,20 @@ export interface HouseSceneCallbacks {
 
 const T = 32;
 /** kind, label, furniture it needs, icon shown over the head */
-export const ACTIVITIES: [string, string, string[], string][] = [
-  ['eat', 'Eat', ['fridge', 'dining_table', 'island'], '🍎'],
-  ['read', 'Read', ['bookshelf_classics'], '📖'],
-  ['wash', 'Wash up', ['sink', 'basin'], '🫧'],
-  ['shower', 'Take a bath', ['bathtub'], '🛁'],
-  ['toilet', 'Use toilet', ['toilet'], '🚽'],
-  ['water', 'Water plant', ['plant', 'tall_plant'], '💧'],
-  ['nap', 'Nap', ['sofa', 'reading_chair'], '💤'],
-  ['feed', 'Feed Lucy', [], '🐟'],
+export const ACTIVITIES: [PlayerAction, string, string[]][] = [
+  ['eat', 'Eat', ['fridge', 'dining_table', 'island']],
+  ['read', 'Read', ['bookshelf_classics']],
+  ['warm', 'Warm hands', ['fireplace']],
+  ['log', 'Add log', ['fireplace']],
+  ['watch', 'Watch TV', ['sofa']],
+  ['nap', 'Nap', ['sofa', 'reading_chair']],
+  ['bathe', 'Take a bath', ['bathtub']],
+  ['shower', 'Shower', ['bathtub']],
+  ['toilet', 'Use toilet', ['toilet']],
+  ['wash', 'Wash up', ['sink', 'basin']],
+  ['sweep', 'Sweep', ['rug']],
+  ['water', 'Water plant', ['plant', 'tall_plant']],
+  ['feed', 'Feed Lucy', []],
 ];
 const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman'];
 
@@ -155,6 +161,7 @@ export class HouseScene extends Phaser.Scene {
     this.rebuildStaticMap();
     this.renderFurniture();
     this.createLocalPlayer();
+    this.updateRemotePlayers(this.remotes);
     this.createLucy();
     this.setupKeyboard();
     this.textures.get(THEATER_STREAM_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -173,14 +180,6 @@ export class HouseScene extends Phaser.Scene {
           return;
         }
       }
-
-      if (this.buildMode) return;
-
-      const grid = this.screenToGrid(pointer.worldX, pointer.worldY);
-      if (!this.inWalkableBounds(grid.x, grid.y)) return;
-      if (!this.isWalkable(grid.x, grid.y)) return;
-      this.stand();
-      this.walkTo(grid.x, grid.y, 'idle');
     });
 
     this.fitCamera();
@@ -205,6 +204,8 @@ export class HouseScene extends Phaser.Scene {
     this.drawLucyPose();
     this.checkNearby();
     this.placeMenu();
+    if (this.playerContainer) this.drawFrame(this.playerContainer);
+    this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawFire();
     this.drawClocks();
     if (this.localAction === 'walk' && !this.localPath.length && this.wasdCooldown < -80) {
@@ -477,31 +478,48 @@ export class HouseScene extends Phaser.Scene {
     if (this.cinema) return false;
     const couple = kind === 'hug' || kind === 'kiss' || kind === 'cuddle';
     const i = side ?? (this.remotes.some((p) => p.action === kind) ? 1 : 0);
-    let spot: number[] | undefined;
-    const p = this.remotes[0];
+    const here = this.standPos ?? this.localPos;
+    let spot: number[] = [this.localPos.x, this.localPos.y];
     if (couple) {
+      const p = this.remotes[0];
       if (!p) return false;
-      spot = i ? [this.localPos.x, this.localPos.y] : [p.grid_x - 0.45, p.grid_y];
-    } else {
-      const f = this.near(kind === 'sit' ? SEATS : kind === 'lie' ? ['bed'] : ['stove']);
+      if (!i) spot = [p.grid_x - 0.45, p.grid_y];
+    } else if (kind !== 'pet' && kind !== 'feed' && kind !== 'sweep') {
+      const types =
+        kind === 'sit' ? SEATS : kind === 'lie' ? ['bed'] : kind === 'cook' ? ['stove'] : ACTIVITIES.find((a) => a[0] === kind)?.[2];
+      const f = types && this.near(types);
       if (!f) return false;
       const [w, h] = this.size(f);
-      if (kind === 'cook') spot = [f.grid_x, f.grid_y + 1];
-      else if (kind === 'lie') spot = [f.grid_x + (i ? w - 1.35 : 0.35), f.grid_y + 1.1];
-      else if (f.item_type === 'sofa' && f.room === 'library') spot = [f.grid_x + 0.4, f.grid_y + (i ? 1.6 : 0.5)];
-      else if (f.item_type === 'sofa') spot = [f.grid_x + (i ? w - 1.6 : 0.6), f.grid_y + 0.3];
-      else spot = [f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.1];
+      const seated = kind === 'sit' || kind === 'nap' || kind === 'watch';
+      if (kind === 'lie') spot = [f.grid_x + (i ? w - 1.35 : 0.35), f.grid_y + 1.1];
+      else if (kind === 'bathe' || kind === 'shower') spot = [f.grid_x + 1, f.grid_y + 0.4];
+      else if (kind === 'toilet') spot = [f.grid_x, f.grid_y];
+      else if (kind === 'warm' || kind === 'log') spot = [f.grid_x + 1, f.grid_y + 2];
+      else if (seated && f.item_type === 'sofa' && f.room === 'library') spot = [f.grid_x + 0.4, f.grid_y + (i ? 1.6 : 0.5)];
+      else if (seated && f.item_type === 'sofa') spot = [f.grid_x + (i ? w - 1.6 : 0.6), f.grid_y + 0.3];
+      else if (seated) spot = [f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.1];
+      else {
+        // stand on the free tile beside the item that is closest to us
+        let best = Infinity;
+        for (let x = f.grid_x - 1; x <= f.grid_x + w; x++)
+          for (let y = f.grid_y - 1; y <= f.grid_y + h; y++) {
+            const d = Math.abs(x - here.x) + Math.abs(y - here.y);
+            if (d < best && this.isWalkable(x, y)) [best, spot] = [d, [x, y]];
+          }
+      }
     }
     this.standPos ??= this.localPos;
     this.localPath = [];
     this.localPos = { x: spot[0], y: spot[1] };
     this.localAction = kind;
+    this.playerContainer?.setData('since', this.time.now);
     this.syncPlayerPosition();
     this.callbacks?.onMovePlayer(spot[0], spot[1], kind);
-    this.lastRoom = this.detectRoom(Math.round(spot[0]), Math.round(spot[1]));
-    this.callbacks?.onRoomChange(this.lastRoom);
-    this.fitCamera();
-    if (couple) this.spawnHeartBurst((spot[0] + 0.5) * T, spot[1] * T - 10);
+    this.enter(Math.round(spot[0]), Math.round(spot[1]));
+    if (kind === 'feed') {
+      const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+      if (bowl) this.lucyPath = findPathAStar(this.lucyPos, { x: bowl.grid_x, y: bowl.grid_y - 1 }, this.isWalkable);
+    }
     return true;
   }
 
@@ -517,6 +535,7 @@ export class HouseScene extends Phaser.Scene {
   public petLucy() {
     this.lucyPath = [];
     this.callbacks?.onPetLucy();
+    this.doAction('pet');
     this.showLucyLove();
   }
 
@@ -528,30 +547,32 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number) {
-    c.getByName('prop')?.destroy();
     c.setPosition((x + 0.5) * T, (y + 0.5) * T);
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
     c.setDepth(posed ? 40 : 11.6 + y);
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
     body.setTexture(sprite(this, c.getData('cfg'), step));
-    body.setAngle(0);
-    if (!posed) return;
-    const g = this.add.graphics().setName('prop');
-    const left = !this.remotes.length || x <= this.remotes[0].grid_x;
-    if (action === 'lie') g.fillStyle(0xc9818a).fillRect(-18, -14, 36, 44).fillStyle(0xf4ead2).fillRect(-18, -16, 36, 6);
-    if (action === 'sit') g.fillStyle(0xb06a75).fillRect(-11, 3, 22, 9);
-    if (action === 'cuddle') {
-      body.setAngle(left ? 10 : -10);
-      g.fillStyle(0x9caf88).fillRect(-14, -2, 28, 15);
+    if (c.getData('action') !== action) c.setData({ action, since: this.time.now });
+    this.drawFrame(c);
+  }
+
+  private drawFrame(c: Phaser.GameObjects.Container) {
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    let g = c.getByName('prop') as Phaser.GameObjects.Graphics | null;
+    if (!g) {
+      g = this.add.graphics().setName('prop');
+      c.addAt(g, 1);
     }
-    if (action === 'kiss') body.setAngle(left ? 16 : -16);
-    if (action === 'hug') g.lineStyle(4, 0x2e1a12).lineBetween(left ? 4 : -4, -8, left ? 17 : -17, -4);
-    if (action === 'cook') {
-      g.fillStyle(0xffffff).fillRect(-6, -34, 12, 6).fillStyle(0xffffff, 0.6).fillCircle(-8, -46, 4).fillCircle(0, -54, 5);
-      g.fillStyle(0xd9c7b0).fillRect(7, -6, 12, 3);
+    g.clear();
+    const action = (c.getData('action') ?? 'idle') as PlayerAction;
+    if (action === 'walk' || this.tweens.isTweening(body)) return;
+    if (action === 'idle') {
+      body.setAngle(0).setPosition(0, 10 + (Math.floor(this.time.now / 700) % 2));
+      return;
     }
-    c.add(g);
+    const other = this.remotes[0];
+    animate(g, body, action, this.time.now - c.getData('since'), !other || c.x <= (other.grid_x + 0.5) * T);
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
@@ -624,6 +645,7 @@ export class HouseScene extends Phaser.Scene {
   public updateRemotePlayers(players: PlayerPresenceState[]) {
     const changed = players.map((p) => p.peerId).join() !== this.remotes.map((p) => p.peerId).join();
     this.remotes = players;
+    if (!this.isReady) return; // drawn once the scene has finished loading
     if (changed && this.cinema) this.fitCamera();
     const seen = new Set<string>();
     for (const p of players) {
@@ -698,12 +720,6 @@ export class HouseScene extends Phaser.Scene {
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
     if (kind === 'dance')
       this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });
-    const icon = ACTIVITIES.find((a) => a[0] === kind)?.[3];
-    if (icon) {
-      const t = this.add.text(0, -48, icon, { fontSize: '18px' }).setOrigin(0.5, 1);
-      c.add(t);
-      this.tweens.add({ targets: t, y: -60, duration: 500, yoyo: true, repeat: 2, onComplete: () => t.destroy() });
-    }
     if (kind === 'wave') {
       const hand = this.add.text(12, -34, '👋', { fontSize: '14px' }).setOrigin(0.5, 1);
       c.add(hand);
@@ -1265,17 +1281,6 @@ export class HouseScene extends Phaser.Scene {
   private syncPlayerPosition() {
     if (!this.playerContainer) return;
     this.pose(this.playerContainer, this.localAction, this.localPos.x, this.localPos.y);
-  }
-
-  private walkTo(tx: number, ty: number, endAction: PlayerAction) {
-    const path = findPathAStar(this.localPos, { x: tx, y: ty }, this.isWalkable);
-    this.localPath = path;
-    this.localAction = path.length ? 'walk' : endAction;
-    this.moveTimer = 0;
-    if (!path.length) {
-      this.localAction = endAction;
-      this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction);
-    }
   }
 
   private stepPlayerAlongPath(delta: number) {
