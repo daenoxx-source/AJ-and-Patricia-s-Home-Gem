@@ -556,27 +556,26 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawFire() {
-    if (this.textures.exists('house')) return; // already in the painting
     const f = this.furniture.find((i) => i.item_type === 'fireplace');
     if (!f) return;
+    const spec = CUSTOM_FURNITURE_SPRITES[f.id];
+    if (this.textures.exists('house') && !spec) return;
     this.fire ??= this.add.graphics();
-    const g = this.fire.clear().setDepth(14.1);
-    const x = f.grid_x * T + 26, y = f.grid_y * T + 62;
+    const g = this.fire.clear().setDepth((spec?.depth ?? 14) + 0.1);
+    const x = f.grid_x * T + (spec ? 32 : 26);
+    const y = spec ? f.grid_y * T + T + (spec.offsetY ?? 0) - 10 : f.grid_y * T + 62;
     const t = Math.floor(this.time.now / 90);
-    [[0xc2381f, 30], [0xf0822a, 22], [0xffd84a, 13]].forEach(([col, max], layer) => {
+    const scale = spec ? 0.85 : 1;
+    const cols = spec ? 9 : 11;
+    [[0xc2381f, 24], [0xf0822a, 18], [0xffd84a, 11]].forEach(([col, max], layer) => {
       g.fillStyle(col);
-      for (let i = layer * 2; i < 11 - layer * 2; i++) {
-        const tall = max * (0.45 + 0.55 * Math.abs(Math.sin(i * 2.3 + t * (0.7 + layer * 0.3)))) * (1 - Math.abs(i - 5) / 9);
-        const h = Math.round(tall / 4) * 4;
+      for (let i = layer * 2; i < cols - layer * 2; i++) {
+        const tall = max * scale * (0.45 + 0.55 * Math.abs(Math.sin(i * 2.3 + t * (0.7 + layer * 0.3)))) * (1 - Math.abs(i - (cols - 1) / 2) / (cols - 2));
+        const h = Math.round(tall / 3) * 3;
         g.fillRect(x + i * 4, y - 6 - h, 4, h);
       }
     });
-    g.fillStyle(0xffd84a).fillRect(x + ((t * 7) % 40), y - 34 - (t % 5) * 2, 2, 2);
-    for (const [lx, ly] of [[0, -8], [20, -8], [10, -13]]) {
-      g.fillStyle(0x2e1a12).fillRect(x + lx, y + ly, 24, 8);
-      g.fillStyle(0x7a4a2a).fillRect(x + lx + 2, y + ly + 2, 16, 4);
-      g.fillStyle(0xd9a56a).fillRect(x + lx + 18, y + ly + 2, 4, 4);
-    }
+    g.fillStyle(0xffd84a).fillRect(x + ((t * 7) % (cols * 4 - 4)), y - 26 - (t % 5) * 2, 2, 2);
   }
 
   /** two analog clocks on the living room wall */

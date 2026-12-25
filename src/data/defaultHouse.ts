@@ -44,6 +44,7 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_library_6_', room: 'library', item_type: 'coffee_table', grid_x: 14, grid_y: 6, rotation: 0, w: 2, h: 1 },
   { id: 'v6_library_7_', room: 'library', item_type: 'console', grid_x: 17, grid_y: 7, rotation: 0, w: 2, h: 1 },
   { id: 'v6_library_8_', room: 'library', item_type: 'lamp', grid_x: 18, grid_y: 6, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_library_9_mat', room: 'library', item_type: 'rug', grid_x: 11, grid_y: 9, rotation: 0, w: 2, h: 1, label: 'Door Mat' },
   { id: 'v6_bedroom_0_', room: 'bedroom', item_type: 'nightstand', grid_x: 21, grid_y: 3, rotation: 0, w: 1, h: 1 },
   { id: 'v6_bedroom_1_', room: 'bedroom', item_type: 'bed', grid_x: 22, grid_y: 3, rotation: 0, w: 3, h: 3 },
   { id: 'v6_bedroom_2_', room: 'bedroom', item_type: 'nightstand', grid_x: 25, grid_y: 3, rotation: 0, w: 1, h: 1 },
@@ -90,6 +91,10 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_living_13_deck', room: 'living', item_type: 'bench', grid_x: 29, grid_y: 20, rotation: 0, w: 2, h: 1 },
   { id: 'v6_living_14_rail', room: 'living', item_type: 'painting', grid_x: 32, grid_y: 15, rotation: 0, w: 1, h: 3 },
   { id: 'v6_living_15_art', room: 'living', item_type: 'painting', grid_x: 21, grid_y: 11, rotation: 0, w: 2, h: 1, label: 'Autumn Bridge' },
+  { id: 'v6_living_16_deck_swing', room: 'living', item_type: 'bench', grid_x: 29, grid_y: 14, rotation: 0, w: 3, h: 1, label: 'Deck Swing' },
+  { id: 'v6_living_17_deck_plant_tl', room: 'living', item_type: 'plant', grid_x: 28, grid_y: 14, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_living_18_deck_plant_bl', room: 'living', item_type: 'plant', grid_x: 28, grid_y: 19, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_living_19_deck_plant_br', room: 'living', item_type: 'plant', grid_x: 32, grid_y: 19, rotation: 0, w: 1, h: 1 },
 ];
 
 /** Runtime guard — throws in dev if two items share a cell */
