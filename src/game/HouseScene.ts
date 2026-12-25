@@ -207,6 +207,7 @@ export class HouseScene extends Phaser.Scene {
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
     this.updateBowl();
+    this.drawAmbience();
     if (this.playerContainer) this.drawMouth(this.playerContainer, 'me');
     this.remoteContainers.forEach((c, id) => this.drawMouth(c, id));
     this.checkNearby();
@@ -418,6 +419,36 @@ export class HouseScene extends Phaser.Scene {
     const y = (c.y - 40 - cam.worldView.y) * cam.zoom;
     el.style.left = `${Phaser.Math.Clamp(x, 130, this.scale.width - 130)}px`;
     el.style.top = `${Math.max(y, el.offsetHeight + 8)}px`;
+  }
+
+  private ambience?: Phaser.GameObjects.Graphics;
+  private lucyFx?: Phaser.GameObjects.Graphics;
+
+  /** warm flickering light, plus Lucy's sleepy Zs and happy hearts */
+  private drawAmbience() {
+    this.ambience ??= this.add.graphics().setDepth(60).setBlendMode(Phaser.BlendModes.ADD);
+    const g = this.ambience.clear();
+    const flicker = 1 + Math.sin(this.time.now / 170) * 0.06 + Math.sin(this.time.now / 67) * 0.03;
+    const light = (x: number, y: number, r: number, strength: number) => {
+      for (let i = 3; i > 0; i--) g.fillStyle(0xffa54a, strength).fillCircle(x, y, (r * i) / 3);
+    };
+    for (const f of this.furniture) {
+      const x = f.grid_x * T, y = f.grid_y * T;
+      if (f.item_type === 'fireplace') light(x + 48, y + 52, 80 * flicker, 0.05);
+      else if (!this.isDaytime && (f.item_type === 'lamp' || f.item_type === 'sconce')) light(x + 16, y + 4, 62, 0.05);
+    }
+
+    this.lucyFx ??= this.add.graphics().setDepth(70);
+    const fx = this.lucyFx.clear();
+    const cat = this.lucyContainer;
+    if (!cat) return;
+    const p = (this.time.now % 1600) / 1600;
+    const x = cat.x + 8 + p * 8, y = cat.y - 14 - p * 20;
+    if (this.lucyPose === 'sleeping') {
+      fx.fillStyle(0xffffff, 1 - p).fillRect(x, y, 8, 2).fillRect(x + 3, y + 3, 2, 2).fillRect(x, y + 6, 8, 2);
+    } else if (this.lucyPose === 'purring') {
+      fx.fillStyle(0xf0618f, 1 - p).fillRect(x - 4, y, 4, 4).fillRect(x + 2, y, 4, 4).fillRect(x - 2, y + 2, 6, 6);
+    }
   }
 
   private drawFire() {
