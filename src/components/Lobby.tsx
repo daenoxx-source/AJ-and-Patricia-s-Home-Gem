@@ -113,7 +113,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       <main className="my-6 grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-5xl w-full mx-auto items-center">
         <div className="relative rounded-3xl overflow-hidden border-4 border-amber-200/70 shadow-2xl bg-[#3d2c2e] aspect-[16/10] flex flex-col justify-end p-5">
           <img
-            src="/lobby-cottage.png"
+            src="/lobby-cottage.webp"
             alt="Pixel-art cottage lobby by the sunset beach"
             decoding="async"
             loading="eager"
