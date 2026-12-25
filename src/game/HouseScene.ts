@@ -1,3 +1,4 @@
+import { SPRITE_ATLAS } from './spriteAtlas';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
 import {
@@ -122,6 +123,7 @@ export class HouseScene extends Phaser.Scene {
   private isDaytime = true;
   private userZoom = 1;
   private lighting = true;
+  private lucyArt?: Phaser.GameObjects.Image;
   private shade?: Phaser.GameObjects.Graphics;
   private isReady = false;
   private floorGraphics?: Phaser.GameObjects.Graphics;
@@ -157,7 +159,7 @@ export class HouseScene extends Phaser.Scene {
   private spotCache = new Map<PlayerAction, Spot[]>();
   private lucyLeader = true;
   private lucyHeld = 0;
-  private sofaBacks: Phaser.GameObjects.Graphics[] = [];
+  private sofaBacks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
   private gait = 'walk';
   private carry = '';
 
@@ -222,10 +224,15 @@ export class HouseScene extends Phaser.Scene {
   // ─── Lifecycle ───────────────────────────────────────────────
 
   preload() {
+    this.load.image('sprites', 'sprites.png');
     this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
   }
 
   create() {
+    if (this.textures.exists('sprites')) {
+      const sheet = this.textures.get('sprites');
+      for (const [name, [x, y, w, h]] of Object.entries(SPRITE_ATLAS)) sheet.add(name, 0, x, y, w, h);
+    }
     this.computeOrigin();
     this.floorGraphics = this.add.graphics().setDepth(0);
     this.labelsLayer = this.add.container(0, 0).setDepth(1);
@@ -977,9 +984,21 @@ export class HouseScene extends Phaser.Scene {
     const asleep = action === 'lie' || action === 'nap';
     const side = dir === 'left' || dir === 'right';
     const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
-    body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
+    const art = this.characterFrame(c.getData('cfg'), action, dir, step);
+    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.48);
+    else body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left').setScale(0.5);
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
+  }
+
+  /** AJ's or Patricia's sheet art; undefined keeps the drawn character (face photo, or lying down) */
+  private characterFrame(cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): string | undefined {
+    if (!this.textures.exists('sprites') || cfg.faceDataUrl || cfg.facePublicUrl) return undefined;
+    if (action === 'lie' || action === 'nap') return undefined;
+    const who = cfg.name.trim().toLowerCase().startsWith('p') ? 'pat' : 'aj';
+    if (SEATED.includes(action) && dir === 'down') return `${who}_${String(action) === 'read' ? 'read' : 'mug'}`;
+    if (action === 'wave') return `${who}_wave`;
+    return `${who}_${dir}${step === 2 ? '2' : ''}`;
   }
 
   private talking = new Set<string>();
@@ -1505,6 +1524,14 @@ export class HouseScene extends Phaser.Scene {
         g.fillRect(x + 7, y0 - 44, 3, 3);
       }
       g.fillStyle(0x7a4a2a).fillRect(x0, y0 - 18, w, 18);
+      if (this.textures.exists('sprites')) {
+        const floors: Record<RoomId, string> = {
+          bathroom: 'floor_white', living: 'floor_wood', kitchen: 'floor_check',
+          library: 'floor_brick', bedroom: 'floor_wood', theater: 'floor_carpet',
+        };
+        this.labelsLayer!.add(this.add.tileSprite(x0, y0, w, h, 'sprites', floors[id]).setOrigin(0));
+        return;
+      }
       const key = floorTile(this, id, a, b);
       for (let y = z.minY; y <= z.maxY; y++)
         for (let x = z.minX; x <= z.maxX; x++)
@@ -1598,6 +1625,12 @@ export class HouseScene extends Phaser.Scene {
     const [w, h] = this.size(item);
     const W = w * T, H = h * T;
     const theater = item.room === 'theater';
+    if (this.textures.exists('sprites')) {
+      (this.furnitureContainers.get(item.id)?.getByName('art') as Phaser.GameObjects.Image | null)?.setVisible(false);
+      const back = this.add.image(p.x + W / 2, p.y + H + 2, 'sprites', theater ? 'sofa_red_back' : 'sofa_pink_back');
+      this.sofaBacks.push(back.setOrigin(0.5, 1).setDisplaySize(W, H - 16).setDepth(41));
+      return;
+    }
     const main = theater ? 0x8e2a36 : 0xc9818a;
     const arm = theater ? 0xa93a46 : 0xb06a75;
     const g = this.add.graphics().setPosition(p.x, p.y).setDepth(41);
@@ -1613,6 +1646,21 @@ export class HouseScene extends Phaser.Scene {
     r(6, H - 5, 8, 7, 0x6b4128);
     r(W - 14, H - 5, 8, 7, 0x6b4128);
     this.sofaBacks.push(g);
+  }
+
+  /** which picture replaces the drawn shape; undefined keeps the drawing */
+  private spriteFor(item: FurnitureItem): string | undefined {
+    if (!this.textures.exists('sprites')) return undefined;
+    const type: string = item.item_type;
+    const theater = item.room === 'theater';
+    const renamed: Record<string, string> = {
+      sofa: theater ? 'sofa_red' : 'sofa_pink',
+      bookshelf_classics: 'bookshelf',
+      reading_chair: 'armchair',
+      rug: item.room === ('bathroom' as string) ? 'bathmat' : 'rug',
+    };
+    const name = renamed[type] ?? type;
+    return name in SPRITE_ATLAS ? name : undefined;
   }
 
   private drawFurnitureItem(item: FurnitureItem): Phaser.GameObjects.Container {
@@ -1821,6 +1869,17 @@ export class HouseScene extends Phaser.Scene {
       }
     });
 
+    const name = this.spriteFor(item);
+    if (name) {
+      g.clear();
+      const [, , sw, sh] = SPRITE_ATLAS[name];
+      const art = this.add.image(W / 2, H, 'sprites', name).setOrigin(0.5, 1).setName('art');
+      // rugs fill their tiles; everything else keeps its shape and may stand a little taller
+      if (type === 'rug') art.setDisplaySize(W, H);
+      else art.setScale(Math.min(W / sw, (H + T * 1.2) / sh));
+      c.add(art);
+    }
+
     if (this.buildMode && this.inWalkableBounds(item.grid_x, item.grid_y)) this.enableDrag(c, item);
 
     return c;
@@ -1968,6 +2027,7 @@ export class HouseScene extends Phaser.Scene {
   private createLucy() {
     this.lucyContainer = this.add.container(0, 0);
     this.lucyBody = this.add.graphics();
+    this.lucyArt = undefined;
     this.lucyContainer.add(this.lucyBody);
     const tag = this.add
       .text(0, 12, 'Lucy', {
@@ -1994,6 +2054,16 @@ export class HouseScene extends Phaser.Scene {
     const g = this.lucyBody.clear();
     const moving = this.lucyPath.length > 0;
     const asleep = this.lucyPose === 'sleeping';
+    if (this.textures.exists('sprites')) {
+      const name = asleep ? 'cat_sleep'
+        : moving ? (this.lucyFacing > 0 ? 'cat_right' : 'cat_left')
+        : this.lucyPose === 'purring' ? 'cat_love' : 'cat_sit';
+      this.lucyArt ??= this.add.image(0, 12, 'sprites', name).setOrigin(0.5, 1);
+      if (!this.lucyArt.parentContainer) this.lucyContainer?.addAt(this.lucyArt, 1);
+      const step = moving ? Math.floor(this.lucyAnimT / 150) % 2 : 0;
+      this.lucyArt.setFrame(name).setScale(0.28).setY(12 - step);
+      return;
+    }
     // k outline, w fur, o ginger patch, p pink, e eye
     const art = asleep
       ? ['................', '....kkkkkk......', '..kkwwooookk.k.k', '.kwwwwoooowwkwkk', 'kwwwwwwoowwwwwwk', 'kowwwwwwwwwkkpkk', '.koooowwwwwwwwk.', '..kkkkkkkkkkkk..']
