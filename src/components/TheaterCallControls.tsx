@@ -7,6 +7,8 @@ export interface TheaterCallControlsProps {
   remotePeerIds: string[];
   /** Local or remote screen/cam → painted on the cinema screen */
   onTheaterStream: (stream: MediaStream | null, source: 'local' | 'remote') => void;
+  /** someone started or stopped speaking: 'me' or the partner's id */
+  onTalking: (who: string, talking: boolean) => void;
 }
 
 // Phone and tablet browsers can't capture the screen, so they share the camera instead
@@ -19,6 +21,7 @@ export function TheaterCallControls({
   myPeerId,
   remotePeerIds,
   onTheaterStream,
+  onTalking,
 }: TheaterCallControlsProps) {
   const peerRef = useRef<Peer | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -43,7 +46,9 @@ export function TheaterCallControls({
   const remoteShowing = useRef(false);
   const speaker = useRef<HTMLAudioElement | null>(null);
   const mixer = useRef<AudioContext | null>(null);
+  const remoteVoice = useRef<MediaStream | null>(null);
   const receive = (remote: MediaStream) => {
+    remoteVoice.current = remote;
     // play partner's voice and shared-tab sound
     speaker.current ??= new Audio();
     speaker.current.srcObject = remote;
@@ -242,6 +247,43 @@ export function TheaterCallControls({
     window.addEventListener('theater-share', go);
     return () => window.removeEventListener('theater-share', go);
   }, []);
+
+  // lip-sync: measure how loud each voice is, all inside the browser
+  const partnerId = remotePeerIds[0];
+  useEffect(() => {
+    if (!inCall) return;
+    const ctx = new AudioContext();
+    void ctx.resume();
+    const meters = new Map<string, { stream: MediaStream; analyser: AnalyserNode }>();
+    const data = new Uint8Array(256);
+    const listen = (who: string, stream: MediaStream | null) => {
+      if (!stream?.getAudioTracks().length) return onTalking(who, false);
+      let meter = meters.get(who);
+      if (meter?.stream !== stream) {
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        meter = { stream, analyser };
+        meters.set(who, meter);
+      }
+      meter.analyser.getByteTimeDomainData(data);
+      const loudness = Math.sqrt(data.reduce((sum, v) => sum + (v - 128) ** 2, 0) / data.length);
+      onTalking(who, loudness > 4);
+    };
+    const timer = window.setInterval(() => {
+      listen('me', localStreamRef.current);
+      // a shared screen carries movie sound, which shouldn't move the mouth
+      const remote = remoteVoice.current;
+      if (partnerId) listen(partnerId, remote?.getVideoTracks().length ? null : remote);
+    }, 100);
+    return () => {
+      window.clearInterval(timer);
+      void ctx.close();
+      onTalking('me', false);
+      if (partnerId) onTalking(partnerId, false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inCall, partnerId]);
 
   // connect voice when the partner arrives after you joined
   const partners = remotePeerIds.join();
