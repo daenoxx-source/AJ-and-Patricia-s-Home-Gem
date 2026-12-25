@@ -21,6 +21,9 @@ const DURATION: Partial<Record<PlayerAction, number>> = { hug: 5000, kiss: 4000,
 const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read'];
 
 export interface Context {
+  /** partner is right beside you */
+  close?: boolean;
+ 
   /** actions for things within reach */
   near: string[];
   /** actions possible in this room */
@@ -174,7 +177,7 @@ export class HouseScene extends Phaser.Scene {
 
   /** pick up what is beside us, or put down what we hold */
   public carryItem() {
-    const from = this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter']);
+    const from = this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter'], 1);
     this.carry = this.carry ? '' : from?.item_type ?? '';
     this.callbacks?.onCarry(this.carry);
     if (this.playerContainer) this.gesture(this.playerContainer, 'point');
@@ -481,14 +484,20 @@ export class HouseScene extends Phaser.Scene {
   // ─── Public API ──────────────────────────────────────────────
 
   /** Closest piece of furniture within reach */
-  private near(types: string[]): FurnitureItem | undefined {
+  /** tiles between a spot and the nearest edge of an item */
+  private gap(f: FurnitureItem, at: { x: number; y: number }) {
+    const [w, h] = this.size(f);
+    return Math.max(f.grid_x - at.x, 0, at.x - (f.grid_x + w - 1)) + Math.max(f.grid_y - at.y, 0, at.y - (f.grid_y + h - 1));
+  }
+
+  private near(types: string[], range = 2): FurnitureItem | undefined {
     const { x, y } = this.standPos ?? this.localPos;
     return this.furniture.find((f) => {
       if (!types.includes(f.item_type)) return false;
       const [w, h] = this.size(f);
       const dx = Math.max(f.grid_x - x, 0, x - (f.grid_x + w - 1));
       const dy = Math.max(f.grid_y - y, 0, y - (f.grid_y + h - 1));
-      return dx + dy <= 2;
+      return dx + dy <= range;
     });
   }
 
@@ -590,9 +599,9 @@ export class HouseScene extends Phaser.Scene {
     return !!p && Math.abs(p.grid_x - h.x) + Math.abs(p.grid_y - h.y) <= range;
   }
 
-  private nearLucy() {
+  private nearLucy(range = 2.5) {
     const h = this.here();
-    return Math.abs(this.lucyPos.x - h.x) + Math.abs(this.lucyPos.y - h.y) <= 2.5;
+    return Math.abs(this.lucyPos.x - h.x) + Math.abs(this.lucyPos.y - h.y) <= range;
   }
 
   private placeMenu() {
@@ -600,10 +609,13 @@ export class HouseScene extends Phaser.Scene {
     const c = this.playerContainer;
     if (!el || !c) return;
     const cam = this.cameras.main;
-    const x = (c.x - cam.worldView.x) * cam.zoom;
-    const y = (c.y - 40 - cam.worldView.y) * cam.zoom;
-    el.style.left = `${Phaser.Math.Clamp(x, 130, this.scale.width - 130)}px`;
-    el.style.top = `${Math.max(y, el.offsetHeight + 8)}px`;
+    // beside the head: to the right, or to the left when the right edge is too close
+    const head = (c.x - cam.worldView.x) * cam.zoom;
+    const y = (c.y - 36 - cam.worldView.y) * cam.zoom;
+    const gap = 20 * cam.zoom;
+    const fits = head + gap + el.offsetWidth < this.scale.width - 90;
+    el.style.left = `${Math.max(8, fits ? head + gap : head - gap - el.offsetWidth)}px`;
+    el.style.top = `${Phaser.Math.Clamp(y - 20, 8, Math.max(8, this.scale.height - el.offsetHeight - 8))}px`;
   }
 
   private checkNearby() {
@@ -612,12 +624,14 @@ export class HouseScene extends Phaser.Scene {
       const here = this.here();
       context.busy = !!this.standPos;
       context.partner = this.nearPartner();
-      if (this.nearLucy()) context.near.push('pet', 'feed');
+      context.close = this.nearPartner(1);
+      if (this.nearLucy(1.5)) context.near.push('pet', 'feed');
       for (const [kind] of ACTIVITIES) {
         const spots = this.spots(kind).filter((s) => s.item.room === this.lastRoom);
         if (!spots.length) continue;
         context.room.push(kind);
-        if (spots.some((s) => s.approach.some((a) => Math.abs(a.x - here.x) + Math.abs(a.y - here.y) <= 1))) context.near.push(kind);
+        // the pop-up wants you right at the object: on its use spot, or touching it
+        if (spots.some((s) => this.gap(s.item, here) <= 1 || s.approach.some((a) => a.x === here.x && a.y === here.y))) context.near.push(kind);
       }
       if (this.lastRoom === 'living') context.room.push('pet', 'feed');
       if (this.carry) context.near.push('put');
@@ -994,9 +1008,11 @@ export class HouseScene extends Phaser.Scene {
   /** AJ's or Patricia's sheet art; undefined keeps the drawn character (face photo, or lying down) */
   private characterFrame(cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): string | undefined {
     if (!this.textures.exists('sprites') || cfg.faceDataUrl || cfg.facePublicUrl) return undefined;
-    if (action === 'lie' || action === 'nap') return undefined;
     const who = cfg.name.trim().toLowerCase().startsWith('p') ? 'pat' : 'aj';
-    if (SEATED.includes(action) && dir === 'down') return `${who}_${String(action) === 'read' ? 'read' : 'mug'}`;
+    if (action === 'lie' || action === 'nap') return `${who}_sleep`;
+    if (SEATED.includes(action) && dir === 'up') return `${who}_sitback`;
+    if (SEATED.includes(action) && dir !== 'down') return `${who}_sit${dir}`;
+    if (SEATED.includes(action)) return `${who}_${String(action) === 'read' ? 'read' : 'mug'}`;
     if (action === 'wave') return `${who}_wave`;
     return `${who}_${dir}${step === 2 ? '2' : ''}`;
   }
@@ -1537,6 +1553,16 @@ export class HouseScene extends Phaser.Scene {
         for (let x = z.minX; x <= z.maxX; x++)
           this.labelsLayer!.add(this.add.image(x * T, y * T, key).setOrigin(0).setScale(2));
     });
+    // wall decorations: purely visual, so they never block a path
+    if (this.textures.exists('sprites')) {
+      const hang = (name: string, tx: number, ty: number, scale: number) =>
+        this.labelsLayer!.add(this.add.image(tx * T, ty * T, 'sprites', name).setOrigin(0.5, 0).setScale(scale));
+      hang('string_lights', 14.5, 11, 0.7);
+      hang('string_lights', 22.5, 11, 0.7);
+      hang('hanging_plant', 2, 11, 0.45);
+      hang('hanging_plant', 25.5, 1, 0.45);
+      hang('string_lights', 14.5, 1, 0.6);
+    }
     for (const [a, b, c, d] of DOORWAYS) {
       const x = a * T, y = b * T, w = (c - a + 1) * T, h = (d - b + 1) * T;
       const up = h > w; // stairs running up and down the screen
@@ -1656,10 +1682,22 @@ export class HouseScene extends Phaser.Scene {
     const renamed: Record<string, string> = {
       sofa: theater ? 'sofa_red' : 'sofa_pink',
       bookshelf_classics: 'bookshelf',
-      reading_chair: 'armchair',
+      reading_chair: 'armchair_leather',
+      theater_seat: 'armchair',
+      console: 'record_player',
+      side_table: 'lamp_table',
+      island: 'counter',
+      stool: 'ottoman',
+      bench: 'ottoman',
+      desk: 'tea_table',
+      rack: 'shelf',
       rug: item.room === ('bathroom' as string) ? 'bathmat' : 'rug',
     };
     const name = renamed[type] ?? type;
+    // every other bookshelf and painting gets the second design
+    const odd = (item.grid_x + item.grid_y) % 2 === 1;
+    if (odd && name === 'bookshelf') return 'leafy_shelf';
+    if (odd && name === 'painting') return 'night_painting';
     return name in SPRITE_ATLAS ? name : undefined;
   }
 
