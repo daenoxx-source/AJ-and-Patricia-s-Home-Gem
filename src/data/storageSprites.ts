@@ -61,7 +61,7 @@ export const STORAGE_CATALOG: StorageSpriteEntry[] = [
   { id: 'storage_tall_plant', name: 'tall_plant', label: 'Tall Plant', src: 'furniture/storage/tall_plant.png', item_type: 'tall_plant', w: 1, h: 1, drawW: 27, drawH: 58 },
   { id: 'storage_tea_cart', name: 'tea_cart', label: 'Tea Cart', src: 'furniture/storage/tea_cart.png', item_type: 'side_table', w: 2, h: 1, drawW: 74, drawH: 78 },
   { id: 'storage_tea_table', name: 'tea_table', label: 'Tea Table', src: 'furniture/storage/tea_table.png', item_type: 'coffee_table', w: 2, h: 1, drawW: 68, drawH: 78 },
-  { id: 'storage_telescope', name: 'telescope', label: 'Telescope', src: 'furniture/storage/telescope.png', item_type: 'console', w: 1, h: 1, drawW: 52, drawH: 58 },
+  { id: 'storage_telescope', name: 'telescope', label: 'Telescope', src: 'furniture/storage/telescope.png', item_type: 'telescope', w: 1, h: 1, drawW: 52, drawH: 58 },
   { id: 'storage_toilet', name: 'toilet', label: 'Toilet', src: 'furniture/storage/toilet.png', item_type: 'toilet', w: 1, h: 1, drawW: 30, drawH: 58 },
   { id: 'storage_walnut_console', name: 'walnut_console', label: 'Walnut Console', src: 'furniture/storage/walnut_console.png', item_type: 'console', w: 2, h: 1, drawW: 59, drawH: 78 },
   { id: 'storage_wardrobe', name: 'wardrobe', label: 'Wardrobe', src: 'furniture/storage/wardrobe.png', item_type: 'wardrobe', w: 1, h: 2, drawW: 56, drawH: 78 },

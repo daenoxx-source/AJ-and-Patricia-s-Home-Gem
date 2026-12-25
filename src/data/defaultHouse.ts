@@ -77,6 +77,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_living_18_deck_plant_bl', room: 'living', item_type: 'plant', grid_x: 28, grid_y: 19, rotation: 0, w: 1, h: 1 },
   { id: 'v6_living_19_deck_plant_br', room: 'living', item_type: 'plant', grid_x: 32, grid_y: 19, rotation: 0, w: 1, h: 1 },
   { id: 'v6_living_20_record_player', room: 'living', item_type: 'console', spriteKey: 'storage_record_player', label: 'Classic Music Player', grid_x: 21, grid_y: 14, rotation: 0, w: 2, h: 1 },
+  { id: 'v6_living_21_bowls', room: 'living', item_type: 'bowls', spriteKey: 'storage_bowls', label: "Lucy's Food & Water", grid_x: 24, grid_y: 19, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_living_22_telescope', room: 'living', item_type: 'telescope', spriteKey: 'storage_telescope', label: 'Balcony Telescope', grid_x: 32, grid_y: 16, rotation: 0, w: 1, h: 1 },
 ];
 
 /** Runtime guard — throws in dev if two items share a cell */

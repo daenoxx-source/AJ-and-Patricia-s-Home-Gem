@@ -1,8 +1,8 @@
 export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
-  | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
-  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet' | 'listen';
+  | 'eat' | 'read' | 'wash' | 'wash_dishes' | 'wash_face' | 'toothbrush' | 'bathe' | 'shower' | 'toilet' | 'pee' | 'poop' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
+  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet' | 'listen' | 'stargaze';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -28,7 +28,7 @@ export type FurnitureType =
   | 'lamp'
   | 'ottoman' | 'basket' | 'bench' | 'stool' | 'tall_plant' | 'island' | 'rack' | 'herbs' | 'bathtub' | 'basin' | 'toilet'
   | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
-  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace';
+  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace' | 'telescope';
 
 export interface AvatarConfig {
   name: string;

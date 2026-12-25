@@ -33,14 +33,12 @@ export interface TheaterCallControlsProps {
   onCallChange: (inCall: boolean) => void;
 }
 
+export const isAndroid =
+  typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
 export const canShareScreen =
   typeof navigator !== 'undefined' &&
-  typeof navigator.mediaDevices?.getDisplayMedia === 'function' &&
-  !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
-  !(
-    /Macintosh/.test(navigator.userAgent) &&
-    navigator.maxTouchPoints > 1
-  );
+  typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
 function blankVideo() {
   const canvas = document.createElement('canvas');
@@ -97,7 +95,10 @@ function VideoTile({
 export function TheaterCallControls(props: TheaterCallControlsProps) {
   const { myPeerId, expanded, partnerMedia, onTalking } = props;
 
-  const partnerId = props.remotePeerIds[0] ?? '';
+  const partnerId =
+    (partnerMedia && 'peerId' in partnerMedia && typeof partnerMedia.peerId === 'string' && partnerMedia.peerId) ||
+    props.remotePeerIds[0] ||
+    '';
 
   const latest = useRef(props);
   latest.current = props;
@@ -754,30 +755,49 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
     if (!canShareScreen) {
       setNotice(
-        "This phone or tablet browser can't share its screen. Share from a computer."
+        isAndroid
+          ? 'Open this page in Chrome on Android to share an app, window, or screen.'
+          : "This browser can't share its screen. Try Chrome or Edge."
       );
       return;
     }
 
     if (latest.current.partnerMedia?.screen) {
-      setNotice('Your partner is sharing now');
+      setNotice('Someone else is sharing right now');
       return;
     }
 
     let display: MediaStream;
 
     try {
-      display = await navigator.mediaDevices.getDisplayMedia({
-        video: {
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
-          frameRate: { ideal: 30 },
-        },
-        audio: true,
-      });
+      // Request full chooser (single app / window / entire screen / tab) with Android-safe fallback
+      const primaryConstraints: DisplayMediaStreamOptions = isAndroid
+        ? {
+            video: true,
+            audio: true,
+          }
+        : {
+            video: {
+              width: { ideal: 1920 },
+              height: { ideal: 1080 },
+              frameRate: { ideal: 30 },
+            },
+            audio: true,
+          };
+      try {
+        display = await navigator.mediaDevices.getDisplayMedia(primaryConstraints);
+      } catch (firstErr) {
+        // Retry without audio constraint if Android/browser rejects audio capture
+        if ((firstErr as DOMException)?.name === 'NotAllowedError') throw firstErr;
+        display = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      }
     } catch (error) {
       console.warn('[CALL] Screen sharing cancelled:', error);
-      setNotice('Screen share cancelled or blocked');
+      setNotice(
+        isAndroid
+          ? 'Screen share cancelled. In the popup, pick "A single app" or "Entire screen".'
+          : 'Screen share cancelled or blocked'
+      );
       return;
     }
 

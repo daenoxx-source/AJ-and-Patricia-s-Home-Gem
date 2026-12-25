@@ -175,7 +175,7 @@ export const Lobby: React.FC<LobbyProps> = ({
     setRawFaceSrc(null);
   };
 
-  const roomFull = connectedPlayers >= 2;
+  const roomFull = connectedPlayers >= 3;
 
   return (
     <div className="h-[100dvh] w-full bg-gradient-to-b from-[#2b193d] via-[#7c4d35] to-[#d99b52] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
@@ -185,7 +185,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             Welcome to our Cozy House - AJ &amp; Patricia&apos;s
           </h1>
           <p className="text-xs text-amber-200/80 font-mono">
-            2-Player Pixel Simulation
+            3-Player Pixel Simulation
           </p>
         </div>
         <HeaderWallClock />
@@ -211,7 +211,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold px-4 py-2.5 rounded-2xl shadow-lg transition disabled:opacity-50"
             >
               <DoorOpen className="w-4 h-4" />
-              {roomFull ? 'Room Full (2/2)' : 'Enter Door'}
+              {roomFull ? 'Room Full (3/3)' : 'Enter Door'}
             </button>
           </div>
         </div>
@@ -229,7 +229,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                 <RotateCcw className="w-3 h-3" /> Reset
               </button>
               <span className="inline-flex items-center gap-1 text-xs font-mono px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200">
-                <Users className="w-3.5 h-3.5" /> {Math.min(connectedPlayers, 2)}/2 Inside
+                <Users className="w-3.5 h-3.5" /> {Math.min(connectedPlayers, 3)}/3 Inside
               </span>
             </div>
           </div>
@@ -419,7 +419,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               disabled={roomFull}
               className="flex-1 bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold py-2.5 px-4 rounded-xl transition disabled:opacity-50"
             >
-              {roomFull ? 'Room Full (2/2)' : 'Enter Cozy House'}
+              {roomFull ? 'Room Full (3/3)' : 'Enter Cozy House'}
             </button>
           </div>
         </div>

@@ -191,20 +191,74 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       rise(0xffffff, 5, 0, -14, 4, 28, 30);
       break;
     }
-    case 'toilet': {
-      body.y = 8;
-      if (t % 5000 > 4200) rise(0x8cc7d8, 4, 0, -8, 2, 14, 16);
+    case 'toilet':
+    case 'poop': {
+      body.y = 8 + (step(700) ? 0.5 : 0);
+      if (t % 4200 > 3400) rise(0x8cc7d8, 4, 0, -8, 2, 14, 16);
+      if (kind === 'poop' && t % 2800 < 900) rise(0xd6d3d1, 2, 0, -26, 2, 10, 12);
       break;
     }
-    case 'wash': {
+    case 'pee': {
+      body.y = 10;
+      const ox = dirX * 6;
+      if (t % 4000 < 3000) {
+        px(0xfef08a, ox - 1, -2, 2, 10, 0.7);
+      } else {
+        rise(0x8cc7d8, 4, ox, -6, 2, 12, 14);
+      }
+      break;
+    }
+    case 'wash':
+    case 'wash_dishes': {
       const ox = dirX * 10;
       const oy = away ? -18 : -6;
-      if (t % 4500 < 3000) {
-        px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
-        rise(0xffffff, 4, ox, oy - 2, 3, 14, 14);
-        body.y = 10 - (step(200) ? 1 : 0);
-      } else {
-        px(0xf3d9d6, ox - 6, -20 + step(220) * 4, 12, 6);
+      px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
+      rise(0xffffff, 5, ox, oy - 2, 3, 16, 16);
+      if (kind === 'wash_dishes') {
+        // Soapy plate & sponge scrubbing motion
+        const scrub = Math.sin(t / 130) * 4;
+        px(0xf4ead2, ox - 6, oy + 1, 12, 4);
+        px(0xfacc15, ox + scrub - 2, oy - 1, 5, 4);
+      }
+      body.y = 10 - (step(200) ? 1 : 0);
+      break;
+    }
+    case 'wash_face': {
+      const ox = dirX * 6;
+      const scrub = Math.sin(t / 140) * 3;
+      rise(0xbfe6f2, 4, ox, -14, 3, 14, 14);
+      if (!away) {
+        hand(ox - 5 + scrub, -20);
+        hand(ox + 3 - scrub, -20);
+      }
+      body.y = 10 - (step(240) ? 1 : 0);
+      break;
+    }
+    case 'toothbrush': {
+      const scrub = Math.sin(t / 95) * 4;
+      const ox = dirX * 6;
+      if (!away) {
+        hand(ox + scrub + 1, -18);
+        px(0x38bdf8, ox + scrub - 5, -18, 8, 2);
+        px(0xffffff, ox + scrub - 6, -19, 3, 2);
+        rise(0xffffff, 3, ox, -18, 2, 10, 10);
+      }
+      body.y = 10 - (step(260) ? 1 : 0);
+      break;
+    }
+    case 'stargaze': {
+      // Leaning gently into the telescope while twinkling stars & shooting star rise overhead
+      body.setAngle(dirX * 6 * settle);
+      for (let i = 0; i < 4; i++) {
+        const p = (t / 1200 + i / 4) % 1;
+        const sx = 12 + ((i * 11) % 24) - 8;
+        const sy = -36 - p * 22;
+        px(i % 2 === 0 ? 0xfff3c4 : 0xbae6fd, sx, sy, 3, 3, Math.sin(p * Math.PI));
+      }
+      if (t % 3600 < 700) {
+        const st = (t % 3600) / 700;
+        px(0xfffbeb, 28 - st * 22, -56 + st * 14, 4, 2, 1 - st);
+        px(0xfde68a, 32 - st * 22, -58 + st * 14, 2, 2, 0.7 - st * 0.7);
       }
       break;
     }

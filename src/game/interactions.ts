@@ -23,20 +23,24 @@ export function isMusicPlayer(item: FurnitureItem): boolean {
 
 /** kind, label, furniture it needs */
 export const ACTIVITIES: [PlayerAction, string, string[]][] = [
-  ['watch', 'Watch TV', ['sofa']],
+  ['watch', 'Watch movie', ['sofa']],
   ['sit', 'Sit', SEATS],
   ['lie', 'Sleep', ['bed']],
   ['nap', 'Nap', ['bed', 'sofa', 'reading_chair']],
   ['cook', 'Cook', ['stove']],
+  ['wash_dishes', 'Wash dishes', ['sink']],
   ['eat', 'Eat', ['chair']],
   ['sip', 'Drink', ['coffee_table', 'side_table', 'island', 'fridge']],
-  ['read', 'Read', ['reading_chair', 'bookshelf_classics']],
+  ['read', 'Read a book', ['reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
-  ['bathe', 'Take a bath', ['bathtub']],
   ['shower', 'Shower', ['bathtub']],
-  ['toilet', 'Use toilet', ['toilet']],
-  ['wash', 'Wash up', ['sink', 'basin']],
+  ['bathe', 'Take a bath', ['bathtub']],
+  ['poop', 'Take a dump', ['toilet']],
+  ['pee', 'Piss', ['toilet']],
+  ['toothbrush', 'Brush teeth', ['basin']],
+  ['wash_face', 'Wash face', ['basin']],
+  ['stargaze', 'Look at sky', ['telescope']],
   ['sweep', 'Sweep', ['rug']],
   ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
   ['popcorn', 'Get popcorn', ['popcorn_stand']],
@@ -179,17 +183,20 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       if (kind === 'watch' && !screen) continue;
       if (w >= h) {
         const face: Dir = screen || isBackSprite || rotDir === 'up' ? 'up' : 'down';
-        add(0, f.grid_x + Math.min(0.6, w * 0.2), f.grid_y + (h - 1) / 2 + 0.15, face);
-        add(1, f.grid_x + Math.max(w - 1.6, w * 0.55), f.grid_y + (h - 1) / 2 + 0.15, face);
+        const sy = f.grid_y + (h - 1) / 2 + 0.15;
+        // 3 side-by-side seats on wide sofas (theater couch & living room couch)
+        add(0, f.grid_x + 0.35, sy, face);
+        add(1, f.grid_x + (w - 1) / 2, sy, face);
+        add(2, f.grid_x + Math.max(w - 1.35, 1.35), sy, face);
       } else {
         const face: Dir = rotDir === 'left' || f.flipX ? 'left' : 'right';
         add(0, f.grid_x + (w - 1) / 2, f.grid_y + Math.min(0.5, h * 0.2), face);
-        add(1, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), face);
+        add(1, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2, face);
+        add(2, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), face);
       }
     } else if (seatUse && SEATS.includes(f.item_type)) {
       const table = tables.find((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1);
       if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
-      const x = f.grid_x + (w - 1) / 2;
       const y = f.grid_y + (h - 1) / 2 + 0.1;
       const c = table && centre(table);
       let face: Dir = rotDir;
@@ -204,11 +211,27 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       } else if (w > 1 && f.room === 'library') {
         face = rotDir === 'down' ? 'right' : rotDir;
       }
-      add(0, x, y, face);
+      if (f.item_type === 'bench' && w >= 2) {
+        // Multi-seat side-by-side bench / balcony swing
+        add(0, f.grid_x + 0.25, y, face);
+        add(1, f.grid_x + (w - 1) / 2, y, face);
+        if (w >= 3) add(2, f.grid_x + w - 1.25, y, face);
+      } else {
+        const x = f.grid_x + (w - 1) / 2;
+        add(0, x, y, face);
+      }
     } else if (kind === 'bathe' || kind === 'shower') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
-    } else if (kind === 'toilet') {
+    } else if (kind === 'toilet' || kind === 'poop') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2, 'down');
+    } else if (kind === 'pee') {
+      add(0, f.grid_x + (w - 1) / 2, f.grid_y + h - 0.1, 'up');
+    } else if (kind === 'stargaze') {
+      const leftTiles = approach.filter((p) => p.x < f.grid_x);
+      const list = leftTiles.length ? leftTiles : approach;
+      for (const p of list) {
+        out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: 'right', approach: [p], rank: 0 });
+      }
     } else {
       // standing beside it, one spot per free tile, facing straight toward the item center
       const front = kind === 'warm' || kind === 'log' ? approach.filter((p) => p.y >= f.grid_y + h) : [];

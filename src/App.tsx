@@ -53,7 +53,7 @@ import {
 } from './utils/playerProgress';
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
 
-const MAX_PLAYERS = 2;
+const MAX_PLAYERS = 3;
 
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
@@ -61,10 +61,12 @@ export default function App() {
   const [avatar, setAvatar] = useState<AvatarConfig>(() => {
     const base: AvatarConfig = {
       name: 'AJ',
-      skinTone: '#f1c27d',
-      hairColor: '#2b1d16',
-      shirtColor: '#f4a261',
-      pantsColor: '#2b2d42',
+      skinTone: '#efc596',
+      hairColor: '#363430',
+      shirtColor: '#edc9a8',
+      jacketColor: '#736848',
+      pantsColor: '#303a4a',
+      shoeColor: '#70452e',
     };
     try {
       return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}') };
@@ -85,7 +87,17 @@ export default function App() {
       const saved = localStorage.getItem('cozy-furniture-v7');
       if (saved) {
         const parsed = JSON.parse(saved) as FurnitureItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const out = [...parsed];
+          // Ensure Lucy's bowls and balcony telescope exist even on older saved layouts
+          for (const extraId of ['v6_living_21_bowls', 'v6_living_22_telescope']) {
+            if (!out.some((f) => f.id === extraId || (extraId.includes('bowls') && f.item_type === 'bowls') || (extraId.includes('telescope') && f.item_type === 'telescope'))) {
+              const def = DEFAULT_FURNITURE.find((d) => d.id === extraId);
+              if (def) out.push({ ...def });
+            }
+          }
+          return out;
+        }
       }
     } catch {
       /* ignore corrupted storage */
@@ -1262,7 +1274,7 @@ export default function App() {
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
               expanded={showTheater}
-              partnerMedia={partnerMedia && partnerMedia.peerId === remotePeerIds[0] ? partnerMedia : null}
+              partnerMedia={partnerMedia && remotePeerIds.includes(partnerMedia.peerId) ? partnerMedia : null}
               onMedia={(media) => {
                 mediaRef.current = media;
                 sendMedia();

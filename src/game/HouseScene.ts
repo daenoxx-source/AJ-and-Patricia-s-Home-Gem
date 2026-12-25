@@ -1812,8 +1812,11 @@ export class HouseScene extends Phaser.Scene {
     if (!this.beforeCinema) {
       this.getUp();
       this.beforeCinema = this.localPos;
-      // two different cushions of the theater sofa
-      this.localPos = { x: this.lucyLeader ? 3.6 : 5.4, y: 6.3 };
+      // up to 3 cushions of the theater sofa side-by-side
+      const sortedIds = [this.selfId, ...this.remotes.map((p) => p.peerId)].sort();
+      const seatIdx = Math.max(0, Math.min(2, sortedIds.indexOf(this.selfId)));
+      const seatXs = [2.8, 4.3, 5.8];
+      this.localPos = { x: seatXs[seatIdx], y: 6.3 };
       this.localAction = 'sit';
       this.face = 'up';
       this.syncPlayerPosition();
@@ -1868,20 +1871,21 @@ export class HouseScene extends Phaser.Scene {
       void video.play().catch(() => {});
     }
 
-    // two viewers seen from behind, seated on one sofa
+    // up to 3 viewers seen from behind, seated side-by-side on one sofa
     const u = height * 0.01;
-    const viewers = [this.localConfig, ...this.remotes.slice(0, 1).map((p) => p.config)];
+    const viewers = [this.localConfig, ...this.remotes.slice(0, 2).map((p) => p.config)];
+    const offsets = viewers.length === 1 ? [0] : viewers.length === 2 ? [-9, 9] : [-14, 0, 14];
     viewers.forEach((cfg, i) => {
       const a = this.buildAvatarContainer(cfg ?? this.localConfig, i > 0);
-      (a.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, cfg ?? this.localConfig, 0, 'back'));
-      this.avatarCopies.set(i ? this.remotes[0].peerId : 'me', a);
-      a.setScale(u * 0.25).setPosition(cx + (i === 0 ? -9 : 9) * u, height - 8 * u);
+      this.applyBodyTexture(a.list[0] as Phaser.GameObjects.Image, cfg ?? this.localConfig, 'sit', 'up', 0);
+      this.avatarCopies.set(i ? this.remotes[i - 1].peerId : 'me', a);
+      a.setScale(u * 0.25).setPosition(cx + offsets[i] * u, height - 8 * u);
       c.add(a);
     });
     const sofa = this.add.graphics();
-    sofa.fillStyle(0x8e2a36).fillRoundedRect(cx - 24 * u, height - 11 * u, 48 * u, 12 * u, 2 * u);
-    sofa.fillStyle(0xa93a46).fillRoundedRect(cx - 28 * u, height - 9 * u, 7 * u, 10 * u, 2 * u).fillRoundedRect(cx + 21 * u, height - 9 * u, 7 * u, 10 * u, 2 * u);
-    sofa.lineStyle(2, 0x4a1219).lineBetween(cx, height - 11 * u, cx, height);
+    sofa.fillStyle(0x8e2a36).fillRoundedRect(cx - 28 * u, height - 11 * u, 56 * u, 12 * u, 2 * u);
+    sofa.fillStyle(0xa93a46).fillRoundedRect(cx - 32 * u, height - 9 * u, 7 * u, 10 * u, 2 * u).fillRoundedRect(cx + 25 * u, height - 9 * u, 7 * u, 10 * u, 2 * u);
+    sofa.lineStyle(2, 0x4a1219).lineBetween(cx - 9 * u, height - 11 * u, cx - 9 * u, height).lineBetween(cx + 9 * u, height - 11 * u, cx + 9 * u, height);
     c.add(sofa);
 
     const exit = this.add
