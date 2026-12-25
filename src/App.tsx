@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   AvatarConfig,
+  Dir,
   FurnitureItem,
   PetState,
   PlayerAction,
@@ -19,10 +20,12 @@ import {
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { createGameConfig } from './game/phaserConfig';
-import { ACTIVITIES, HouseScene } from './game/HouseScene';
+import { Context, COUPLE, HouseScene } from './game/HouseScene';
+import { ACTIVITIES } from './game/interactions';
+import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
-import { TheaterCallControls } from './components/TheaterCallControls';
+import { MediaState, TheaterCallControls } from './components/TheaterCallControls';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
@@ -70,11 +73,16 @@ export default function App() {
   const [chatInput, setChatInput] = useState('');
   const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
-  const [showEmotes, setShowEmotes] = useState(false);
+  const [cinemaOpen, setCinemaOpen] = useState(false);
+  const [theater, setTheater] = useState<'local' | 'remote' | null>(null);
+  const [askedToJoin, setAskedToJoin] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [partnerMedia, setPartnerMedia] = useState<(MediaState & { peerId: string }) | null>(null);
+  const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
   const [gait, setGait] = useState('walk');
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
-  const [nearby, setNearby] = useState<string[]>([]);
+  const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [actionMenu, setActionMenu] = useState<{
     item: FurnitureItem;
     x: number;
@@ -91,13 +99,14 @@ export default function App() {
   latestRef.current = { avatar, petState, currentRoom, furniture };
 
   const theaterStreamRef = useRef<MediaStream | null>(null);
+  const theaterSource = useRef<'local' | 'remote' | null>(null);
   const inHouseRef = useRef(inHouse);
   inHouseRef.current = inHouse;
   const subscribedRef = useRef(false);
 
   // Presence says WHO is in the house (sent once; Supabase allows only 5 per 30s).
   // Broadcast says WHERE everyone is (sent on every step).
-  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction, gait: 'walk', carry: '' });
+  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction, gait: 'walk', carry: '', face: 'down' as Dir, spot: '' });
   const rosterRef = useRef<PlayerPresenceState[]>([]);
   const livesRef = useRef(new Map<string, typeof selfRef.current>());
   const [retry, setRetry] = useState(0);
@@ -118,8 +127,13 @@ export default function App() {
     void channelRef.current?.send({
       type: 'broadcast',
       event: 'state',
-      payload: { peerId: myPeerId, ...selfRef.current },
+      payload: { peerId: myPeerId, ...selfRef.current, media: mediaRef.current },
     });
+  };
+
+  const sendMedia = () => {
+    if (!subscribedRef.current) return;
+    void channelRef.current?.send({ type: 'broadcast', event: 'media', payload: { peerId: myPeerId, ...mediaRef.current } });
   };
 
   const showPlayers = () => {
@@ -185,11 +199,21 @@ export default function App() {
         rosterRef.current = others;
         showPlayers();
         sendState(); // tell a newcomer where we are
+        sendMedia();
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (!payload?.peerId || payload.peerId === myPeerId) return;
-        const { peerId, grid_x, grid_y, action, gait, carry } = payload;
-        livesRef.current.set(peerId, { grid_x, grid_y, action, gait, carry });
+        const { peerId, grid_x, grid_y, action, gait, carry, face, spot } = payload;
+        livesRef.current.set(peerId, { grid_x, grid_y, action, gait, carry, face, spot });
+        // repeated with every heartbeat, in case a call update was lost
+        if (payload.media) {
+          const { joined, screen, cam } = payload.media as MediaState;
+          setPartnerMedia((m) =>
+            m && m.peerId === peerId && m.joined === joined && m.screen === screen && m.cam === cam
+              ? m
+              : { peerId, joined, screen, cam }
+          );
+        }
         showPlayers();
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
@@ -210,7 +234,13 @@ export default function App() {
         if (payload?.kind) sceneRef.current?.emote(payload.kind, payload.peerId);
       })
       .on('broadcast', { event: 'act' }, ({ payload }) => {
-        if (payload?.kind) sceneRef.current?.doAction(payload.kind, 1);
+        if (payload?.kind && payload.to === myPeerId) sceneRef.current?.joinCouple(payload.kind, payload.side);
+      })
+      .on('broadcast', { event: 'lucy' }, ({ payload }) => {
+        if (payload?.lucy) sceneRef.current?.applyLucy(payload.lucy);
+      })
+      .on('broadcast', { event: 'media' }, ({ payload }) => {
+        if (payload?.peerId && payload.peerId !== myPeerId) setPartnerMedia(payload);
       })
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
         if (payload?.pet) {
@@ -248,7 +278,7 @@ export default function App() {
 
   // Join the player list on entering the house, leave it on returning to the lobby
   useEffect(() => {
-    if (!inHouse) selfRef.current = { grid_x: 22, grid_y: 20, action: 'idle', gait, carry: '' };
+    if (!inHouse) selfRef.current = { grid_x: 22, grid_y: 20, action: 'idle', gait, carry: '', face: 'down', spot: '' };
     if (!subscribedRef.current) return;
     if (inHouse) enterPresence();
     else void channelRef.current?.untrack();
@@ -279,7 +309,20 @@ export default function App() {
         }
         setActionMenu({ item, x, y });
       },
-      onNearby: setNearby,
+      onReady: () => setSceneReady(true),
+      onContext: setContext,
+      onCinema: (open) => {
+        setCinemaOpen(open);
+        if (!open) return;
+        // fold the controls away so they don't sit over the picture
+        setShowTheater(false);
+        (document.activeElement as HTMLElement | null)?.blur();
+      },
+      onCouple: (kind, side) => {
+        const to = rosterRef.current[0]?.peerId;
+        void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
+      },
+      onLucy: (lucy) => void channelRef.current?.send({ type: 'broadcast', event: 'lucy', payload: { lucy } }),
       onJump: () => move('jump'),
       onPetLucy: () => {
         playPurrSound();
@@ -300,8 +343,8 @@ export default function App() {
           void supabase.from('pet_state').upsert(updated);
         }
       },
-      onMovePlayer: (gx, gy, action) => {
-        selfRef.current = { ...selfRef.current, grid_x: gx, grid_y: gy, action };
+      onMovePlayer: (gx, gy, action, face, spot) => {
+        selfRef.current = { ...selfRef.current, grid_x: gx, grid_y: gy, action, face, spot };
         sendState();
       },
       onCarry: (carry) => {
@@ -341,6 +384,7 @@ export default function App() {
       onRoomChange: (room) => setCurrentRoom(room),
     });
 
+    scene.setSelfId(myPeerId);
     scene.setAvatarConfig(avatar);
     scene.setGait(gait);
     scene.setFurniture(furniture);
@@ -357,6 +401,8 @@ export default function App() {
     return () => {
       window.clearInterval(clockInterval);
       game.destroy(true);
+      setSceneReady(false);
+      setCinemaOpen(false);
       gameRef.current = null;
       sceneRef.current = null;
     };
@@ -376,14 +422,42 @@ export default function App() {
     sceneRef.current?.setAvatarConfig(avatar);
   }, [avatar]);
 
-  const handleTheaterStream = (stream: MediaStream | null, _source: 'local' | 'remote') => {
+  const handleTheaterStream = (stream: MediaStream | null, source: 'local' | 'remote') => {
+    // only one source holds the screen; an old "stopped" must not clear the other one
+    if (!stream && theaterSource.current && theaterSource.current !== source) return;
+    if (!stream && !theaterSource.current) return;
+    if (stream && theaterStreamRef.current === stream) return;
+    theaterSource.current = stream ? source : null;
     theaterStreamRef.current = stream;
+    setTheater(theaterSource.current);
     sceneRef.current?.setTheaterStream(stream);
   };
 
   const move = (kind: string) => {
     sceneRef.current?.emote(kind);
     void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
+  };
+
+  const act = (kind: string) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    if (kind === 'getup') scene.getUp();
+    else if (kind === 'pet') scene.petLucy();
+    else if (kind === 'pick' || kind === 'put') scene.carryItem();
+    else if (kind === 'map') scene.toggleMap();
+    else if (kind === 'feed') {
+      const problem = scene.feedLucy();
+      if (problem) scene.setBubble(problem);
+    } else if (kind === 'gait') {
+      const gaits = ['walk', 'run', 'sneak', 'tired'];
+      const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
+      setGait(next);
+      selfRef.current = { ...selfRef.current, gait: next };
+      scene.setGait(next);
+      sendState();
+    } else if (kind === 'floor' || ACTIVITIES.some((a) => a[0] === kind) || COUPLE.includes(kind as PlayerAction)) {
+      scene.doAction(kind as PlayerAction);
+    } else move(kind);
   };
 
   const hold = (dx: number, dy: number) => ({
@@ -449,65 +523,55 @@ export default function App() {
         </div>
       </header>
 
-      {/* Action menu */}
-      <div id="action-bubble" className="absolute z-20 -translate-x-1/2 -translate-y-full flex flex-wrap justify-center gap-1 w-max max-w-[260px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden">
-        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss'], ['pick', 'Pick up'], ['put', 'Put down']] as const).filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
-          <button
-            key={kind}
-            type="button"
-            className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              const scene = sceneRef.current;
-              if (!scene) return;
-              if (kind === 'pet') return scene.petLucy();
-              if (kind === 'pick' || kind === 'put') return scene.carryItem();
-              const done = scene.doAction(kind, kind === 'hug' || kind === 'kiss' || kind === 'cuddle' ? 0 : undefined);
-              if (done && (kind === 'hug' || kind === 'kiss' || kind === 'cuddle')) {
-                void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind } });
-              }
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        {ACTIVITIES.filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
-          <button key={kind} type="button" className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300" onClick={(e) => { e.currentTarget.blur(); sceneRef.current?.doAction(kind); }}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <ActionBubble context={context} onAction={act} />
+      <ActionPanel context={context} gait={gait} onAction={act} />
 
-      <div className="absolute top-16 right-3 z-30 flex flex-col flex-wrap-reverse content-end gap-1.5 max-h-[calc(100dvh-16rem)]">
-        {['feed lucy', `gait: ${gait}`, 'jump', 'wave', 'dance', 'map', showEmotes ? 'less' : 'more', ...(showEmotes ? ['clap', 'cheer', 'point', 'stretch', 'shrug', 'laugh', 'love', 'sad', 'wow', 'shy', 'sit floor'] : [])].map((kind) => (
+      {theater && (
+        <div className="cinema-bar absolute left-1/2 -translate-x-1/2 top-3 z-40 flex gap-2 whitespace-nowrap">
           <button
-            key={kind}
             type="button"
-            className="px-3 py-1.5 rounded-xl text-xs font-mono capitalize bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              if (kind.startsWith('gait')) {
-                const gaits = ['walk', 'run', 'sneak', 'tired'];
-                const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
-                setGait(next);
-                selfRef.current = { ...selfRef.current, gait: next };
-                sceneRef.current?.setGait(next);
-                sendState();
-              } else if (kind === 'more' || kind === 'less') {
-                setShowEmotes(kind === 'more');
-              } else if (kind === 'sit floor') {
-                sceneRef.current?.doAction('floor');
-              } else if (kind === 'feed lucy') {
-                const problem = sceneRef.current?.feedLucy();
-                if (problem) sceneRef.current?.setBubble(problem);
-              } else if (kind === 'map') sceneRef.current?.toggleMap();
-              else move(kind);
-            }}
+            className="min-h-[40px] px-3 rounded-xl text-xs font-mono bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
+            onClick={() => (cinemaOpen ? sceneRef.current?.closeCinema() : sceneRef.current?.watchCinema())}
           >
-            {kind}
+            {cinemaOpen ? 'Minimize screen' : 'Watch shared screen'}
           </button>
-        ))}
-      </div>
+          {theater === 'local' && (
+            <button
+              type="button"
+              className="min-h-[40px] px-3 rounded-xl text-xs font-mono bg-rose-700 text-white"
+              onClick={() => window.dispatchEvent(new Event('cozy-stop-share'))}
+            >
+              Stop sharing
+            </button>
+          )}
+        </div>
+      )}
+
+      {sceneReady && !askedToJoin && !inCall && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
+          <div role="dialog" aria-modal="true" aria-label="Join the call" className="w-full max-w-xs text-center space-y-3 rounded-2xl border-2 border-amber-400/60 bg-[#1e1b18] p-5 font-mono">
+            <p className="text-sm font-bold text-amber-100">COZY HOME<br />AJ &amp; PATRICIA</p>
+            <p className="text-xs text-amber-100/80">Would you like to join the call?</p>
+            <button
+              type="button"
+              className="w-full min-h-[44px] rounded-xl bg-emerald-700 text-white text-xs font-bold"
+              onClick={() => {
+                setAskedToJoin(true);
+                window.dispatchEvent(new Event('cozy-join'));
+              }}
+            >
+              JOIN CALL
+            </button>
+            <button
+              type="button"
+              className="w-full min-h-[44px] rounded-xl border border-amber-400/40 text-amber-100 text-xs"
+              onClick={() => setAskedToJoin(true)}
+            >
+              ENTER WITHOUT CALL
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="dpad absolute right-3 bottom-24 z-30 grid-cols-3 gap-1 select-none touch-none">
         {([['▲', 0, -1, 2, 1], ['◀', -1, 0, 1, 2], ['▼', 0, 1, 2, 2], ['▶', 1, 0, 3, 2]] as const).map(([icon, dx, dy, col, row]) => (
@@ -573,15 +637,19 @@ export default function App() {
       {/* Bottom toolbar */}
       <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
-          <div className={showTheater ? '' : 'hidden'}>
             <TheaterCallControls
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
+              expanded={showTheater}
+              partnerMedia={partnerMedia && partnerMedia.peerId === remotePeerIds[0] ? partnerMedia : null}
+              onMedia={(media) => {
+                mediaRef.current = media;
+                sendMedia();
+              }}
               onTheaterStream={handleTheaterStream}
               onCallChange={setInCall}
               onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
             />
-          </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"

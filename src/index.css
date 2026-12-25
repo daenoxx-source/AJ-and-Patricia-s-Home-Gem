@@ -25,3 +25,17 @@ body.cinema #phaser-house-root ~ *:focus-within { opacity: 1; }
 .dpad { display: none; }
 @media (pointer: coarse) { .dpad { display: grid; } }
 .dpad button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none; }
+
+body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
+
+/* the action menu scrolls rather than covering the arrows */
+.action-flyout { max-height: calc(100dvh - 18rem); }
+
+/* sideways phones: tabs in a row, arrows out of their way */
+@media (max-height: 500px) {
+  .action-tabs { flex-direction: row; width: auto; }
+  .action-panel { flex-direction: column-reverse; align-items: flex-end; }
+  .action-flyout { max-height: calc(100dvh - 11rem); width: 300px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dpad { bottom: 4rem; }
+  @media (pointer: coarse) { .action-flyout { margin-right: 10.5rem; } }
+}
