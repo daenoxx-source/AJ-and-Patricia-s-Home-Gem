@@ -491,7 +491,7 @@ export class HouseScene extends Phaser.Scene {
       const p = this.remotes[0];
       if (!p) return false;
       if (!i) spot = [p.grid_x - 0.45, p.grid_y];
-    } else if (kind !== 'pet' && kind !== 'feed' && kind !== 'sweep') {
+    } else if (kind !== 'pet' && kind !== 'feed' && kind !== 'sweep' && kind !== 'floor') {
       const types =
         kind === 'sit' ? SEATS : kind === 'lie' ? ['bed'] : kind === 'cook' ? ['stove'] : ACTIVITIES.find((a) => a[0] === kind)?.[2];
       const f = types && this.near(types);
@@ -635,7 +635,8 @@ export class HouseScene extends Phaser.Scene {
     const dy = y - (c.getData('gy') ?? y);
     if (action === 'walk' && (dx || dy)) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
-    const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+    const seated = action === 'sit' || action === 'watch' || action === 'floor';
+    const view = seated ? 'sit' : dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
     body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
     if (c.getData('action') !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
@@ -827,13 +828,44 @@ export class HouseScene extends Phaser.Scene {
     this.fitCamera();
   }
 
-  /** jump, wave or dance */
+  /** hands for clap, cheer, point, stretch and shrug */
+  private gesture(c: Phaser.GameObjects.Container, kind: string) {
+    (c.getData('gesture') as Phaser.GameObjects.Graphics | undefined)?.destroy();
+    const g = this.add.graphics();
+    c.add(g);
+    c.setData('gesture', g);
+    const skin = Phaser.Display.Color.HexStringToColor((c.getData('cfg') as AvatarConfig).skinTone).color;
+    const hand = (x: number, y: number) => g.fillStyle(0x2a1810).fillRect(x - 3, y - 3, 7, 7).fillStyle(skin).fillRect(x - 2, y - 2, 5, 5);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1600,
+      duration: 1600,
+      onUpdate: (tween) => {
+        if (!g.active) return;
+        const t = tween.getValue() ?? 0;
+        const beat = Math.floor(t / 160) % 2;
+        g.clear();
+        if (kind === 'clap') { hand(beat ? -3 : -9, -10); hand(beat ? 3 : 9, -10); }
+        if (kind === 'cheer') {
+          hand(-16, -34 - beat * 4); hand(16, -34 - beat * 4);
+          for (let i = 0; i < 6; i++) g.fillStyle([0xffd84a, 0xf0618f, 0x8cc7d8][i % 3]).fillRect(-22 + i * 8, -52 + ((t / 25 + i * 9) % 20), 3, 3);
+        }
+        if (kind === 'point') { hand(18 + beat * 2, -10); g.fillStyle(skin).fillRect(20 + beat * 2, -11, 6, 3); }
+        if (kind === 'stretch') { const rise = Math.sin((t / 1600) * Math.PI) * 22; hand(-14, -12 - rise); hand(14, -12 - rise); }
+        if (kind === 'shrug') { hand(-17, -12); hand(17, -12); g.fillStyle(0xfff3d6).fillRect(12, -48, 6, 2).fillRect(16, -46, 2, 4).fillRect(14, -42, 2, 3).fillRect(14, -37, 2, 2); }
+      },
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  /** jump, wave, dance and other gestures */
   public emote(kind: string, peerId?: string) {
     const c = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
     if (!c || this.cinema) return;
     const body = c.list[0] as Phaser.GameObjects.Image;
     this.tweens.killTweensOf(body);
     body.setY(10).setFlipX(false);
+    if (['clap', 'cheer', 'point', 'stretch', 'shrug'].includes(kind)) this.gesture(c, kind);
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
     if (kind === 'dance')
       this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });

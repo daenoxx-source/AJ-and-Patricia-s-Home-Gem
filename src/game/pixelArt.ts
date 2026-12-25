@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { AvatarConfig } from '../types/game';
 
 type Ctx = CanvasRenderingContext2D;
-export type View = 'front' | 'back' | 'side';
+export type View = 'front' | 'back' | 'side' | 'sit';
 const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
   c.fillRect(x, y, w, h);
@@ -59,7 +59,7 @@ export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'fro
   c.scale(4, 4);
   drawCharacter(c, a, frame, view);
   c.restore();
-  if (a.faceDataUrl && view === 'front') paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+  if (a.faceDataUrl && (view === 'front' || view === 'sit')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
   if (a.faceDataUrl && view === 'side') paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
 }
 
@@ -119,7 +119,12 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = '
   }
   box(c, INK, 3, 21, 10, 7); box(c, a.shirtColor, 4, 21, 8, 6); dither(c, SHADE, 9, 22, 3, 5);
   box(c, a.skinTone, 3, 26, 1, 2); box(c, a.skinTone, 12, 26, 1, 2);
-  for (const [x, up] of [[5, frame === 1], [9, frame === 2]] as const) {
+  if (view === 'sit') {
+    // thighs toward the viewer, short shins below the knees
+    const leg = a.dress ? a.skinTone : a.pantsColor;
+    box(c, a.dress ? a.shirtColor : a.pantsColor, 3, 27, 10, 2);
+    for (const x of [4, 10]) { box(c, leg, x, 29, 2, 2); box(c, INK, x, 31, 2, 1); }
+  } else for (const [x, up] of [[5, frame === 1], [9, frame === 2]] as const) {
     box(c, a.dress ? a.skinTone : a.pantsColor, x, 27, 2, up ? 3 : 4);
     box(c, INK, x, up ? 30 : 31, 2, 1);
   }
