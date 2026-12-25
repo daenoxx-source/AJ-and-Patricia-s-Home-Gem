@@ -140,7 +140,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       const screen = screenFor(f, furniture);
       if (kind === 'watch' && !screen) continue;
       if (w >= h) {
-        const face: Dir = screen ? 'up' : 'down';
+        const face: Dir = screen || f.id.includes('_back') ? 'up' : 'down';
         add(0, f.grid_x + 0.6, f.grid_y + 0.3, face);
         add(1, f.grid_x + w - 1.6, f.grid_y + 0.3, face);
       } else {

@@ -71,6 +71,9 @@ type LucyPose =
   | 'purring'
   | 'eating';
 
+/** house plus beach, wider than the walkable grid */
+const VIEW_W = 1420;
+
 export class HouseScene extends Phaser.Scene {
   private callbacks?: HouseSceneCallbacks;
   private furniture: FurnitureItem[] = [];
@@ -209,7 +212,7 @@ export class HouseScene extends Phaser.Scene {
     const dir = ['down', 'left', 'down', 'right'][Math.floor(still / 2500) % 4];
     if (dir === c.getData('dir')) return;
     c.setData('dir', dir);
-    body.setTexture(sprite(this, c.getData('cfg'), 0, dir === 'down' ? 'front' : 'side')).setFlipX(dir === 'left');
+    this.stand_(c, dir as Dir);
   }
   private bowlStart?: number;
   private bowlFull = false;
@@ -228,6 +231,7 @@ export class HouseScene extends Phaser.Scene {
 
   preload() {
     this.load.image('sprites', 'sprites.png');
+    this.load.image('house', 'house.jpg');
     this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
   }
 
@@ -450,6 +454,13 @@ export class HouseScene extends Phaser.Scene {
     const x = p.x + 3.5 * T;
     const y = p.y;
     this.theaterScreenWorldPos = { x, y };
+    if (this.textures.exists('house')) {
+      // live picture sits inside the painted TV, keeping its shape; nothing is drawn otherwise
+      this.ensureTheaterTexture();
+      this.theaterScreenImage ??= this.add.image(0, 0, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDepth(5);
+      this.theaterScreenImage.setPosition(172, 55).setDisplaySize(104, 58).setVisible(!!(this.theaterHasVideoFrame && this.theaterStream));
+      return;
+    }
     if (!this.theaterFrameGfx) this.theaterFrameGfx = this.add.graphics().setDepth(4);
     const f = this.theaterFrameGfx.clear();
     f.fillStyle(0x100c10).fillRect(x - 118, y - 6, 236, 108);
@@ -470,6 +481,10 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawTheaterPlaceholder() {
+    if (this.textures.exists('house')) {
+      this.theaterScreenImage?.setVisible(false);
+      return;
+    }
     if (!this.theaterPlaceholder) return;
     const { x, y } = this.theaterScreenWorldPos;
     const g = this.theaterPlaceholder;
@@ -534,6 +549,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawFire() {
+    if (this.textures.exists('house')) return; // already in the painting
     const f = this.furniture.find((i) => i.item_type === 'fireplace');
     if (!f) return;
     this.fire ??= this.add.graphics();
@@ -558,6 +574,7 @@ export class HouseScene extends Phaser.Scene {
 
   /** two analog clocks on the living room wall */
   private drawClocks() {
+    if (this.textures.exists('house')) return; // already in the painting
     const second = Math.floor(Date.now() / 1000);
     if (second === this.clockSecond) return;
     this.clockSecond = second;
@@ -960,8 +977,16 @@ export class HouseScene extends Phaser.Scene {
     if (c.getData('dir') === dir) return;
     c.setData('dir', dir);
     const body = c.list[0] as Phaser.GameObjects.Image;
+    this.stand_(c, dir);
+  }
+
+  /** standing still and facing a way, in the sheet art when there is some */
+  private stand_(c: Phaser.GameObjects.Container, dir: Dir) {
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    const art = this.characterFrame(c.getData('cfg'), 'idle', dir, 0);
     const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
-    body.setTexture(sprite(this, c.getData('cfg'), 0, view)).setFlipX(dir === 'left');
+    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
+    else body.setTexture(sprite(this, c.getData('cfg'), 0, view)).setFlipX(dir === 'left').setScale(0.5);
   }
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
@@ -1003,7 +1028,7 @@ export class HouseScene extends Phaser.Scene {
     const side = dir === 'left' || dir === 'right';
     const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
     const art = this.characterFrame(c.getData('cfg'), action, dir, step);
-    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.48);
+    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
     else body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left').setScale(0.5);
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
@@ -1173,7 +1198,8 @@ export class HouseScene extends Phaser.Scene {
           if (!c?.active || c.getData('posedAt') !== posedAt) return;
           const dir = c.getData('dir');
           const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
-          (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'), 0, view)).setAngle(0);
+          this.stand_(c, (c.getData('dir') ?? 'down') as Dir);
+          (c.list[0] as Phaser.GameObjects.Image).setAngle(0);
         });
       }
     }
@@ -1247,7 +1273,7 @@ export class HouseScene extends Phaser.Scene {
       view >= size ? size / 2 : Phaser.Math.Clamp(at, view / 2, size - view / 2);
     cam.panEffect.reset();
     cam.centerOn(
-      keep(c.x, cam.width / cam.zoom, GRID_COLS * T),
+      keep(c.x, cam.width / cam.zoom, VIEW_W),
       keep(c.y, cam.height / cam.zoom, GRID_ROWS * T)
     );
   }
@@ -1386,7 +1412,7 @@ export class HouseScene extends Phaser.Scene {
       const all = this.overview || this.lastRoom === 'living';
       const x0 = all ? 0 : z.minX * T - 16;
       const y0 = all ? 0 : (z.minY - 2) * T - 16;
-      const w = all ? GRID_COLS * T : (z.maxX - z.minX + 1) * T + 32;
+      const w = all ? VIEW_W : (z.maxX - z.minX + 1) * T + 32;
       const h = all ? GRID_ROWS * T : (z.maxY - z.minY + 3) * T + 32;
       if (this.overview || this.userZoom <= 1) cam.pan(x0 + w / 2, y0 + h / 2, 350, 'Sine.easeInOut', true);
       cam.zoomTo(Math.min(width / w, height / h) * 0.92 * (this.overview ? 1 : this.userZoom), 350, 'Sine.easeInOut', true);
@@ -1526,6 +1552,18 @@ export class HouseScene extends Phaser.Scene {
     if (!this.floorGraphics || !this.labelsLayer) return;
     const g = this.floorGraphics.clear();
     this.labelsLayer.removeAll(true);
+    if (this.textures.exists('house')) {
+      // painting pixels to game pixels: scale 1.37, shifted to sit on the tile grid
+      const at = (x: number, y: number) => [x * 1.37 - 320, y * 1.37 - 250] as const;
+      this.labelsLayer.add(this.add.image(-320, -250, 'house').setOrigin(0).setScale(1.37));
+      // glints on the water
+      for (const [x, y] of [[1110, 520], [1240, 560], [1215, 650], [1130, 700], [1260, 720]]) {
+        const glint = this.add.star(...at(x, y), 4, 1.5, 6, 0xfff6d5).setAlpha(0);
+        this.tweens.add({ targets: glint, alpha: 0.9, duration: 900, yoyo: true, repeat: -1, delay: (x * 7) % 1700 });
+        this.labelsLayer.add(glint);
+      }
+      return;
+    }
     const look: Record<RoomId, number[]> = {
       // floor, floor shade, wallpaper, wallpaper pattern
       bathroom: [0xdcebec, 0xb9d3d8, 0xcfe3df, 0x7fa9a6],
@@ -1590,6 +1628,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawBeachWindow() {
+    if (this.textures.exists('house')) return;
     if (!this.windowGraphics) return;
     this.windowGraphics.clear();
 
@@ -1635,6 +1674,17 @@ export class HouseScene extends Phaser.Scene {
     this.sofaBacks = [];
 
     for (const item of this.furniture) {
+      // the painted house already shows the furniture: only an invisible touch area is needed
+      if (this.textures.exists('house') && item.item_type !== 'cinema_screen') {
+        const p = this.gridToScreen(item.grid_x, item.grid_y);
+        const [w, h] = this.size(item);
+        const hit = this.add.container(p.x, p.y).setDepth(item.item_type === 'rug' ? 3 : 6);
+        hit.setInteractive(new Phaser.Geom.Rectangle(0, 0, w * T, h * T), Phaser.Geom.Rectangle.Contains);
+        hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y));
+        this.furnitureContainers.set(item.id, hit);
+        if (item.item_type === 'sofa' && item.id.includes('_back')) this.drawSofaBack(item);
+        continue;
+      }
       if (item.item_type === 'cinema_screen') {
         const p = this.gridToScreen(item.grid_x, item.grid_y);
         const hit = this.add.container(p.x, p.y).setDepth(6);
@@ -1658,6 +1708,13 @@ export class HouseScene extends Phaser.Scene {
     const [w, h] = this.size(item);
     const W = w * T, H = h * T;
     const theater = item.room === 'theater';
+    if (this.textures.exists('house')) {
+      // repaint the backrest over the sitter's legs, cut straight from the painting
+      const back = this.add.image(-320, -250, 'house').setOrigin(0).setScale(1.37).setDepth(41);
+      back.setCrop((p.x + 320) / 1.37, (p.y + 16 + 250) / 1.37, W / 1.37, (H - 12) / 1.37);
+      this.sofaBacks.push(back);
+      return;
+    }
     if (this.textures.exists('sprites')) {
       (this.furnitureContainers.get(item.id)?.getByName('art') as Phaser.GameObjects.Image | null)?.setVisible(false);
       const back = this.add.image(p.x + W / 2, p.y + H + 2, 'sprites', theater ? 'sofa_red_back' : 'sofa_pink_back');
