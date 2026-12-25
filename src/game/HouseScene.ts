@@ -15,6 +15,7 @@ import { findPathAStar, GridPoint } from './pathfinding';
 export interface HouseSceneCallbacks {
   onSelectFurniture: (item: FurnitureItem, screenX: number, screenY: number) => void;
   onPetLucy: () => void;
+  onCarry: (item: string) => void;
   onMovePlayer: (x: number, y: number, action: PlayerAction) => void;
   onFurnitureMoved: (item: FurnitureItem) => void;
   onRoomChange: (room: RoomId) => void;
@@ -38,8 +39,17 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['sweep', 'Sweep', ['rug']],
   ['water', 'Water plant', ['plant', 'tall_plant']],
   ['feed', 'Feed Lucy', []],
+  ['popcorn', 'Get popcorn', ['popcorn_stand']],
+  ['write', 'Write', ['desk']],
+  ['admire', 'Admire art', ['painting']],
+  ['time', 'Check time', ['clock']],
+  ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
+  ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
+  ['game', 'Play games', ['console', 'tv', 'tv_stand']],
+  ['sip', 'Have a drink', ['coffee_table', 'side_table']],
+  ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
 ];
-const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman'];
+const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
 
 const THEATER_STREAM_KEY = 'theater_stream_tex';
 const THEATER_VIDEO_W = 1280;
@@ -134,6 +144,49 @@ export class HouseScene extends Phaser.Scene {
   private standPos?: GridPoint;
   private nearby = '';
   private feedGoal = false;
+  private gait = 'walk';
+  private carry = '';
+
+  public setGait(gait: string) {
+    this.gait = gait;
+  }
+
+  private pace() {
+    const factor: Record<string, number> = { walk: 1, run: 0.5, sneak: 1.8, tired: 2.2 };
+    return this.keys?.shift.isDown && !this.typing() ? this.stepMs / 2 : this.stepMs * (factor[this.gait] ?? 1);
+  }
+
+  /** pick up what is beside us, or put down what we hold */
+  public carryItem() {
+    const from = this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter']);
+    this.carry = this.carry ? '' : from?.item_type ?? '';
+    this.callbacks?.onCarry(this.carry);
+    if (this.playerContainer) this.gesture(this.playerContainer, 'point');
+  }
+
+  /** carried item and tiredness, redrawn every frame; also idle looking around */
+  private drawExtras(c: Phaser.GameObjects.Container, gait: string, carry: string) {
+    let g = c.getByName('extras') as Phaser.GameObjects.Graphics | null;
+    if (!g) {
+      g = this.add.graphics().setName('extras');
+      c.add(g);
+    }
+    g.clear();
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    body.setScale(0.5, gait === 'sneak' ? 0.42 : 0.5);
+    if (gait === 'tired') g.fillStyle(0x8cc7d8).fillRect(10, -32 + (Math.floor(this.time.now / 100) % 8), 3, 5);
+    if (carry && c.getData('dir') !== 'up') {
+      const color: Record<string, number> = { basket: 0xb9804a, popcorn_stand: 0xc0392b, coffee_table: 0xf4ead2, counter: 0x57794a };
+      g.fillStyle(0x2a1810).fillRect(-8, -12, 16, 11).fillStyle(color[carry] ?? 0xb9804a).fillRect(-6, -10, 12, 7);
+    }
+    if (c.getData('action') !== 'idle' || this.tweens.isTweening(body)) return;
+    const still = this.time.now - (c.getData('movedAt') ?? 0);
+    if (still < 9000) return;
+    const dir = ['down', 'left', 'down', 'right'][Math.floor(still / 2500) % 4];
+    if (dir === c.getData('dir')) return;
+    c.setData('dir', dir);
+    body.setTexture(sprite(this, c.getData('cfg'), 0, dir === 'down' ? 'front' : 'side')).setFlipX(dir === 'left');
+  }
   private bowlStart?: number;
   private bowlFull = false;
   private bowlGfx?: Phaser.GameObjects.Graphics;
@@ -208,6 +261,11 @@ export class HouseScene extends Phaser.Scene {
     this.drawLucyPose();
     this.updateBowl();
     this.drawAmbience();
+    if (this.playerContainer) this.drawExtras(this.playerContainer, this.gait, this.carry);
+    this.remoteContainers.forEach((c, id) => {
+      const p = this.remotes.find((r) => r.peerId === id);
+      this.drawExtras(c, p?.gait ?? 'walk', p?.carry ?? '');
+    });
     if (this.playerContainer) this.drawMouth(this.playerContainer, 'me');
     this.remoteContainers.forEach((c, id) => this.drawMouth(c, id));
     this.checkNearby();
@@ -504,6 +562,8 @@ export class HouseScene extends Phaser.Scene {
       if (this.near(['stove'])) list.push('cook');
       for (const [kind, , types] of ACTIVITIES)
         if (kind !== 'feed' && this.near(types)) list.push(kind);
+      if (this.carry) list.push('put');
+      else if (this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter'])) list.push('pick');
       if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
     }
     if (list.join() === this.nearby) return;
@@ -661,13 +721,21 @@ export class HouseScene extends Phaser.Scene {
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
     // face the way we are walking; face the front again when stopped
-    let dir: string = action === 'walk' ? (c.getData('dir') ?? 'down') : 'down';
+    let dir: string = action === 'walk' || action === 'idle' ? (c.getData('dir') ?? 'down') : 'down';
     const dx = x - (c.getData('gx') ?? x);
     const dy = y - (c.getData('gy') ?? y);
     if (action === 'walk' && (dx || dy)) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
+    // steps arriving close together mean running: lean into it
+    const quick = !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
+    if (dx || dy || c.getData('action') !== action) c.setData('movedAt', this.time.now);
+    // a small rise when getting up from a seat or bed
+    if (action === 'idle' && ['sit', 'lie', 'nap', 'watch', 'floor'].includes(c.getData('action')))
+      this.tweens.add({ targets: body, y: { from: 18, to: 10 }, duration: 350 });
+    body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
     const seated = action === 'sit' || action === 'watch' || action === 'floor';
-    const view = seated ? 'sit' : dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+    const asleep = action === 'lie' || action === 'nap';
+    const view = asleep ? 'sleep' : seated ? 'sit' : dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
     body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
     if (c.getData('action') !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
@@ -803,8 +871,9 @@ export class HouseScene extends Phaser.Scene {
         // stand still if no further step arrives
         this.time.delayedCall(450, () => {
           if (!c?.active || c.getData('posedAt') !== posedAt) return;
-          (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'))).setFlipX(false);
-          c.setData('dir', 'down');
+          const dir = c.getData('dir');
+          const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+          (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'), 0, view)).setAngle(0);
         });
       }
     }
@@ -876,6 +945,11 @@ export class HouseScene extends Phaser.Scene {
         const t = tween.getValue() ?? 0;
         const beat = Math.floor(t / 160) % 2;
         g.clear();
+        if (kind === 'laugh') for (let i = 0; i < 3; i++) g.fillStyle(0xffd84a).fillRect(-18 + i * 15, -48 - ((beat + i) % 2) * 5, 6, 3);
+        if (kind === 'love') for (let i = 0; i < 3; i++) g.fillStyle(0xf0618f).fillRect(-16 + i * 13, -40 - ((t / 40 + i * 9) % 22), 6, 6);
+        if (kind === 'sad') for (const x of [-7, 5]) g.fillStyle(0x6fb7e8).fillRect(x, -20 + ((t / 30) % 14), 3, 4);
+        if (kind === 'wow') g.fillStyle(0xffd84a).fillRect(-2, -56, 5, 12).fillRect(-2, -42, 5, 4);
+        if (kind === 'shy') g.fillStyle(0xf0618f, 0.7).fillRect(-12, -20, 7, 4).fillRect(5, -20, 7, 4);
         if (kind === 'clap') { hand(beat ? -3 : -9, -10); hand(beat ? 3 : 9, -10); }
         if (kind === 'cheer') {
           hand(-16, -34 - beat * 4); hand(16, -34 - beat * 4);
@@ -896,7 +970,7 @@ export class HouseScene extends Phaser.Scene {
     const body = c.list[0] as Phaser.GameObjects.Image;
     this.tweens.killTweensOf(body);
     body.setY(10).setFlipX(false);
-    if (['clap', 'cheer', 'point', 'stretch', 'shrug'].includes(kind)) this.gesture(c, kind);
+    if (['clap', 'cheer', 'point', 'stretch', 'shrug', 'laugh', 'love', 'sad', 'wow', 'shy'].includes(kind)) this.gesture(c, kind);
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
     if (kind === 'dance')
       this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });
@@ -1511,7 +1585,7 @@ export class HouseScene extends Phaser.Scene {
     this.localAction = 'walk';
     this.syncPlayerPosition();
     this.callbacks?.onMovePlayer(nx, ny, 'walk');
-    this.wasdCooldown = this.keys?.shift.isDown && !this.typing() ? this.stepMs / 2 : this.stepMs;
+    this.wasdCooldown = this.pace();
 
     this.enter(nx, ny);
   }

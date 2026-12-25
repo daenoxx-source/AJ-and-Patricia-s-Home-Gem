@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { AvatarConfig } from '../types/game';
 
 type Ctx = CanvasRenderingContext2D;
-export type View = 'front' | 'back' | 'side' | 'sit';
+export type View = 'front' | 'back' | 'side' | 'sit' | 'sleep';
 const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
   c.fillRect(x, y, w, h);
@@ -59,7 +59,7 @@ export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'fro
   c.scale(4, 4);
   drawCharacter(c, a, frame, view);
   c.restore();
-  if (a.faceDataUrl && (view === 'front' || view === 'sit')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+  if (a.faceDataUrl && (view === 'front' || view === 'sit' || view === 'sleep')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
   if (a.faceDataUrl && view === 'side') paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
 }
 
@@ -108,7 +108,8 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = '
   if (back) hair(4, 13, 8, 8);
   else {
     const eye = a.eyeColor ?? INK;
-    box(c, eye, 6, 16, 1, 2); box(c, eye, 9, 16, 1, 2);
+    if (view === 'sleep') { box(c, INK, 5, 17, 2, 1); box(c, INK, 9, 17, 2, 1); }
+    else { box(c, eye, 6, 16, 1, 2); box(c, eye, 9, 16, 1, 2); hair(6, 15, 1, 1); hair(9, 15, 1, 1); }
     box(c, '#e58a8a', 5, 18, 1, 1); box(c, '#e58a8a', 10, 18, 1, 1);
     if (a.beard) { hair(4, 18, 1, 2); hair(11, 18, 1, 2); hair(5, 19, 6, 2); }
     box(c, '#8a3b3b', 7, 19, 2, 1);
@@ -118,7 +119,11 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = '
     }
   }
   box(c, INK, 3, 21, 10, 7); box(c, a.shirtColor, 4, 21, 8, 6); dither(c, SHADE, 9, 22, 3, 5);
+  // arms with sleeves, collar and a soft highlight
+  for (const x of [2, 13]) box(c, INK, x, 22, 1, 6);
+  box(c, a.shirtColor, 3, 22, 1, 4); box(c, a.shirtColor, 12, 22, 1, 4);
   box(c, a.skinTone, 3, 26, 1, 2); box(c, a.skinTone, 12, 26, 1, 2);
+  if (!back) { box(c, a.skinTone, 7, 21, 2, 1); box(c, LIGHT, 4, 22, 2, 3); }
   if (view === 'sit') {
     // thighs toward the viewer, short shins below the knees
     const leg = a.dress ? a.skinTone : a.pantsColor;

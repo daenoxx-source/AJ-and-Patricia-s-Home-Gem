@@ -119,6 +119,15 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       break;
     }
     case 'water': px(0x3f6b8a, 6, -10, 12, 9); px(0x3f6b8a, 17, -12, 6, 3); for (let i = 0; i < 3; i++) px(0x8cc7d8, 22 + i * 2, -9 + ((t / 10 + i * 8) % 18), 2, 4); break;
+    case 'popcorn': px(0xc0392b, -7, -8, 14, 12); px(0xfff3c4, -8, -12, 16, 5); hand(7, step(450) ? -20 : -6); break;
+    case 'write': px(0xf4ead2, -11, -4, 22, 10); for (let i = 0; i < 3; i++) px(0x8a8f94, -8, -2 + i * 3, 4 + ((t / 90 + i * 5) % 12), 1); hand(Math.sin(t / 90) * 5, -5); break;
+    case 'admire': rise(0xffd84a, 4, -30, 3, 30, 16); hand(-12, -8); hand(7, -8); break;
+    case 'time': px(0xf4ead2, -7, -52, 14, 14); px(0x2a1810, -1, -50, 2, 6); px(0x2a1810, 0, -46, 5, 2); hand(8, -14); break;
+    case 'play': { const x = Math.sin(t / 200) * 14; px(0x8a5530, x / 2, -8, 2, 10); px(0xf0618f, x, 2 + step(200) * 3, 6, 6); hand(x / 2 - 2, -10); break; }
+    case 'dress': rise(0xffffff, 10, 6, 3, 34, 40); body.x = step(300) ? 1 : -1; break;
+    case 'game': px(0x2a1810, -9, -6, 18, 8); px(0xc0392b, -6, -4, 3, 3); px(0x8cc7d8, 3, -4, 3, 3); hand(-12, -5 - step(140)); hand(8, -5 - step(170)); break;
+    case 'sip': { const up = step(1200); const y = up ? -18 : -5; px(0xf4ead2, 2, y, 8, 8); hand(8, y + 2); rise(0xffffff, 3, y - 2, 2, 8, 12); break; }
+    case 'tidy': px(0x3f6b8a, -12 + step(400) * 14, -12, 10, 7); hand(-12 + step(400) * 14, -8); break;
     case 'feed': px(0xbd6a45, 6, -10, 10, 12); for (let i = 0; i < 4; i++) px(0x8a5530, 17 + i, -2 + ((t / 9 + i * 6) % 14), 3, 3); break;
     case 'pet': body.setAngle(14); hand(10 + step(220) * 5, -3); hearts(2); break;
     case 'hug':
