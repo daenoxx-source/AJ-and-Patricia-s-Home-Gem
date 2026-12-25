@@ -118,7 +118,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-amber-100">Avatar &amp; Face Pixelator</h2>
             <span className="inline-flex items-center gap-1 text-xs font-mono px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200">
-              <Users className="w-3.5 h-3.5" /> {Math.min(connectedPlayers, 2)}/2 Players
+              <Users className="w-3.5 h-3.5" /> {Math.min(connectedPlayers, 2)}/2 Inside
             </span>
           </div>
 

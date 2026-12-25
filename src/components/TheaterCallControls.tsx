@@ -9,6 +9,12 @@ export interface TheaterCallControlsProps {
   onTheaterStream: (stream: MediaStream | null, source: 'local' | 'remote') => void;
 }
 
+// Phone and tablet browsers can't capture the screen, so they share the camera instead
+const canShareScreen =
+  typeof navigator.mediaDevices?.getDisplayMedia === 'function' &&
+  !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
+  !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 export function TheaterCallControls({
   myPeerId,
   remotePeerIds,
@@ -175,10 +181,14 @@ export function TheaterCallControls({
   const startScreenShare = async () => {
     if (!peerRef.current) return;
     try {
-      const display = await navigator.mediaDevices.getDisplayMedia({
-        video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-        audio: true,
-      });
+      const display = canShareScreen
+        ? await navigator.mediaDevices.getDisplayMedia({
+            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+            audio: true,
+          })
+        : await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          });
       screenStreamRef.current = display;
       setSharing(true);
       // Paint local share on cinema immediately
@@ -197,27 +207,38 @@ export function TheaterCallControls({
         ...display.getVideoTracks(),
       ]);
       // a call carries one audio track, so mix tab sound with the microphone
-      const ctx = new AudioContext();
-      mixer.current = ctx;
-      const mix = ctx.createMediaStreamDestination();
-      for (const src of [display, mic]) {
-        if (src?.getAudioTracks().length) ctx.createMediaStreamSource(src).connect(mix);
+      if (display.getAudioTracks().length) {
+        const ctx = new AudioContext();
+        mixer.current = ctx;
+        const mix = ctx.createMediaStreamDestination();
+        for (const src of [display, mic]) {
+          if (src?.getAudioTracks().length) ctx.createMediaStreamSource(src).connect(mix);
+        }
+        outbound.addTrack(mix.stream.getAudioTracks()[0]);
+      } else {
+        mic?.getAudioTracks().forEach((t) => outbound.addTrack(t));
       }
-      outbound.addTrack(mix.stream.getAudioTracks()[0]);
-      const noTabSound = !display.getAudioTracks().length;
+      const noTabSound = canShareScreen && !display.getAudioTracks().length;
 
       redial(outbound);
       setInCall(true);
-      setStatus(noTabSound ? 'No tab sound: reshare with audio on' : 'Sharing → theater screen');
-    } catch {
-      setStatus('Screen share cancelled');
+      setStatus(
+        noTabSound
+          ? 'No tab sound: reshare with audio on'
+          : canShareScreen ? 'Sharing → theater screen' : 'Camera → theater screen'
+      );
+    } catch (err) {
+      console.warn('Share failed', err);
+      setStatus(
+        canShareScreen ? 'Screen share cancelled or blocked' : 'Allow camera access to share'
+      );
     }
   };
 
   const shareRef = useRef(startScreenShare);
   shareRef.current = startScreenShare;
   useEffect(() => {
-    const go = () => !screenStreamRef.current && void shareRef.current();
+    const go = () => canShareScreen && !screenStreamRef.current && void shareRef.current();
     window.addEventListener('theater-share', go);
     return () => window.removeEventListener('theater-share', go);
   }, []);
@@ -270,7 +291,7 @@ export function TheaterCallControls({
             onClick={startScreenShare}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-amber-500 text-[#1e1b18] font-bold hover:bg-amber-400"
           >
-            <MonitorUp className="w-3.5 h-3.5" /> Share to screen
+            <MonitorUp className="w-3.5 h-3.5" /> {canShareScreen ? 'Share to screen' : 'Share camera'}
           </button>
         ) : (
           <button
@@ -286,8 +307,8 @@ export function TheaterCallControls({
         )}
       </div>
       <p className="text-[10px] text-amber-100/60 font-mono leading-snug px-1">
-        Screen share appears on the cinema screen in the Theater. Your partner sees it when both
-        are in the call.
+        {canShareScreen ? 'Screen share' : 'Your camera'} appears on the cinema screen in the Theater.
+        Your partner sees it when both are in the house.
       </p>
     </div>
   );
