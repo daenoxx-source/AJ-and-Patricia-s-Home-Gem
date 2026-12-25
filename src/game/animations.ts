@@ -3,176 +3,339 @@ import Phaser from 'phaser';
 type G = Phaser.GameObjects.Graphics;
 
 /**
- * Draws one frame of an action. Container space: head y -34..-16, torso -16..0, legs 0..10.
- * t = ms since the action began; left = this character is on the left of the pair.
+ * Draws tasteful, direction-aware pixel props and particles for character actions.
+ * Legacy blocky body/blanket overlays have been removed so the custom character sprites
+ * remain crisp and clearly visible.
  */
 export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: number, face: string) {
-  const left = face === 'right'; // in a pair, the one on the left looks right
   const away = face === 'up';
-  g.setPosition(face === 'left' ? -6 : face === 'right' ? 6 : 0, 0);
-  const px = (c: number, x: number, y: number, w: number, h: number, a = 1) => g.fillStyle(c, a).fillRect(Math.round(x), Math.round(y), w, h);
+  const towardViewer = face === 'down';
+  const left = face === 'left';
+  const right = face === 'right';
+  const dirX = left ? -1 : right ? 1 : 0;
+  const dirY = away ? -1 : towardViewer ? 1 : 0;
+  // For couple actions, the partner on the left faces right
+  const pairSide = right ? 1 : -1;
+
+  g.setPosition(0, 0);
+  const px = (c: number, x: number, y: number, w: number, h: number, a = 1) =>
+    g.fillStyle(c, a).fillRect(Math.round(x), Math.round(y), w, h);
   const step = (ms: number, n = 2) => Math.floor(t / ms) % n;
-  const rise = (c: number, n: number, y: number, size: number, spread = 24, height = 24) => {
+  const rise = (c: number, n: number, xBase: number, y: number, size: number, spread = 20, height = 22) => {
     for (let i = 0; i < n; i++) {
       const p = (t / 1100 + i / n) % 1;
-      px(c, ((i * 13) % spread) - spread / 2, y - p * height, size, size, 1 - p);
+      px(c, xBase + ((i * 13) % spread) - spread / 2, y - p * height, size, size, 1 - p);
     }
   };
   const hearts = (n = 3) => {
     for (let i = 0; i < n; i++) {
       const p = (t / 1200 + i / n) % 1;
-      const x = Math.sin(i * 3 + p * 4) * 9, y = -38 - p * 22;
-      px(0xf0618f, x - 4, y, 4, 4, 1 - p); px(0xf0618f, x + 2, y, 4, 4, 1 - p); px(0xf0618f, x - 2, y + 2, 6, 6, 1 - p);
+      const x = Math.sin(i * 3 + p * 4) * 9;
+      const y = -40 - p * 22;
+      px(0xf0618f, x - 4, y, 4, 4, 1 - p);
+      px(0xf0618f, x + 2, y, 4, 4, 1 - p);
+      px(0xf0618f, x - 2, y + 2, 6, 6, 1 - p);
     }
   };
   const zzz = () => {
     for (let i = 0; i < 2; i++) {
       const p = (t / 1600 + i / 2) % 1;
-      const x = 10 + p * 8, y = -34 - p * 20;
-      px(0xffffff, x, y, 8, 2, 1 - p); px(0xffffff, x + 3, y + 3, 2, 2, 1 - p); px(0xffffff, x, y + 6, 8, 2, 1 - p);
+      const x = 10 + p * 8;
+      const y = -38 - p * 18;
+      px(0xffffff, x, y, 8, 2, 1 - p);
+      px(0xffffff, x + 3, y + 3, 2, 2, 1 - p);
+      px(0xffffff, x, y + 6, 8, 2, 1 - p);
     }
   };
-  const hand = (x: number, y: number) => px(0xe8b088, x, y, 5, 5);
-  const settle = Math.min(1, t / 400);
-  const side = left ? 1 : -1;
+  const notes = (n = 2) => {
+    for (let i = 0; i < n; i++) {
+      const p = (t / 1400 + i / n) % 1;
+      const x = Math.sin(p * 6 + i * 2) * 8 + (i - 0.5) * 8;
+      const y = -42 - p * 20;
+      const col = i % 2 === 0 ? 0xffd84a : 0x5eead4;
+      px(col, x, y, 2, 8, 1 - p);
+      px(col, x - 2, y + 6, 4, 3, 1 - p);
+      px(col, x, y, 5, 2, 1 - p);
+    }
+  };
+  const hand = (x: number, y: number) => px(0xe8b088, x, y, 4, 4);
 
+  const settle = Math.min(1, t / 350);
   body.setPosition(0, 10).setAngle(0);
-  // seen from behind, things held in front are hidden: only the arms show
-  if (away && ['sit', 'watch', 'eat', 'read', 'sip'].includes(kind)) {
-    if (kind === 'sit') body.y = 4 + 6 * settle;
-    if (kind === 'watch' && t % 6000 < 900) body.y = 10 - step(110) * 2;
-    if (kind === 'eat' || kind === 'sip') hand(8, step(600) ? -18 : -8);
-    if (kind === 'read') { hand(-13, -8); hand(8, -8); }
-    return;
-  }
-  if (kind === 'hug' || kind === 'kiss' || kind === 'cuddle' || kind === 'hold' || kind === 'duet') g.setPosition(0, 0);
+
   switch (kind) {
-    case 'sit': body.y = 4 + 6 * settle; if (face === 'down') px(0xb06a75, -11, 3, 22, 9); break;
-    case 'lie':
-      body.setAngle((1 - settle) * 30);
-      px(0xc9818a, -18, -14 + step(900), 36, 44); px(0xf4ead2, -18, -16 + step(900), 36, 6);
+    case 'sit': {
+      body.y = 6 + 4 * settle;
+      break;
+    }
+    case 'lie': {
+      // Gentle breathing while lying in bed
+      body.y = 10 + step(950) * 1;
       if (t > 1200) zzz();
       break;
-    case 'nap': body.setAngle(12 * settle); px(0x9caf88, -13, -4, 26, 16); zzz(); break;
+    }
+    case 'nap': {
+      body.y = 10 + step(1050) * 1;
+      body.setAngle((left ? -6 : right ? 6 : 4) * settle);
+      zzz();
+      break;
+    }
     case 'eat': {
-      px(0xf4ead2, -10, 0, 20, 6); px(0x57794a, -5, -1, 5, 3); px(0xc0662b, 1, -1, 5, 3);
+      if (away) {
+        hand(6, step(600) ? -18 : -8);
+        break;
+      }
+      const ox = dirX * 10;
+      const oy = dirY * 2;
+      px(0xf4ead2, ox - 8, oy, 16, 4);
+      px(0x57794a, ox - 4, oy - 2, 4, 2);
+      px(0xc0662b, ox + 1, oy - 2, 4, 2);
       const up = step(500);
-      hand(6, up ? -20 : -4); px(0xb8bcc0, 7, up ? -25 : -10, 2, 7);
+      hand(ox + 4, up ? -18 : -4 + oy);
+      px(0xb8bcc0, ox + 5, up ? -22 : -8 + oy, 2, 5);
       break;
     }
     case 'cook': {
-      const s = t % 8000;
-      if (s < 2500) {
-        px(0xb9804a, -12, -2, 24, 6); hand(4, step(180) ? -12 : -6); px(0xd9d2c4, 8, step(180) ? -10 : -4, 3, 8);
-        for (let i = 0; i < 4; i++) px(0x57794a, -10 + i * 4, -4, 3, 3);
-      } else if (s < 6000) {
-        px(0x3a3038, -10, -6, 20, 12); hand(Math.sin(t / 120) * 7 - 2, -13); px(0x8a5530, Math.sin(t / 120) * 7, -12, 2, 8);
-        rise(0xffffff, 6, -10, 4);
-      } else {
-        px(0xf4ead2, -11, -4, 22, 7); px(0xd1a13a, -5, -8, 10, 5); rise(0xffd84a, 4, -10, 2);
+      // Subtle steam & stirring motion in front of the stove (in the facing direction)
+      const ox = dirX * 12;
+      const oy = away ? -20 : towardViewer ? 0 : -10;
+      const stir = Math.sin(t / 140) * 5;
+      rise(0xffffff, 5, ox, oy - 4, 3, 16, 20);
+      if (!away) {
+        hand(ox + stir - 2, oy + 2);
+        px(0x8a5530, ox + stir, oy - 4, 2, 7);
       }
+      body.y = 10 - (step(260) ? 1 : 0);
       break;
     }
     case 'read': {
-      px(0x3f6b8a, -11, -12, 22, 13); px(0xf4ead2, -9, -10, 8, 9); px(0xf4ead2, 1, -10, 8, 9);
-      if (t % 2000 < 220) px(0xffffff, -2, -15, 4, 14);
-      for (let y = -8; y < -2; y += 3) { px(0x8a8f94, -7, y, 5, 1); px(0x8a8f94, 2, y, 5, 1); }
-      hand(-13, -4); hand(8, -4);
+      if (away) {
+        // Holding open book edges visible from behind
+        hand(-12, -10);
+        hand(8, -10);
+        break;
+      }
+      const ox = dirX * 8;
+      px(0x3f6b8a, ox - 9, -11, 18, 10);
+      px(0xf4ead2, ox - 7, -9, 6, 7);
+      px(0xf4ead2, ox + 1, -9, 6, 7);
+      if (t % 2200 < 220) px(0xffffff, ox - 1, -13, 3, 11);
+      hand(ox - 11, -5);
+      hand(ox + 8, -5);
       break;
     }
-    case 'watch':
-      px(0xc0392b, -7, -6, 14, 12); rise(0xfff3c4, 3, -6, 4, 12, 8); hand(7, step(700) ? -20 : -6);
-      if (t % 6000 < 900) body.y = 10 - step(110) * 2;
+    case 'watch': {
+      // Occasional excited hop while watching the screen
+      if (t % 6500 < 900) body.y = 10 - step(120) * 2;
+      if (!away) {
+        px(0xc0392b, 5, -6, 10, 9);
+        rise(0xfff3c4, 2, 10, -8, 3, 8, 8);
+      }
       break;
+    }
     case 'warm': {
-      const a = 0.25 + 0.15 * step(250);
-      px(0xffa23a, -16, -22, 32, 20, a); hand(-13, -16 - step(400) * 2); hand(8, -16 - step(400) * 2);
+      const a = 0.2 + 0.12 * step(260);
+      const ox = dirX * 10;
+      const oy = away ? -18 : -10;
+      px(0xffa23a, ox - 12, oy - 8, 24, 16, a);
+      hand(-10 + ox * 0.4, oy + 2 - step(380) * 2);
+      hand(6 + ox * 0.4, oy + 2 - step(380) * 2);
       break;
     }
     case 'log': {
-      const s = t % 2600;
-      const y = s < 800 ? -6 : -6 - ((s - 800) / 800) * 18;
-      if (s < 1600) { px(0x7a4a2a, -12, y, 24, 7); px(0xd9a56a, 8, y + 1, 4, 5); hand(-12, y + 2); hand(7, y + 2); }
-      else rise(0xffb52e, 8, -22, 3);
+      const s = t % 2400;
+      const ox = dirX * 12;
+      if (s < 1400) {
+        const y = -4 - (s / 1400) * 10;
+        px(0x7a4a2a, ox - 10, y, 20, 6);
+        px(0xd9a56a, ox + 6, y + 1, 3, 4);
+      } else {
+        rise(0xffb52e, 6, ox, -18, 3, 18, 18);
+      }
       break;
     }
     case 'bathe': {
+      // Water bubbles & duck without hiding the character sprite behind a giant box
       const s = t / 1000;
-      px(0x8cc7d8, -26, -10 + step(600), 52, 24, 0.95);
-      for (let i = 0; i < 9; i++) px(0xffffff, -26 + i * 6, -13 + ((i + step(500)) % 2) * 3, 7, 6);
-      if (s < 1) rise(0xbfe6f2, 8, -8, 4, 48);
-      else if (s < 4) { hand(Math.sin(t / 130) * 9 - 2, -16); px(0xffffff, -9, -18, 6, 4); px(0xffffff, 4, -15, 6, 4); }
-      else if (s < 7) { for (let i = 0; i < 5; i++) px(0xffffff, -9 + i * 4, -36 + ((i + step(200)) % 2) * 3, 5, 5); hand(-10, -32); hand(5, -32); }
-      else { const d = step(700) * 2; px(0xffd84a, 14, -13 + d, 10, 7); px(0xffd84a, 19, -18 + d, 6, 6); px(0xe8822c, 25, -15 + d, 3, 2); rise(0xffffff, 4, -14, 3, 40); }
+      for (let i = 0; i < 6; i++) {
+        px(0xffffff, -18 + i * 7, -4 + ((i + step(500)) % 2) * 2, 5, 4, 0.85);
+      }
+      rise(0xbfe6f2, 5, 0, -14, 3, 30, 24);
+      if (s > 3) {
+        const d = step(650) * 2;
+        px(0xffd84a, 14, -8 + d, 8, 5);
+        px(0xffd84a, 18, -12 + d, 5, 5);
+        px(0xe8822c, 23, -10 + d, 2, 2);
+      }
       break;
     }
     case 'shower': {
-      px(0xb8bcc0, -6, -52, 12, 5);
-      for (let i = 0; i < 9; i++) px(0x8cc7d8, -16 + i * 4, -46 + ((t / 8 + i * 17) % 34), 2, 6);
-      if (t < 3500) for (let i = 0; i < 4; i++) px(0xffffff, -8 + i * 4, -36 + step(200) * 2, 5, 5);
-      px(0xcfe3df, -20, -15, 40, 29, 0.97);
-      for (let x = -16; x < 20; x += 8) px(0x9fc4c0, x, -15, 3, 29);
-      rise(0xffffff, 7, -14, 5, 40, 34);
+      // Falling water drops & rising steam
+      for (let i = 0; i < 7; i++) {
+        px(0x8cc7d8, -12 + i * 4, -44 + ((t / 8 + i * 17) % 34), 2, 5, 0.8);
+      }
+      rise(0xffffff, 5, 0, -14, 4, 28, 30);
       break;
     }
-    case 'toilet':
-      px(0x8a5530, -16, -16, 32, 30); px(0x6b4128, -1, -16, 2, 30);
-      if (t % 5000 > 4000) rise(0x8cc7d8, 6, 2, 3);
+    case 'toilet': {
+      body.y = 8;
+      if (t % 5000 > 4200) rise(0x8cc7d8, 4, 0, -8, 2, 14, 16);
       break;
-    case 'wash':
-      if (t % 5000 < 3200) { px(0x8cc7d8, -1, -16, 3, 12); hand(-6 + step(150) * 2, -8); hand(1 - step(150) * 2, -8); rise(0xffffff, 5, -6, 4, 16, 14); }
-      else { px(0xf3d9d6, -9, -24 + step(200) * 6, 18, 10); }
+    }
+    case 'wash': {
+      const ox = dirX * 10;
+      const oy = away ? -18 : -6;
+      if (t % 4500 < 3000) {
+        px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
+        rise(0xffffff, 4, ox, oy - 2, 3, 14, 14);
+        body.y = 10 - (step(200) ? 1 : 0);
+      } else {
+        px(0xf3d9d6, ox - 6, -20 + step(220) * 4, 12, 6);
+      }
       break;
+    }
     case 'sweep': {
-      const x = Math.sin(t / 220) * 12;
-      body.x = x / 6;
-      px(0x8a5530, x / 2, -12, 3, 20); px(0xd1a13a, x - 5, 6, 14, 6);
-      rise(0xcbb89a, 4, 12, 3, 30, 8);
+      const swing = Math.sin(t / 220) * 10;
+      body.x = swing / 8;
+      px(0x8a5530, swing / 2 + dirX * 6, -12, 2, 20);
+      px(0xd1a13a, swing - 4 + dirX * 6, 6, 10, 4);
+      rise(0xcbb89a, 3, dirX * 6, 10, 2, 24, 8);
       break;
     }
-    case 'water': px(0x3f6b8a, 6, -10, 12, 9); px(0x3f6b8a, 17, -12, 6, 3); for (let i = 0; i < 3; i++) px(0x8cc7d8, 22 + i * 2, -9 + ((t / 10 + i * 8) % 18), 2, 4); break;
-    case 'popcorn': px(0xc0392b, -7, -8, 14, 12); px(0xfff3c4, -8, -12, 16, 5); hand(7, step(450) ? -20 : -6); break;
-    case 'write': px(0xf4ead2, -11, -4, 22, 10); for (let i = 0; i < 3; i++) px(0x8a8f94, -8, -2 + i * 3, 4 + ((t / 90 + i * 5) % 12), 1); hand(Math.sin(t / 90) * 5, -5); break;
-    case 'admire': rise(0xffd84a, 4, -30, 3, 30, 16); hand(-12, -8); hand(7, -8); break;
-    case 'time': px(0xf4ead2, -7, -52, 14, 14); px(0x2a1810, -1, -50, 2, 6); px(0x2a1810, 0, -46, 5, 2); hand(8, -14); break;
-    case 'play': { const x = Math.sin(t / 200) * 14; px(0x8a5530, x / 2, -8, 2, 10); px(0xf0618f, x, 2 + step(200) * 3, 6, 6); hand(x / 2 - 2, -10); break; }
-    case 'dress': rise(0xffffff, 10, 6, 3, 34, 40); body.x = step(300) ? 1 : -1; break;
-    case 'game': px(0x2a1810, -9, -6, 18, 8); px(0xc0392b, -6, -4, 3, 3); px(0x8cc7d8, 3, -4, 3, 3); hand(-12, -5 - step(140)); hand(8, -5 - step(170)); break;
-    case 'sip': { const up = step(1200); const y = up ? -18 : -5; px(0xf4ead2, 2, y, 8, 8); hand(8, y + 2); rise(0xffffff, 3, y - 2, 2, 8, 12); break; }
-    case 'tidy': px(0x3f6b8a, -12 + step(400) * 14, -12, 10, 7); hand(-12 + step(400) * 14, -8); break;
-    case 'pet': case 'feed': {
-      // crouched down, one hand stroking back and forth
-      const to = face === 'left' ? -1 : 1;
+    case 'water': {
+      const to = left ? -1 : 1;
+      px(0x3f6b8a, to * 8, -10, 10, 7);
+      px(0x3f6b8a, to * (left ? 13 : 17), -12, 5, 2);
+      for (let i = 0; i < 3; i++) {
+        px(0x8cc7d8, to * (19 + i * 2), -8 + ((t / 10 + i * 8) % 16), 2, 3);
+      }
+      break;
+    }
+    case 'popcorn': {
+      px(0xc0392b, dirX * 6 - 5, -7, 10, 9);
+      px(0xfff3c4, dirX * 6 - 6, -10, 12, 4);
+      hand(dirX * 6 + 4, step(450) ? -18 : -6);
+      break;
+    }
+    case 'write': {
+      const ox = dirX * 10;
+      px(0xf4ead2, ox - 8, -6, 16, 8);
+      hand(ox + Math.sin(t / 90) * 4, -5);
+      break;
+    }
+    case 'admire': {
+      rise(0xffd84a, 3, dirX * 6, -30, 3, 24, 16);
+      break;
+    }
+    case 'time': {
+      px(0xf4ead2, -6, -50, 12, 12);
+      px(0x2a1810, -1, -48, 2, 5);
+      px(0x2a1810, 0, -44, 4, 2);
+      break;
+    }
+    case 'play': {
+      const x = Math.sin(t / 200) * 12;
+      px(0x8a5530, x / 2 + dirX * 6, -8, 2, 10);
+      px(0xf0618f, x + dirX * 6, 1 + step(200) * 2, 5, 5);
+      break;
+    }
+    case 'dress': {
+      rise(0xffffff, 7, 0, 2, 3, 28, 36);
+      body.x = step(280) ? 1 : -1;
+      break;
+    }
+    case 'game': {
+      const ox = dirX * 8;
+      px(0x2a1810, ox - 7, -6, 14, 6);
+      px(0xc0392b, ox - 4, -4, 2, 2);
+      px(0x8cc7d8, ox + 2, -4, 2, 2);
+      body.y = 10 - (step(180) ? 1 : 0);
+      break;
+    }
+    case 'sip': {
+      if (away) {
+        hand(6, step(1000) ? -18 : -8);
+        break;
+      }
+      const up = step(1100);
+      const y = up ? -18 : -6;
+      const ox = dirX * 6 + 3;
+      px(0xf4ead2, ox, y, 7, 7);
+      hand(ox + 4, y + 2);
+      rise(0xffffff, 2, ox + 3, y - 2, 2, 6, 12);
+      break;
+    }
+    case 'tidy': {
+      const ox = dirX * 10;
+      px(0x3f6b8a, ox - 6 + step(380) * 8, -12, 8, 6);
+      hand(ox - 4 + step(380) * 8, -8);
+      break;
+    }
+    case 'listen': {
+      // Vibing to Spotify music player
+      const beat = Math.floor(t / 380) % 2;
+      body.y = 10 - beat * 2;
+      body.setAngle(beat ? 3 : -3);
+      notes(3);
+      break;
+    }
+    case 'pet':
+    case 'feed': {
+      // Crouch & reach directly toward Lucy / the bowl in the facing direction
       const stroke = Math.sin(t / 160);
       body.y = 10 + Math.max(0, stroke);
-      g.setPosition(0, 0);
-      hand(to * (15 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
-      if (kind === 'pet') hearts(2);
-      else for (let i = 0; i < 4; i++) px(0x8a5530, to * (18 + i), -2 + ((t / 9 + i * 6) % 12), 3, 3);
+      if (left || right) {
+        const to = left ? -1 : 1;
+        hand(to * (14 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
+        if (kind === 'pet') hearts(2);
+        else {
+          for (let i = 0; i < 4; i++) {
+            px(0x8a5530, to * (17 + i), -2 + ((t / 9 + i * 6) % 12), 3, 3);
+          }
+        }
+      } else {
+        // Reaching up or down when standing below/above Lucy or the bowl
+        const toY = away ? -1 : 1;
+        hand(stroke * 4 - 2, toY > 0 ? 4 + stroke * 3 : -14 + stroke * 3);
+        if (kind === 'pet') hearts(2);
+        else {
+          for (let i = 0; i < 4; i++) {
+            px(0x8a5530, -3 + i * 2, (toY > 0 ? 6 : -14) + ((t / 9 + i * 5) % 10), 2, 2);
+          }
+        }
+      }
       break;
     }
-    case 'hold':
-      body.x = side * 2 * settle;
-      hand(left ? 8 : -13, -8);
+    case 'hold': {
+      body.x = pairSide * 2 * settle;
+      hand(pairSide > 0 ? 8 : -12, -8);
       if (t > 600) hearts(1);
       break;
+    }
     case 'duet': {
       const beat = Math.floor(t / 420) % 4;
       body.x = beat === 1 ? -3 : beat === 3 ? 3 : 0;
       body.y = 10 - (beat % 2) * 3;
-      hand(left ? 9 + body.x : -14 + body.x, -12);
-      for (let i = 0; i < 2; i++) { const p = (t / 1400 + i / 2) % 1; px(0xffd84a, side * 6 + i * 6, -40 - p * 18, 3, 8, 1 - p); px(0xffd84a, side * 6 + i * 6 - 3, -34 - p * 18, 5, 4, 1 - p); }
+      hand(pairSide > 0 ? 9 + body.x : -13 + body.x, -12);
+      notes(2);
       break;
     }
-    case 'hug':
-      body.x = side * 3 * settle;
-      px(0x2e1a12, left ? 2 : -18, -11, 16, 5); px(0xe8b088, left ? 14 : -18, -11, 4, 5);
-      if (t > 500) hearts();
+    case 'hug': {
+      body.x = pairSide * 3 * settle;
+      if (t > 450) hearts(3);
       break;
-    case 'kiss':
-      body.setAngle(side * 16 * Math.min(1, t / 700)); body.x = side * 2 * settle;
-      if (t > 700) hearts(4);
+    }
+    case 'kiss': {
+      body.setAngle(pairSide * 14 * Math.min(1, t / 700));
+      body.x = pairSide * 2 * settle;
+      if (t > 650) hearts(4);
       break;
-    case 'cuddle': body.setAngle(side * 10 * settle); px(0x9caf88, -14, -2 + step(900), 28, 15); if (t > 800) hearts(2); break;
+    }
+    case 'cuddle': {
+      body.setAngle(pairSide * 8 * settle);
+      body.y = 10 + step(900);
+      if (t > 700) hearts(2);
+      break;
+    }
   }
 }

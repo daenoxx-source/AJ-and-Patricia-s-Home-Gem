@@ -10,6 +10,11 @@ interface LobbyProps {
   onChangeAvatar: (cfg: AvatarConfig) => void;
   roomCode: string;
   onChangeRoomCode: (code: string) => void;
+  playerCode: string;
+  onChangePlayerCode: (code: string) => void;
+  onLoadProgress: () => void;
+  onSaveProgress: () => void;
+  progressStatus: string;
   connectedPlayers: number;
   onEnterHouse: () => void;
 }
@@ -38,6 +43,11 @@ export const Lobby: React.FC<LobbyProps> = ({
   onChangeAvatar,
   roomCode,
   onChangeRoomCode,
+  playerCode,
+  onChangePlayerCode,
+  onLoadProgress,
+  onSaveProgress,
+  progressStatus,
   connectedPlayers,
   onEnterHouse,
 }) => {
@@ -221,6 +231,38 @@ export const Lobby: React.FC<LobbyProps> = ({
                   {k}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 pt-2 border-t border-amber-300/15">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-mono text-amber-300/90">Personal Code (Saves Progress)</span>
+              {progressStatus && (
+                <span className="text-[10px] font-mono text-emerald-300">{progressStatus}</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={playerCode}
+                onChange={(e) => onChangePlayerCode(e.target.value.toUpperCase())}
+                placeholder="MY-CODE"
+                className="flex-1 min-w-0 bg-black/40 border border-amber-300/30 rounded-xl px-3 py-2 text-xs font-mono text-amber-100 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                type="button"
+                onClick={onLoadProgress}
+                className="px-3 py-2 rounded-xl text-xs font-mono bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-300/30 shrink-0"
+              >
+                Load
+              </button>
+              <button
+                type="button"
+                onClick={onSaveProgress}
+                className="px-3 py-2 rounded-xl text-xs font-mono bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 shrink-0"
+              >
+                Save
+              </button>
             </div>
           </div>
 

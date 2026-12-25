@@ -23,20 +23,31 @@ import {
   PetState,
   PlayerAction,
   PlayerPresenceState,
+  PlayerProgress,
+  PlayerStats,
   RoomId,
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES } from './game/interactions';
+import { ACTIVITIES, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
+import { DEFAULT_SPOTIFY_URL, SpotifyPlayer } from './components/SpotifyPlayer';
 import { MediaState, TheaterCallControls } from './components/TheaterCallControls';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
+import {
+  DEFAULT_STATS,
+  getLastPlayerCode,
+  loadLocalProgress,
+  loadProgress,
+  normalizePlayerCode,
+  saveLocalProgress,
+} from './utils/playerProgress';
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
 
 const MAX_PLAYERS = 2;
@@ -86,12 +97,31 @@ export default function App() {
     }
   }, [furniture]);
 
-  const [petState, setPetState] = useState<PetState>({
-    id: 'lucy',
-    grid_x: 23,
-    grid_y: 18,
-    mood: 'happy',
-    last_petted_at: new Date().toISOString(),
+  const [playerCode, setPlayerCode] = useState<string>(() => getLastPlayerCode());
+  const [progressStatus, setProgressStatus] = useState('');
+  const [stats, setStats] = useState<PlayerStats>(() => {
+    const saved = loadLocalProgress(getLastPlayerCode());
+    return saved?.stats ?? DEFAULT_STATS;
+  });
+  const savedPosRef = useRef<{ x: number; y: number; face: Dir } | undefined>(
+    loadLocalProgress(getLastPlayerCode())?.position
+  );
+  const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [spotifyMinimized, setSpotifyMinimized] = useState(false);
+  const [spotifyUrl, setSpotifyUrl] = useState<string>(
+    () => loadLocalProgress(getLastPlayerCode())?.spotifyUrl ?? DEFAULT_SPOTIFY_URL
+  );
+
+  const [petState, setPetState] = useState<PetState>(() => {
+    const saved = loadLocalProgress(getLastPlayerCode());
+    if (saved?.petState) return saved.petState;
+    return {
+      id: 'lucy',
+      grid_x: 23,
+      grid_y: 18,
+      mood: 'happy',
+      last_petted_at: new Date().toISOString(),
+    };
   });
 
   const [view, setView] = useViewSettings();
@@ -363,6 +393,17 @@ export default function App() {
 
     scene.setCallbacks({
       onSelectFurniture: (item, x, y) => {
+        if (isMusicPlayer(item)) {
+          setSpotifyOpen(true);
+          setSpotifyMinimized(false);
+          scene.doAction('listen');
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'spotify',
+            payload: { url: spotifyUrl, open: true },
+          });
+          return;
+        }
         if (item.item_type === 'bookshelf_classics') {
           setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
           return;
@@ -375,7 +416,17 @@ export default function App() {
         setActionMenu({ item, x, y });
       },
       onBuildSelect: (item) => setSelectedBuildItem(item),
-      onReady: () => setSceneReady(true),
+      onReady: () => {
+        setSceneReady(true);
+        if (savedPosRef.current) {
+          scene.setInitialPosition(
+            savedPosRef.current.x,
+            savedPosRef.current.y,
+            savedPosRef.current.face
+          );
+        }
+        scene.setSpotifyPlaying(spotifyOpen);
+      },
       onContext: setContext,
       onCinema: (open) => {
         setCinemaOpen(open);
@@ -393,6 +444,7 @@ export default function App() {
       onPetLucy: () => {
         playPurrSound();
         playMeowSound();
+        setStats((s) => ({ ...s, timesPetted: s.timesPetted + 1 }));
         const updated: PetState = {
           ...latestRef.current.petState,
           mood: 'purring',
@@ -494,6 +546,74 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setAvatarConfig(avatar);
   }, [avatar]);
+
+  useEffect(() => {
+    sceneRef.current?.setSpotifyPlaying(spotifyOpen);
+  }, [spotifyOpen, sceneReady]);
+
+  const buildProgressSnapshot = (): PlayerProgress => ({
+    code: normalizePlayerCode(playerCode) || 'COZY',
+    avatar,
+    lastRoom: currentRoom,
+    position: {
+      x: Math.round(selfRef.current.grid_x),
+      y: Math.round(selfRef.current.grid_y),
+      face: selfRef.current.face,
+    },
+    gait,
+    petState,
+    furniture,
+    spotifyUrl,
+    stats,
+  });
+
+  // Auto-save progress to the player's personal code whenever key progress changes
+  useEffect(() => {
+    const code = normalizePlayerCode(playerCode);
+    if (!code) return;
+    const timer = window.setTimeout(() => {
+      saveLocalProgress(buildProgressSnapshot());
+    }, 600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, stats]);
+
+  const handleSaveProgress = () => {
+    const code = normalizePlayerCode(playerCode);
+    if (!code) {
+      setProgressStatus('Enter a code first');
+      return;
+    }
+    const ok = saveLocalProgress(buildProgressSnapshot());
+    setProgressStatus(ok ? `Saved (${code})` : 'Save failed');
+    window.setTimeout(() => setProgressStatus(''), 3000);
+  };
+
+  const handleLoadProgress = async () => {
+    const code = normalizePlayerCode(playerCode);
+    if (!code) {
+      setProgressStatus('Enter a code first');
+      return;
+    }
+    setProgressStatus('Loading…');
+    const loaded = await loadProgress(code);
+    if (!loaded) {
+      setProgressStatus('No save found');
+      window.setTimeout(() => setProgressStatus(''), 3000);
+      return;
+    }
+    setPlayerCode(loaded.code);
+    setAvatar(loaded.avatar);
+    setCurrentRoom(loaded.lastRoom);
+    if (loaded.gait) setGait(loaded.gait);
+    if (loaded.petState) setPetState(loaded.petState);
+    if (loaded.furniture && loaded.furniture.length > 0) setFurniture(loaded.furniture);
+    if (loaded.spotifyUrl) setSpotifyUrl(loaded.spotifyUrl);
+    if (loaded.position) savedPosRef.current = loaded.position;
+    setStats(loaded.stats);
+    setProgressStatus(`Loaded (${loaded.stats.timesPetted} pets, ${loaded.stats.timesFed} feeds)`);
+    window.setTimeout(() => setProgressStatus(''), 4000);
+  };
 
   const commitFurnitureUpdate = (updated: FurnitureItem) => {
     setFurniture((prev) =>
@@ -636,6 +756,16 @@ export default function App() {
     else if (kind === 'feed') {
       const problem = scene.feedLucy();
       if (problem) scene.setBubble(problem);
+      else setStats((s) => ({ ...s, timesFed: s.timesFed + 1 }));
+    } else if (kind === 'listen') {
+      setSpotifyOpen(true);
+      setSpotifyMinimized(false);
+      scene.doAction('listen');
+      void channelRef.current?.send({
+        type: 'broadcast',
+        event: 'spotify',
+        payload: { url: spotifyUrl, open: true },
+      });
     } else if (kind === 'gait') {
       const gaits = ['walk', 'run', 'sneak', 'tired'];
       const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
@@ -644,7 +774,9 @@ export default function App() {
       scene.setGait(next);
       sendState();
     } else if (kind === 'floor' || ACTIVITIES.some((a) => a[0] === kind) || COUPLE.includes(kind as PlayerAction)) {
-      scene.doAction(kind as PlayerAction);
+      if (scene.doAction(kind as PlayerAction)) {
+        setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
+      }
     } else move(kind);
   };
 
@@ -676,6 +808,11 @@ export default function App() {
         onChangeAvatar={setAvatar}
         roomCode={roomCode}
         onChangeRoomCode={setRoomCode}
+        playerCode={playerCode}
+        onChangePlayerCode={setPlayerCode}
+        onLoadProgress={() => void handleLoadProgress()}
+        onSaveProgress={handleSaveProgress}
+        progressStatus={progressStatus}
         connectedPlayers={remotePlayers.length}
         onEnterHouse={() => setInHouse(true)}
       />
@@ -1213,6 +1350,25 @@ export default function App() {
           </form>
         )}
       </div>
+
+      <SpotifyPlayer
+        open={spotifyOpen}
+        minimized={spotifyMinimized}
+        url={spotifyUrl}
+        onChangeUrl={(nextUrl) => {
+          setSpotifyUrl(nextUrl);
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'spotify',
+            payload: { url: nextUrl, open: true },
+          });
+        }}
+        onMinimize={setSpotifyMinimized}
+        onClose={() => {
+          setSpotifyOpen(false);
+          setSpotifyMinimized(false);
+        }}
+      />
     </div>
   );
 }

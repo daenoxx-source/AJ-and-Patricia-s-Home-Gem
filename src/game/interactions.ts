@@ -4,10 +4,22 @@
  * No Phaser here, so it can be tested on its own.
  */
 import { DOORWAYS, ROOM_ZONES, SIZES } from '../data/defaultHouse';
+import { rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, PlayerAction, RoomId } from '../types/game';
 import { findPathAStar, GridPoint } from './pathfinding';
 
 export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
+
+export function isMusicPlayer(item: FurnitureItem): boolean {
+  const key = `${item.id} ${item.spriteKey ?? ''} ${item.label ?? ''}`.toLowerCase();
+  return (
+    key.includes('record_player') ||
+    key.includes('gramophone') ||
+    key.includes('radio') ||
+    key.includes('music player') ||
+    key.includes('music_player')
+  );
+}
 
 /** kind, label, furniture it needs */
 export const ACTIVITIES: [PlayerAction, string, string[]][] = [
@@ -26,13 +38,14 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['toilet', 'Use toilet', ['toilet']],
   ['wash', 'Wash up', ['sink', 'basin']],
   ['sweep', 'Sweep', ['rug']],
-  ['water', 'Water plant', ['plant', 'tall_plant']],
+  ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
   ['popcorn', 'Get popcorn', ['popcorn_stand']],
   ['write', 'Write', ['desk']],
   ['admire', 'Admire art', ['painting']],
   ['time', 'Check time', ['clock']],
   ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
   ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
+  ['listen', 'Play Spotify', ['console']],
   ['game', 'Play games', ['console', 'tv']],
   ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
 ];
@@ -141,53 +154,69 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
 
   for (const f of furniture) {
     if (!types.includes(f.item_type)) continue;
+    if (kind === 'listen' && !isMusicPlayer(f)) continue;
+    if (kind === 'game' && isMusicPlayer(f)) continue;
     const [w, h] = sizeOf(f);
     const approach = around(f, walkable);
     const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
       if (ap.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: ap, rank });
     };
     const seatUse = kind === 'sit' || kind === 'nap' || kind === 'watch' || kind === 'read' || kind === 'eat';
+    const rotFacing = rotationToFacing(f.rotation ?? 0);
+    const rotDir: Dir = rotFacing === 'back' ? 'up' : rotFacing === 'front' ? 'down' : rotFacing;
+    const isBackSprite = f.id.includes('_back') || (f.spriteKey?.includes('_back') ?? false);
 
     if (f.item_type === 'bed') {
-      add(0, f.grid_x + 0.35, f.grid_y + 1.1, 'down');
-      add(1, f.grid_x + w - 1.35, f.grid_y + 1.1, 'down');
+      if (w >= h) {
+        add(0, f.grid_x + Math.min(0.45, w * 0.2), f.grid_y + Math.min(1.1, h * 0.4), rotDir);
+        add(1, f.grid_x + Math.max(w - 1.45, w * 0.55), f.grid_y + Math.min(1.1, h * 0.4), rotDir);
+      } else {
+        add(0, f.grid_x + (w - 1) / 2, f.grid_y + Math.min(0.6, h * 0.25), rotDir);
+        add(1, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), rotDir);
+      }
     } else if (seatUse && f.item_type === 'sofa') {
       const screen = screenFor(f, furniture);
       if (kind === 'watch' && !screen) continue;
       if (w >= h) {
-        const face: Dir = screen || f.id.includes('_back') ? 'up' : 'down';
-        add(0, f.grid_x + 0.6, f.grid_y + 0.3, face);
-        add(1, f.grid_x + w - 1.6, f.grid_y + 0.3, face);
+        const face: Dir = screen || isBackSprite || rotDir === 'up' ? 'up' : 'down';
+        add(0, f.grid_x + Math.min(0.6, w * 0.2), f.grid_y + (h - 1) / 2 + 0.15, face);
+        add(1, f.grid_x + Math.max(w - 1.6, w * 0.55), f.grid_y + (h - 1) / 2 + 0.15, face);
       } else {
-        add(0, f.grid_x + 0.4, f.grid_y + 0.5, 'right');
-        add(1, f.grid_x + 0.4, f.grid_y + h - 1.4, 'right');
+        const face: Dir = rotDir === 'left' || f.flipX ? 'left' : 'right';
+        add(0, f.grid_x + (w - 1) / 2, f.grid_y + Math.min(0.5, h * 0.2), face);
+        add(1, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), face);
       }
     } else if (seatUse && SEATS.includes(f.item_type)) {
       const table = tables.find((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1);
       if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
-      const big = w > 1;
       const x = f.grid_x + (w - 1) / 2;
       const y = f.grid_y + (h - 1) / 2 + 0.1;
       const c = table && centre(table);
-      // a chair beside a long table looks straight across it, above or below looks up or down
-      let face: Dir = 'down';
+      let face: Dir = rotDir;
       if (table && c) {
         const [tw] = sizeOf(table);
         if (f.grid_x < table.grid_x) face = 'right';
         else if (f.grid_x > table.grid_x + tw - 1) face = 'left';
         else face = c.y < f.grid_y ? 'up' : 'down';
-      } else if (big && f.room === 'library') face = 'left';
+      } else if (f.item_type === 'bench' && f.grid_x >= 28) {
+        // Deck bench / swing: face the ocean or toward the deck table
+        face = f.grid_y >= 19 ? 'up' : 'down';
+      } else if (w > 1 && f.room === 'library') {
+        face = rotDir === 'down' ? 'right' : rotDir;
+      }
       add(0, x, y, face);
     } else if (kind === 'bathe' || kind === 'shower') {
-      add(0, f.grid_x + 1, f.grid_y + 0.4, 'down');
+      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
     } else if (kind === 'toilet') {
-      add(0, f.grid_x, f.grid_y, 'down');
+      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2, 'down');
     } else {
-      // standing beside it, one spot per free tile
+      // standing beside it, one spot per free tile, facing straight toward the item center
       const front = kind === 'warm' || kind === 'log' ? approach.filter((p) => p.y >= f.grid_y + h) : [];
       const list = front.length ? front : approach;
       const rank = kind === 'read' ? 1 : 0;
-      for (const p of list) out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank });
+      for (const p of list) {
+        out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank });
+      }
     }
   }
   return out;

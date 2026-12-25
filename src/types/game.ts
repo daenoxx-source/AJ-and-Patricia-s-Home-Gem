@@ -2,7 +2,7 @@ export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
   | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
-  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet';
+  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet' | 'listen';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -88,4 +88,23 @@ export interface RoomZone {
   maxX: number;
   minY: number;
   maxY: number;
+}
+
+export interface PlayerStats {
+  timesPetted: number;
+  timesFed: number;
+  actionsDone: number;
+  lastSavedAt: string;
+}
+
+export interface PlayerProgress {
+  code: string;
+  avatar: AvatarConfig;
+  lastRoom: RoomId;
+  position?: { x: number; y: number; face: Dir };
+  gait?: string;
+  petState?: PetState;
+  furniture?: FurnitureItem[];
+  spotifyUrl?: string;
+  stats: PlayerStats;
 }
