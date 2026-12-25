@@ -32,13 +32,27 @@ const MAX_PLAYERS = 2;
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [roomCode, setRoomCode] = useState('COZY-2P');
-  const [avatar, setAvatar] = useState<AvatarConfig>({
-    name: 'AJ',
-    skinTone: '#f1c27d',
-    hairColor: '#2b1d16',
-    shirtColor: '#f4a261',
-    pantsColor: '#2b2d42',
+  const [avatar, setAvatar] = useState<AvatarConfig>(() => {
+    const base: AvatarConfig = {
+      name: 'AJ',
+      skinTone: '#f1c27d',
+      hairColor: '#2b1d16',
+      shirtColor: '#f4a261',
+      pantsColor: '#2b2d42',
+    };
+    try {
+      return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}') };
+    } catch {
+      return base;
+    }
   });
+  useEffect(() => {
+    try {
+      localStorage.setItem('cozy-avatar', JSON.stringify(avatar));
+    } catch {
+      /* storage unavailable: the character just isn't remembered */
+    }
+  }, [avatar]);
 
   const [furniture, setFurniture] = useState<FurnitureItem[]>(() =>
     DEFAULT_FURNITURE.map((f) => ({ ...f }))
@@ -78,16 +92,37 @@ export default function App() {
   inHouseRef.current = inHouse;
   const subscribedRef = useRef(false);
 
-  // Only people who are actually inside the house count toward the room limit
+  // Presence says WHO is in the house (sent once; Supabase allows only 5 per 30s).
+  // Broadcast says WHERE everyone is (sent on every step).
+  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction });
+  const rosterRef = useRef<PlayerPresenceState[]>([]);
+  const livesRef = useRef(new Map<string, typeof selfRef.current>());
+  const [retry, setRetry] = useState(0);
+  const [offline, setOffline] = useState(false);
+
   const enterPresence = () => {
     void channelRef.current?.track({
       peerId: myPeerId,
       config: latestRef.current.avatar,
       room: latestRef.current.currentRoom,
-      grid_x: 22,
-      grid_y: 20,
-      action: 'idle' as PlayerAction,
+      ...selfRef.current,
+      joinedAt: Date.now(),
     });
+  };
+
+  const sendState = () => {
+    if (!subscribedRef.current || !inHouseRef.current) return;
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'state',
+      payload: { peerId: myPeerId, ...selfRef.current },
+    });
+  };
+
+  const showPlayers = () => {
+    const list = rosterRef.current.map((p) => ({ ...p, ...livesRef.current.get(p.peerId) }));
+    setRemotePlayers(list);
+    sceneRef.current?.updateRemotePlayers(list.slice(0, MAX_PLAYERS - 1));
   };
 
   const remotePeerIds = useMemo(
@@ -129,6 +164,7 @@ export default function App() {
         }
       });
 
+    let retryTimer = 0;
     const channel = supabase.channel(`room:${roomCode.trim()}`, {
       config: { presence: { key: myPeerId } },
     });
@@ -136,14 +172,22 @@ export default function App() {
     channel
       .on('presence', { event: 'sync' }, () => {
         const state = channel.presenceState();
-        const others: PlayerPresenceState[] = [];
+        const others: (PlayerPresenceState & { joinedAt?: number })[] = [];
         Object.entries(state).forEach(([key, metas]) => {
           if (key === myPeerId) return;
           const latest = (metas as unknown as PlayerPresenceState[]).slice(-1)[0];
           if (latest) others.push(latest);
         });
-        setRemotePlayers(others);
-        sceneRef.current?.updateRemotePlayers(others.slice(0, MAX_PLAYERS - 1));
+        others.sort((a, b) => (b.joinedAt ?? 0) - (a.joinedAt ?? 0)); // newest first
+        rosterRef.current = others;
+        showPlayers();
+        sendState(); // tell a newcomer where we are
+      })
+      .on('broadcast', { event: 'state' }, ({ payload }) => {
+        if (!payload?.peerId || payload.peerId === myPeerId) return;
+        const { peerId, grid_x, grid_y, action } = payload;
+        livesRef.current.set(peerId, { grid_x, grid_y, action });
+        showPlayers();
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload?.peerId !== myPeerId && payload?.text) {
@@ -173,21 +217,35 @@ export default function App() {
         }
       })
       .subscribe((status) => {
+        if (channelRef.current !== channel) return;
         subscribedRef.current = status === 'SUBSCRIBED';
-        if (status === 'SUBSCRIBED' && inHouseRef.current) enterPresence();
+        setOffline(status !== 'SUBSCRIBED');
+        if (status === 'SUBSCRIBED') {
+          if (inHouseRef.current) enterPresence();
+        } else {
+          window.clearTimeout(retryTimer);
+          retryTimer = window.setTimeout(() => setRetry((n) => n + 1), 4000);
+        }
       });
+
+    // resend our position now and then in case a message was lost
+    const heartbeat = window.setInterval(sendState, 2000);
 
     channelRef.current = channel;
     return () => {
+      window.clearTimeout(retryTimer);
+      window.clearInterval(heartbeat);
       subscribedRef.current = false;
       channelRef.current = null;
+      rosterRef.current = [];
       setRemotePlayers([]);
       void supabase.removeChannel(channel);
     };
-  }, [roomCode, myPeerId]);
+  }, [roomCode, myPeerId, retry]);
 
   // Join the player list on entering the house, leave it on returning to the lobby
   useEffect(() => {
+    if (!inHouse) selfRef.current = { grid_x: 22, grid_y: 20, action: 'idle' };
     if (!subscribedRef.current) return;
     if (inHouse) enterPresence();
     else void channelRef.current?.untrack();
@@ -240,14 +298,8 @@ export default function App() {
         }
       },
       onMovePlayer: (gx, gy, action) => {
-        void channelRef.current?.track({
-          peerId: myPeerId,
-          config: latestRef.current.avatar,
-          room: latestRef.current.currentRoom,
-          grid_x: gx,
-          grid_y: gy,
-          action,
-        });
+        selfRef.current = { grid_x: gx, grid_y: gy, action };
+        sendState();
       },
       onFurnitureMoved: (updatedItem) => {
         setFurniture((prev) => {
@@ -373,7 +425,7 @@ export default function App() {
             Welcome to our Cozy Home — AJ &amp; Patricia, together always.
           </span>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">
-            {ROOM_ZONES[currentRoom].name}
+            {offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
           </span>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
@@ -418,14 +470,17 @@ export default function App() {
       </div>
 
       <div className="absolute top-16 right-3 z-20 flex flex-col gap-1.5">
-        {['jump', 'wave', 'dance', 'map'].map((kind) => (
+        {['feed lucy', 'jump', 'wave', 'dance', 'map'].map((kind) => (
           <button
             key={kind}
             type="button"
             className="px-3 py-1.5 rounded-xl text-xs font-mono capitalize bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
             onClick={(e) => {
               e.currentTarget.blur();
-              if (kind === 'map') sceneRef.current?.toggleMap();
+              if (kind === 'feed lucy') {
+                const problem = sceneRef.current?.feedLucy();
+                if (problem) sceneRef.current?.setBubble(problem);
+              } else if (kind === 'map') sceneRef.current?.toggleMap();
               else move(kind);
             }}
           >
