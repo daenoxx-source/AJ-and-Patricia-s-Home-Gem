@@ -35,7 +35,10 @@ body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
 @media (max-height: 500px) {
   .action-tabs { flex-direction: row; width: auto; }
   .action-panel { flex-direction: column-reverse; align-items: flex-end; }
-  .action-flyout { max-height: calc(100dvh - 11rem); width: 300px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .action-flyout { max-height: calc(100dvh - 11rem); }
   .dpad { bottom: 4rem; }
   @media (pointer: coarse) { .action-flyout { margin-right: 10.5rem; } }
 }
+
+/* interface size is separate from the game zoom */
+.ui-scale { zoom: var(--ui, 1); }

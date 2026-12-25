@@ -23,6 +23,7 @@ import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene } from './game/HouseScene';
 import { ACTIVITIES } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
+import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
 import { MediaState, TheaterCallControls } from './components/TheaterCallControls';
@@ -68,6 +69,7 @@ export default function App() {
     last_petted_at: new Date().toISOString(),
   });
 
+  const [view, setView] = useViewSettings();
   const [buildMode, setBuildMode] = useState(false);
   const [currentRoom, setCurrentRoom] = useState<RoomId>('living');
   const [chatInput, setChatInput] = useState('');
@@ -415,6 +417,10 @@ export default function App() {
   }, [furniture]);
 
   useEffect(() => {
+    sceneRef.current?.setView(view.zoom, view.lighting);
+  }, [view, sceneReady]);
+
+  useEffect(() => {
     sceneRef.current?.setBuildMode(buildMode);
   }, [buildMode]);
 
@@ -498,10 +504,10 @@ export default function App() {
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#1e1b18]">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]">
       <div id="phaser-house-root" ref={phaserContainerRef} className="w-full h-full" />
 
-      <header className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-20">
+      <header className="ui-scale absolute top-3 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
           <span className="text-xs sm:text-sm font-bold text-amber-100">
             Welcome to our Cozy House - AJ &amp; Patricia&apos;s
@@ -512,6 +518,7 @@ export default function App() {
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
           <HeaderWallClock />
+          <ViewSettings view={view} onChange={setView} />
           <button
             type="button"
             onClick={() => setInHouse(false)}
@@ -573,7 +580,7 @@ export default function App() {
         </div>
       )}
 
-      <div className="dpad absolute right-3 bottom-24 z-30 grid-cols-3 gap-1 select-none touch-none">
+      <div className="ui-scale dpad absolute right-3 bottom-24 z-30 grid-cols-3 gap-1 select-none touch-none">
         {([['▲', 0, -1, 2, 1], ['◀', -1, 0, 1, 2], ['▼', 0, 1, 2, 2], ['▶', 1, 0, 3, 2]] as const).map(([icon, dx, dy, col, row]) => (
           <button key={icon} type="button" aria-label={`Move ${icon}`} {...hold(dx, dy)} style={{ gridColumn: col, gridRow: row }} className="w-12 h-12 rounded-xl bg-[#1e1b18]/80 border border-amber-400/50 text-amber-100">
             {icon}
@@ -635,7 +642,7 @@ export default function App() {
       )}
 
       {/* Bottom toolbar */}
-      <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
+      <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
             <TheaterCallControls
               myPeerId={myPeerId}
