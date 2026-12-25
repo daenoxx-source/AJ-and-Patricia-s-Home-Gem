@@ -52,6 +52,9 @@ export interface FurnitureItem {
   grid_x: number;
   grid_y: number;
   rotation: number;
+  scale?: number;
+  flipX?: boolean;
+  spriteKey?: string;
   label?: string;
   w?: number;
   h?: number;

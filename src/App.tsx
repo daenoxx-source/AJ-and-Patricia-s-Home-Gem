@@ -2,11 +2,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import {
   BookOpen,
+  Copy,
   Film,
+  FlipHorizontal,
+  Grid3X3,
   Hammer,
   LogOut,
   MessageSquare,
+  RotateCcw,
+  RotateCw,
   Send,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -20,7 +26,7 @@ import {
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { createGameConfig } from './game/phaserConfig';
-import { Context, COUPLE, HouseScene } from './game/HouseScene';
+import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
@@ -58,9 +64,26 @@ export default function App() {
     }
   }, [avatar]);
 
-  const [furniture, setFurniture] = useState<FurnitureItem[]>(() =>
-    DEFAULT_FURNITURE.map((f) => ({ ...f }))
-  );
+  const [furniture, setFurniture] = useState<FurnitureItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('cozy-furniture-v7');
+      if (saved) {
+        const parsed = JSON.parse(saved) as FurnitureItem[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      /* ignore corrupted storage */
+    }
+    return DEFAULT_FURNITURE.map((f) => ({ ...f }));
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('cozy-furniture-v7', JSON.stringify(furniture));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [furniture]);
+
   const [petState, setPetState] = useState<PetState>({
     id: 'lucy',
     grid_x: 23,
@@ -71,6 +94,9 @@ export default function App() {
 
   const [view, setView] = useViewSettings();
   const [buildMode, setBuildMode] = useState(false);
+  const [selectedBuildItem, setSelectedBuildItem] = useState<FurnitureItem | null>(null);
+  const [snapMode, setSnapMode] = useState<SnapMode>('fine');
+  const [showGrid, setShowGrid] = useState(true);
   const [currentRoom, setCurrentRoom] = useState<RoomId>('living');
   const [chatInput, setChatInput] = useState('');
   const [showChat, setShowChat] = useState(true);
@@ -153,35 +179,45 @@ export default function App() {
   useEffect(() => {
     if (!isSupabaseConfigured) return;
 
-    supabase
-      .from('house_furniture')
-      .select('*')
-      .then(({ data }) => {
-        if (data && data.length > 0) {
-          setFurniture((prev) => {
-            const byId = new Map(prev.map((f) => [f.id, f]));
-            for (const row of data as {
-              id: string;
-              grid_x: number;
-              grid_y: number;
-              rotation: number;
-              room?: RoomId;
-            }[]) {
-              const cur = byId.get(row.id);
-              if (cur) {
-                byId.set(row.id, {
-                  ...cur,
-                  grid_x: row.grid_x,
-                  grid_y: row.grid_y,
-                  rotation: row.rotation,
-                  room: row.room ?? cur.room,
-                });
+    const hasLocalLayout = (() => {
+      try {
+        return !!localStorage.getItem('cozy-furniture-v7');
+      } catch {
+        return false;
+      }
+    })();
+
+    if (!hasLocalLayout) {
+      supabase
+        .from('house_furniture')
+        .select('*')
+        .then(({ data }) => {
+          if (data && data.length > 0) {
+            setFurniture((prev) => {
+              const byId = new Map(prev.map((f) => [f.id, f]));
+              for (const row of data as {
+                id: string;
+                grid_x: number;
+                grid_y: number;
+                rotation: number;
+                room?: RoomId;
+              }[]) {
+                const cur = byId.get(row.id);
+                if (cur) {
+                  byId.set(row.id, {
+                    ...cur,
+                    grid_x: row.grid_x,
+                    grid_y: row.grid_y,
+                    rotation: row.rotation,
+                    room: row.room ?? cur.room,
+                  });
+                }
               }
-            }
-            return dedupeFurniturePositions([...byId.values()]);
-          });
-        }
-      });
+              return [...byId.values()];
+            });
+          }
+        });
+    }
 
     let retryTimer = 0;
     const channel = supabase.channel(`room:${roomCode.trim()}`, {
@@ -225,12 +261,21 @@ export default function App() {
       })
       .on('broadcast', { event: 'furniture' }, ({ payload }) => {
         if (payload?.item) {
+          const incoming = payload.item as FurnitureItem;
           setFurniture((prev) =>
-            dedupeFurniturePositions(
-              prev.map((f) => (f.id === payload.item.id ? payload.item : f))
-            )
+            prev.some((f) => f.id === incoming.id)
+              ? prev.map((f) => (f.id === incoming.id ? incoming : f))
+              : [...prev, incoming]
           );
         }
+      })
+      .on('broadcast', { event: 'furniture_delete' }, ({ payload }) => {
+        if (payload?.id) {
+          setFurniture((prev) => prev.filter((f) => f.id !== payload.id));
+        }
+      })
+      .on('broadcast', { event: 'furniture_reset' }, () => {
+        setFurniture(DEFAULT_FURNITURE.map((f) => ({ ...f })));
       })
       .on('broadcast', { event: 'move' }, ({ payload }) => {
         if (payload?.kind) sceneRef.current?.emote(payload.kind, payload.peerId);
@@ -324,6 +369,7 @@ export default function App() {
         }
         setActionMenu({ item, x, y });
       },
+      onBuildSelect: (item) => setSelectedBuildItem(item),
       onReady: () => setSceneReady(true),
       onContext: setContext,
       onCinema: (open) => {
@@ -367,18 +413,11 @@ export default function App() {
         sendState();
       },
       onFurnitureMoved: (updatedItem) => {
-        setFurniture((prev) => {
-          const clash = prev.some(
-            (f) =>
-              f.id !== updatedItem.id &&
-              f.grid_x === updatedItem.grid_x &&
-              f.grid_y === updatedItem.grid_y &&
-              f.item_type !== 'rug' &&
-              updatedItem.item_type !== 'rug'
-          );
-          if (clash) return prev;
-          return prev.map((f) => (f.id === updatedItem.id ? updatedItem : f));
-        });
+        setFurniture((prev) =>
+          prev.some((f) => f.id === updatedItem.id)
+            ? prev.map((f) => (f.id === updatedItem.id ? updatedItem : f))
+            : [...prev, updatedItem]
+        );
         channelRef.current?.send({
           type: 'broadcast',
           event: 'furniture',
@@ -389,9 +428,9 @@ export default function App() {
             id: updatedItem.id,
             room: updatedItem.room,
             item_type: updatedItem.item_type,
-            grid_x: updatedItem.grid_x,
-            grid_y: updatedItem.grid_y,
-            rotation: updatedItem.rotation,
+            grid_x: Math.round(updatedItem.grid_x),
+            grid_y: Math.round(updatedItem.grid_y),
+            rotation: Math.round(updatedItem.rotation),
             updated_at: new Date().toISOString(),
           });
         }
@@ -403,6 +442,8 @@ export default function App() {
     scene.setAvatarConfig(avatar);
     scene.setGait(gait);
     scene.setFurniture(furniture);
+    scene.setSnapMode(snapMode);
+    scene.setShowGrid(showGrid);
     scene.updateRemotePlayers(remotePlayers.slice(0, MAX_PLAYERS - 1));
     scene.setDaytime(getWorldTimeState().isDaytime);
     if (theaterStreamRef.current) {
@@ -438,8 +479,92 @@ export default function App() {
   }, [buildMode]);
 
   useEffect(() => {
+    sceneRef.current?.setSnapMode(snapMode);
+  }, [snapMode]);
+
+  useEffect(() => {
+    sceneRef.current?.setShowGrid(showGrid);
+  }, [showGrid]);
+
+  useEffect(() => {
     sceneRef.current?.setAvatarConfig(avatar);
   }, [avatar]);
+
+  const commitFurnitureUpdate = (updated: FurnitureItem) => {
+    setFurniture((prev) =>
+      prev.some((f) => f.id === updated.id)
+        ? prev.map((f) => (f.id === updated.id ? updated : f))
+        : [...prev, updated]
+    );
+    setSelectedBuildItem(updated);
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'furniture',
+      payload: { item: updated },
+    });
+    if (isSupabaseConfigured) {
+      void supabase.from('house_furniture').upsert({
+        id: updated.id,
+        room: updated.room,
+        item_type: updated.item_type,
+        grid_x: Math.round(updated.grid_x),
+        grid_y: Math.round(updated.grid_y),
+        rotation: Math.round(updated.rotation),
+        updated_at: new Date().toISOString(),
+      });
+    }
+  };
+
+  const duplicateSelected = () => {
+    if (!selectedBuildItem) return;
+    const copyId = `${selectedBuildItem.spriteKey ?? selectedBuildItem.id}_copy_${Date.now().toString(36)}`;
+    const copy: FurnitureItem = {
+      ...selectedBuildItem,
+      id: copyId,
+      spriteKey: selectedBuildItem.spriteKey ?? selectedBuildItem.id,
+      grid_x: selectedBuildItem.grid_x + 0.5,
+      grid_y: selectedBuildItem.grid_y + 0.5,
+    };
+    setFurniture((prev) => [...prev, copy]);
+    setSelectedBuildItem(copy);
+    window.setTimeout(() => sceneRef.current?.selectBuildItem(copyId), 20);
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'furniture',
+      payload: { item: copy },
+    });
+  };
+
+  const deleteSelected = () => {
+    if (!selectedBuildItem) return;
+    const id = selectedBuildItem.id;
+    setFurniture((prev) => prev.filter((f) => f.id !== id));
+    setSelectedBuildItem(null);
+    sceneRef.current?.selectBuildItem(null);
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'furniture_delete',
+      payload: { id },
+    });
+  };
+
+  const resetLayout = () => {
+    if (!window.confirm('Reset all furniture to the default layout?')) return;
+    const defaults = DEFAULT_FURNITURE.map((f) => ({ ...f }));
+    setFurniture(defaults);
+    setSelectedBuildItem(null);
+    sceneRef.current?.selectBuildItem(null);
+    try {
+      localStorage.removeItem('cozy-furniture-v7');
+    } catch {
+      /* ignore */
+    }
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'furniture_reset',
+      payload: {},
+    });
+  };
 
   const handleTheaterStream = (stream: MediaStream | null, source: 'local' | 'remote') => {
     // only one source holds the screen; an old "stopped" must not clear the other one
@@ -654,6 +779,206 @@ export default function App() {
         </div>
       )}
 
+      {/* Build Mode controls bar & item inspector */}
+      {buildMode && (
+        <div className="ui-scale absolute top-16 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 pointer-events-auto max-w-[95vw]">
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#1e1b18]/92 border border-amber-400/50 rounded-2xl px-3 py-1.5 backdrop-blur-md shadow-xl text-[11px] font-mono text-amber-100">
+            <span className="text-amber-300 font-bold mr-1">BUILD</span>
+            {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setSnapMode(mode)}
+                className={`px-2 py-1 rounded-lg capitalize border ${
+                  snapMode === mode
+                    ? 'bg-amber-500 text-[#1e1b18] border-amber-400 font-bold'
+                    : 'bg-transparent text-amber-100/80 border-amber-400/25 hover:border-amber-400/60'
+                }`}
+                title={mode === 'free' ? 'Free 1px placement' : mode === 'fine' ? 'Fine 8px snap' : 'Tile 32px snap'}
+              >
+                {mode}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setShowGrid((v) => !v)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg border ${
+                showGrid
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-400/60'
+                  : 'bg-transparent text-amber-100/60 border-amber-400/25'
+              }`}
+              title="Toggle grid overlay"
+            >
+              <Grid3X3 className="w-3.5 h-3.5" />
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={resetLayout}
+              className="px-2 py-1 rounded-lg border border-rose-400/35 text-rose-200 hover:bg-rose-900/40"
+              title="Reset layout to default"
+            >
+              Reset
+            </button>
+          </div>
+
+          {selectedBuildItem ? (
+            <div className="flex flex-wrap items-center justify-center gap-2 bg-[#1e1b18]/95 border border-amber-400/60 rounded-2xl px-3 py-2 backdrop-blur-md shadow-2xl text-[11px] font-mono text-amber-100">
+              <span className="font-bold text-amber-200 max-w-[140px] truncate">
+                {selectedBuildItem.label || selectedBuildItem.item_type.replace(/_/g, ' ')}
+              </span>
+
+              <div className="flex items-center gap-1 border-l border-amber-400/25 pl-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      rotation: (((selectedBuildItem.rotation ?? 0) - 90) % 360 + 360) % 360,
+                    })
+                  }
+                  className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/30"
+                  title="Rotate -90°"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      rotation: ((selectedBuildItem.rotation ?? 0) + 90) % 360,
+                    })
+                  }
+                  className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/30"
+                  title="Rotate +90°"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={5}
+                  value={Math.round(((selectedBuildItem.rotation ?? 0) % 360 + 360) % 360)}
+                  onChange={(e) =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      rotation: Number(e.target.value),
+                    })
+                  }
+                  className="w-16 accent-amber-400"
+                  title="Rotation angle"
+                />
+                <span className="w-8 text-right text-amber-200/80">
+                  {Math.round(((selectedBuildItem.rotation ?? 0) % 360 + 360) % 360)}°
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 border-l border-amber-400/25 pl-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      flipX: !selectedBuildItem.flipX,
+                    })
+                  }
+                  className={`p-1.5 rounded-lg border ${
+                    selectedBuildItem.flipX
+                      ? 'bg-amber-500 text-[#1e1b18] border-amber-400'
+                      : 'bg-amber-500/15 hover:bg-amber-500/30 border-amber-400/30'
+                  }`}
+                  title="Flip horizontally"
+                >
+                  <FlipHorizontal className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 border-l border-amber-400/25 pl-2">
+                <span className="text-amber-200/80">Size</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      scale: Math.max(0.35, Math.round(((selectedBuildItem.scale ?? 1) - 0.1) * 100) / 100),
+                    })
+                  }
+                  className="px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/30"
+                  title="Shrink"
+                >
+                  −
+                </button>
+                <input
+                  type="range"
+                  min={0.35}
+                  max={2.5}
+                  step={0.05}
+                  value={selectedBuildItem.scale ?? 1}
+                  onChange={(e) =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      scale: Number(e.target.value),
+                    })
+                  }
+                  className="w-16 accent-amber-400"
+                  title="Resize"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    commitFurnitureUpdate({
+                      ...selectedBuildItem,
+                      scale: Math.min(2.5, Math.round(((selectedBuildItem.scale ?? 1) + 0.1) * 100) / 100),
+                    })
+                  }
+                  className="px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/30"
+                  title="Enlarge"
+                >
+                  +
+                </button>
+                <span className="w-9 text-right text-amber-200/80">
+                  {Math.round((selectedBuildItem.scale ?? 1) * 100)}%
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 border-l border-amber-400/25 pl-2">
+                <button
+                  type="button"
+                  onClick={duplicateSelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white border border-emerald-400/40"
+                  title="Duplicate item"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelected}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-700/80 hover:bg-rose-600 text-white border border-rose-400/40"
+                  title="Delete item"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => sceneRef.current?.selectBuildItem(null)}
+                  className="p-1 rounded-lg text-amber-200/70 hover:text-amber-100"
+                  title="Deselect"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="px-3 py-1 rounded-xl bg-[#1e1b18]/80 border border-amber-400/25 text-[11px] font-mono text-amber-100/75">
+              Click any furniture to select · Drag to move · Drag corner dot to resize
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Bottom toolbar */}
       <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
@@ -738,44 +1063,4 @@ export default function App() {
       </div>
     </div>
   );
-}
-
-/** If two items share a solid cell, nudge the later one to the nearest free tile */
-function dedupeFurniturePositions(items: FurnitureItem[]): FurnitureItem[] {
-  const taken = new Set<string>();
-  const out: FurnitureItem[] = [];
-
-  for (const raw of items) {
-    const item = { ...raw };
-    if (item.item_type === 'rug') {
-      out.push(item);
-      continue;
-    }
-    let key = `${item.grid_x},${item.grid_y}`;
-    if (!taken.has(key)) {
-      taken.add(key);
-      out.push(item);
-      continue;
-    }
-    // Spiral search for free cell
-    let placed = false;
-    for (let r = 1; r <= 6 && !placed; r++) {
-      for (let dx = -r; dx <= r && !placed; dx++) {
-        for (let dy = -r; dy <= r && !placed; dy++) {
-          const x = item.grid_x + dx;
-          const y = item.grid_y + dy;
-          const k = `${x},${y}`;
-          if (!taken.has(k)) {
-            item.grid_x = x;
-            item.grid_y = y;
-            taken.add(k);
-            out.push(item);
-            placed = true;
-          }
-        }
-      }
-    }
-    if (!placed) out.push(item);
-  }
-  return out;
 }

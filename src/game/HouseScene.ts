@@ -1,7 +1,7 @@
 import { SPRITE_ATLAS } from './spriteAtlas';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
-import { CUSTOM_FURNITURE_SPRITES, HOUSE_BG } from '../data/customFurnitureSprites';
+import { CUSTOM_FURNITURE_SPRITES, getCustomSpriteSpec, HOUSE_BG } from '../data/customFurnitureSprites';
 import {
   AvatarConfig,
   Dir,
@@ -15,6 +15,8 @@ import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { animate } from './animations';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
+
+export type SnapMode = 'free' | 'fine' | 'grid';
 
 export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 /** actions that end by themselves, in ms */
@@ -43,6 +45,7 @@ export interface LucyState {
 
 export interface HouseSceneCallbacks {
   onSelectFurniture: (item: FurnitureItem, screenX: number, screenY: number) => void;
+  onBuildSelect?: (item: FurnitureItem | null) => void;
   onPetLucy: () => void;
   onCarry: (item: string) => void;
   onMovePlayer: (x: number, y: number, action: PlayerAction, face: Dir, spot: string) => void;
@@ -223,6 +226,14 @@ export class HouseScene extends Phaser.Scene {
   private dragItemId: string | null = null;
   private dragGhost?: Phaser.GameObjects.Container;
   private lastRoom: RoomId = 'living';
+  private selectedBuildId: string | null = null;
+  private snapMode: SnapMode = 'fine';
+  private showGrid = true;
+  private gridOverlay?: Phaser.GameObjects.Graphics;
+  private selectionGfx?: Phaser.GameObjects.Graphics;
+  private resizeHandle?: Phaser.GameObjects.Arc;
+  private resizingItemId: string | null = null;
+  private furnitureBounds = new Map<string, { x: number; y: number; w: number; h: number }>();
 
   constructor() {
     super({ key: 'HouseScene' });
@@ -268,7 +279,11 @@ export class HouseScene extends Phaser.Scene {
     this.layoutTheaterScreen();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.rightButtonDown() || this.cinema || this.buildMode) return;
+      if (pointer.rightButtonDown() || this.cinema) return;
+      if (this.buildMode) {
+        if (!this.dragItemId && !this.resizingItemId) this.selectBuildItem(null);
+        return;
+      }
 
       if (this.lucyContainer) {
         const l = this.lucyContainer;
@@ -558,7 +573,7 @@ export class HouseScene extends Phaser.Scene {
   private drawFire() {
     const f = this.furniture.find((i) => i.item_type === 'fireplace');
     if (!f) return;
-    const spec = CUSTOM_FURNITURE_SPRITES[f.id];
+    const spec = getCustomSpriteSpec(f);
     if (this.textures.exists('house') && !spec) return;
     this.fire ??= this.add.graphics();
     const g = this.fire.clear().setDepth((spec?.depth ?? 14) + 0.1);
@@ -1133,7 +1148,30 @@ export class HouseScene extends Phaser.Scene {
 
   public setBuildMode(enabled: boolean) {
     this.buildMode = enabled;
-    if (this.isReady) this.renderFurniture();
+    if (!enabled) {
+      this.selectedBuildId = null;
+      this.callbacks?.onBuildSelect?.(null);
+    }
+    if (this.isReady) {
+      this.drawGridOverlay();
+      this.renderFurniture();
+    }
+  }
+
+  public setSnapMode(mode: SnapMode) {
+    this.snapMode = mode;
+  }
+
+  public setShowGrid(show: boolean) {
+    this.showGrid = show;
+    if (this.isReady) this.drawGridOverlay();
+  }
+
+  public selectBuildItem(id: string | null) {
+    this.selectedBuildId = id;
+    const found = id ? this.furniture.find((f) => f.id === id) ?? null : null;
+    this.callbacks?.onBuildSelect?.(found);
+    if (this.isReady) this.drawSelectionOverlay();
   }
 
   public setDaytime(isDaytime: boolean) {
@@ -1676,41 +1714,70 @@ export class HouseScene extends Phaser.Scene {
   private renderFurniture() {
     this.furnitureContainers.forEach((c) => c.destroy(true));
     this.furnitureContainers.clear();
+    this.furnitureBounds.clear();
     this.sofaBacks.forEach((g) => g.destroy());
     this.sofaBacks = [];
 
     for (const item of this.furniture) {
-      const spec = CUSTOM_FURNITURE_SPRITES[item.id];
-      if (this.textures.exists('house') && (item.item_type !== 'cinema_screen' || spec)) {
+      const spec = getCustomSpriteSpec(item);
+      if (this.textures.exists('house')) {
+        // Never render or block with legacy furniture that has no custom sprite
+        if (!spec || !this.textures.exists(spec.key)) continue;
+
         const p = this.gridToScreen(item.grid_x, item.grid_y);
-        const [w, h] = this.size(item);
-        const W = w * T, H = h * T;
-        const depth = spec?.depth ?? (item.item_type === 'rug' ? 3 : 10 + item.grid_y + h);
+        const [bw, bh] = this.size({ ...item, scale: 1, rotation: 0 });
+        const BW = bw * T, BH = bh * T;
+        const scaleMult = item.scale ?? 1;
+        const depth = spec.depth ?? (item.item_type === 'rug' ? 3 : 10 + item.grid_y + bh);
         const container = this.add.container(p.x, p.y).setDepth(depth);
-        if (spec && this.textures.exists(spec.key)) {
-          const tex = this.textures.get(spec.key).getSourceImage() as HTMLImageElement;
-          const art = this.add
-            .image(W / 2 + (spec.offsetX ?? 0), H + (spec.offsetY ?? 0), spec.key)
-            .setOrigin(0.5, 1)
-            .setName('art');
-          if (spec.mode === 'stretch') {
-            art.setDisplaySize(spec.drawW, spec.drawH);
-          } else {
-            const sc = Math.min(spec.drawW / tex.width, spec.drawH / tex.height);
-            art.setScale(sc);
-          }
-          if (spec.flipX) art.setFlipX(true);
-          container.add(art);
+
+        const tex = this.textures.get(spec.key).getSourceImage() as HTMLImageElement;
+        let dispW: number;
+        let dispH: number;
+        if (spec.mode === 'stretch') {
+          dispW = spec.drawW * scaleMult;
+          dispH = spec.drawH * scaleMult;
+        } else {
+          const sc = Math.min(spec.drawW / tex.width, spec.drawH / tex.height) * scaleMult;
+          dispW = tex.width * sc;
+          dispH = tex.height * sc;
         }
-        container.setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), Phaser.Geom.Rectangle.Contains);
+
+        // Anchor the sprite at its visual center so rotation spins cleanly in place
+        const anchorX = BW / 2 + (spec.offsetX ?? 0);
+        const anchorBottomY = BH + (spec.offsetY ?? 0);
+        const centerX = anchorX;
+        const centerY = anchorBottomY - dispH / 2;
+
+        const art = this.add
+          .image(centerX, centerY, spec.key)
+          .setOrigin(0.5, 0.5)
+          .setDisplaySize(dispW, dispH)
+          .setAngle(item.rotation ?? 0)
+          .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
+          .setName('art');
+        container.add(art);
+
+        // Compute tight axis-aligned hitbox matching the rendered (possibly rotated) sprite
+        const rad = Phaser.Math.DegToRad(item.rotation ?? 0);
+        const hitW = Math.abs(dispW * Math.cos(rad)) + Math.abs(dispH * Math.sin(rad));
+        const hitH = Math.abs(dispW * Math.sin(rad)) + Math.abs(dispH * Math.cos(rad));
+        const hitX = centerX - hitW / 2;
+        const hitY = centerY - hitH / 2;
+        this.furnitureBounds.set(item.id, { x: hitX, y: hitY, w: hitW, h: hitH });
+
+        container.setInteractive(new Phaser.Geom.Rectangle(hitX, hitY, hitW, hitH), Phaser.Geom.Rectangle.Contains);
         container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-          if (this.dragItemId) return;
+          if (this.dragItemId || this.resizingItemId) return;
           pointer.event?.stopPropagation?.();
-          if (!this.buildMode) this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y);
+          if (this.buildMode) {
+            this.selectBuildItem(item.id);
+          } else {
+            this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y);
+          }
         });
-        if (spec && this.buildMode && this.inWalkableBounds(item.grid_x, item.grid_y)) this.enableDrag(container, item);
+        if (this.buildMode) this.enableDrag(container, item);
         this.furnitureContainers.set(item.id, container);
-        if (item.item_type === 'sofa' && item.id.includes('_back') && spec) this.drawSofaBack(item);
         continue;
       }
       if (item.item_type === 'cinema_screen') {
@@ -1728,6 +1795,7 @@ export class HouseScene extends Phaser.Scene {
     }
 
     this.layoutTheaterScreen();
+    this.drawSelectionOverlay();
   }
 
   /** a sofa turned to the screen: its backrest covers the legs of whoever sits there */
@@ -2007,59 +2075,175 @@ export class HouseScene extends Phaser.Scene {
       c.add(art);
     }
 
-    if (this.buildMode && this.inWalkableBounds(item.grid_x, item.grid_y)) this.enableDrag(c, item);
+    if (this.buildMode) this.enableDrag(c, item);
 
     return c;
   }
 
-  /** Build-mode drag — snap to free grid cells only (no overlaps) */
+  private snapCoord(tileVal: number): number {
+    if (this.snapMode === 'grid') return Math.round(tileVal);
+    if (this.snapMode === 'fine') return Math.round(tileVal * 4) / 4; // 8px sub-grid
+    return Math.round(tileVal * 32) / 32; // 1px free precision
+  }
+
+  private drawGridOverlay() {
+    if (!this.gridOverlay) {
+      this.gridOverlay = this.add.graphics().setDepth(2.5);
+    }
+    const g = this.gridOverlay.clear();
+    if (!this.buildMode || !this.showGrid) return;
+
+    const totalW = (GRID_COLS + 6) * T;
+    const totalH = (GRID_ROWS + 1) * T;
+    g.lineStyle(1, 0xfbbf24, 0.14);
+    for (let x = 0; x <= totalW; x += T) {
+      g.lineBetween(x, 0, x, totalH);
+    }
+    for (let y = 0; y <= totalH; y += T) {
+      g.lineBetween(0, y, totalW, y);
+    }
+    if (this.snapMode === 'fine') {
+      g.lineStyle(0.5, 0xfbbf24, 0.05);
+      for (let x = 0; x <= totalW; x += T / 2) {
+        if (x % T !== 0) g.lineBetween(x, 0, x, totalH);
+      }
+      for (let y = 0; y <= totalH; y += T / 2) {
+        if (y % T !== 0) g.lineBetween(0, y, totalW, y);
+      }
+    }
+  }
+
+  private drawSelectionOverlay() {
+    if (!this.selectionGfx) {
+      this.selectionGfx = this.add.graphics().setDepth(95);
+    }
+    const g = this.selectionGfx.clear();
+
+    if (this.resizeHandle) {
+      this.resizeHandle.destroy();
+      this.resizeHandle = undefined;
+    }
+
+    if (!this.buildMode || !this.selectedBuildId) return;
+    const item = this.furniture.find((f) => f.id === this.selectedBuildId);
+    const container = item ? this.furnitureContainers.get(item.id) : undefined;
+    if (!item || !container) return;
+
+    const bounds = this.furnitureBounds.get(item.id);
+    const bx = container.x + (bounds ? bounds.x : 0);
+    const by = container.y + (bounds ? bounds.y : 0);
+    const bw = bounds ? bounds.w : this.size(item)[0] * T;
+    const bh = bounds ? bounds.h : this.size(item)[1] * T;
+
+    g.fillStyle(0xf59e0b, 0.08).fillRect(bx - 3, by - 3, bw + 6, bh + 6);
+    g.lineStyle(2, 0xfbbf24, 0.95).strokeRect(bx - 3, by - 3, bw + 6, bh + 6);
+
+    // Interactive bottom-right corner resize handle
+    const handle = this.add
+      .circle(bx + bw + 3, by + bh + 3, 7, 0xf59e0b, 1)
+      .setStrokeStyle(2, 0x1e1b18, 1)
+      .setDepth(96)
+      .setInteractive({ useHandCursor: true });
+    this.input.setDraggable(handle);
+
+    const startScale = item.scale ?? 1;
+    const startDist = Math.max(16, Math.hypot(bw, bh));
+    const cx = bx + bw / 2;
+    const cy = by + bh / 2;
+
+    handle.on('dragstart', (pointer: Phaser.Input.Pointer) => {
+      pointer.event?.stopPropagation?.();
+      this.resizingItemId = item.id;
+    });
+
+    handle.on('drag', (pointer: Phaser.Input.Pointer) => {
+      const curDist = Math.max(12, Math.hypot(pointer.worldX - cx, pointer.worldY - cy) * 2);
+      const nextScale = Phaser.Math.Clamp(Math.round((startScale * (curDist / startDist)) * 20) / 20, 0.35, 2.5);
+      const updated: FurnitureItem = { ...item, scale: nextScale };
+      this.furniture = this.furniture.map((f) => (f.id === item.id ? updated : f));
+      const art = container.getByName('art') as Phaser.GameObjects.Image | null;
+      const spec = getCustomSpriteSpec(item);
+      if (art && spec) {
+        const tex = this.textures.get(spec.key).getSourceImage() as HTMLImageElement;
+        let dw: number;
+        let dh: number;
+        if (spec.mode === 'stretch') {
+          dw = spec.drawW * nextScale;
+          dh = spec.drawH * nextScale;
+        } else {
+          const sc = Math.min(spec.drawW / tex.width, spec.drawH / tex.height) * nextScale;
+          dw = tex.width * sc;
+          dh = tex.height * sc;
+        }
+        art.setDisplaySize(dw, dh);
+        const rad = Phaser.Math.DegToRad(item.rotation ?? 0);
+        const nw = Math.abs(dw * Math.cos(rad)) + Math.abs(dh * Math.sin(rad));
+        const nh = Math.abs(dw * Math.sin(rad)) + Math.abs(dh * Math.cos(rad));
+        const nx = container.x + art.x - nw / 2;
+        const ny = container.y + art.y - nh / 2;
+        g.clear();
+        g.fillStyle(0xf59e0b, 0.08).fillRect(nx - 3, ny - 3, nw + 6, nh + 6);
+        g.lineStyle(2, 0xfbbf24, 0.95).strokeRect(nx - 3, ny - 3, nw + 6, nh + 6);
+        handle.setPosition(nx + nw + 3, ny + nh + 3);
+      }
+      this.callbacks?.onBuildSelect?.(updated);
+    });
+
+    handle.on('dragend', () => {
+      const latest = this.furniture.find((f) => f.id === item.id);
+      this.resizingItemId = null;
+      if (latest) {
+        this.callbacks?.onFurnitureMoved(latest);
+        this.callbacks?.onBuildSelect?.(latest);
+      }
+      this.renderFurniture();
+    });
+
+    this.resizeHandle = handle;
+  }
+
+  /** Build-mode drag — free/fine/grid snapping anywhere on the house canvas */
   private enableDrag(container: Phaser.GameObjects.Container, item: FurnitureItem) {
     this.input.setDraggable(container);
     container.setData('itemId', item.id);
 
     container.on('dragstart', () => {
+      if (this.resizingItemId) return;
       this.dragItemId = item.id;
-      container.setAlpha(0.7);
+      this.selectBuildItem(item.id);
+      container.setAlpha(0.82);
     });
 
     container.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number, dragY: number) => {
-      container.x = dragX;
-      container.y = dragY;
-      const g = this.screenToGrid(dragX + T / 2, dragY + T / 2);
-      const free =
-        this.canPlace(item, g.x, g.y);
-      container.setAlpha(free ? 0.85 : 0.4);
+      if (this.resizingItemId) return;
+      const gx = Phaser.Math.Clamp(this.snapCoord((dragX - this.originX) / T), -1, GRID_COLS + 6);
+      const gy = Phaser.Math.Clamp(this.snapCoord((dragY - this.originY) / T), -1, GRID_ROWS + 1);
+      container.x = this.originX + gx * T;
+      container.y = this.originY + gy * T;
+      this.drawSelectionOverlay();
     });
 
     container.on('dragend', () => {
-      const g = this.screenToGrid(container.x + T / 2, container.y + T / 2);
-      const free =
-        this.canPlace(item, g.x, g.y);
-
-      if (free) {
-        const room = this.detectRoom(g.x, g.y);
-        const updated: FurnitureItem = {
-          ...item,
-          grid_x: g.x,
-          grid_y: g.y,
-          room,
-        };
-        // Optimistic local update
-        this.furniture = this.furniture.map((f) => (f.id === item.id ? updated : f));
-        this.callbacks?.onFurnitureMoved(updated);
-      }
-
+      if (this.resizingItemId) return;
+      const gx = Phaser.Math.Clamp(this.snapCoord((container.x - this.originX) / T), -1, GRID_COLS + 6);
+      const gy = Phaser.Math.Clamp(this.snapCoord((container.y - this.originY) / T), -1, GRID_ROWS + 1);
+      const room = this.detectRoom(Math.round(gx), Math.round(gy));
+      const updated: FurnitureItem = {
+        ...item,
+        grid_x: gx,
+        grid_y: gy,
+        room,
+      };
+      this.furniture = this.furniture.map((f) => (f.id === item.id ? updated : f));
       this.dragItemId = null;
+      this.callbacks?.onFurnitureMoved(updated);
+      this.callbacks?.onBuildSelect?.(updated);
       this.renderFurniture();
     });
   }
 
-  private canPlace(item: FurnitureItem, x: number, y: number): boolean {
-    const [w, h] = this.size(item);
-    for (let dx = 0; dx < w; dx++)
-      for (let dy = 0; dy < h; dy++)
-        if (!this.inWalkableBounds(x + dx, y + dy) || this.isCellOccupied(x + dx, y + dy, item.id)) return false;
-    return true;
+  private canPlace(_item: FurnitureItem, x: number, y: number): boolean {
+    return x >= -1 && x <= GRID_COLS + 6 && y >= -1 && y <= GRID_ROWS + 1;
   }
 
   // ─── Player ──────────────────────────────────────────────────

@@ -472,3 +472,11 @@ export const CUSTOM_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = {
     depth: 20,
   },
 };
+
+/** Resolve custom sprite spec for an item or its duplicated source spriteKey */
+export function getCustomSpriteSpec(item: { id: string; spriteKey?: string }): CustomSpriteSpec | undefined {
+  if (item.spriteKey && CUSTOM_FURNITURE_SPRITES[item.spriteKey]) {
+    return CUSTOM_FURNITURE_SPRITES[item.spriteKey];
+  }
+  return CUSTOM_FURNITURE_SPRITES[item.id];
+}

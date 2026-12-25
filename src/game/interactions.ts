@@ -52,8 +52,13 @@ export interface Spot {
 }
 
 export const sizeOf = (f: FurnitureItem): [number, number] => {
-  const [w, h] = SIZES[f.item_type] ?? [1, 1];
-  return [f.w ?? w, f.h ?? h];
+  const [bw, bh] = SIZES[f.item_type] ?? [1, 1];
+  const w = f.w ?? bw;
+  const h = f.h ?? bh;
+  const s = f.scale ?? 1;
+  const rot = (((f.rotation ?? 0) % 180) + 180) % 180;
+  const swapped = rot >= 45 && rot < 135;
+  return swapped ? [h * s, w * s] : [w * s, h * s];
 };
 
 export const roomAt = (x: number, y: number): RoomId | undefined =>
@@ -67,7 +72,11 @@ export function makeWalkable(furniture: FurnitureItem[]) {
   for (const f of furniture) {
     if (f.item_type === 'rug') continue;
     const [w, h] = sizeOf(f);
-    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) solid.add(`${f.grid_x + x},${f.grid_y + y}`);
+    const x0 = Math.floor(f.grid_x + 0.15);
+    const y0 = Math.floor(f.grid_y + 0.15);
+    const x1 = Math.ceil(f.grid_x + w - 0.15);
+    const y1 = Math.ceil(f.grid_y + h - 0.15);
+    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) solid.add(`${x},${y}`);
   }
   return (x: number, y: number) =>
     !solid.has(`${x},${y}`) &&
@@ -107,11 +116,17 @@ export const screenFor = (seat: FurnitureItem, furniture: FurnitureItem[]) =>
 /** closest ring of free tiles around an item, inside the same room */
 function around(f: FurnitureItem, walkable: (x: number, y: number) => boolean): GridPoint[] {
   const [w, h] = sizeOf(f);
+  const fx0 = Math.floor(f.grid_x);
+  const fy0 = Math.floor(f.grid_y);
+  const fx1 = Math.ceil(f.grid_x + w) - 1;
+  const fy1 = Math.ceil(f.grid_y + h) - 1;
   for (let ring = 1; ring <= 3; ring++) {
     const out: GridPoint[] = [];
-    for (let x = f.grid_x - ring; x <= f.grid_x + w - 1 + ring; x++)
-      for (let y = f.grid_y - ring; y <= f.grid_y + h - 1 + ring; y++)
-        if (reach(f, { x, y }) === ring && roomAt(x, y) === f.room && walkable(x, y)) out.push({ x, y });
+    for (let x = fx0 - ring; x <= fx1 + ring; x++)
+      for (let y = fy0 - ring; y <= fy1 + ring; y++) {
+        const dist = Math.max(fx0 - x, 0, x - fx1) + Math.max(fy0 - y, 0, y - fy1);
+        if (dist === ring && roomAt(x, y) === f.room && walkable(x, y)) out.push({ x, y });
+      }
     if (out.length) return out;
   }
   return [];
