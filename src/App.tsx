@@ -71,6 +71,8 @@ export default function App() {
   const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
   const [showEmotes, setShowEmotes] = useState(false);
+  const [inCall, setInCall] = useState(false);
+  const [gait, setGait] = useState('walk');
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [nearby, setNearby] = useState<string[]>([]);
   const [actionMenu, setActionMenu] = useState<{
@@ -95,7 +97,7 @@ export default function App() {
 
   // Presence says WHO is in the house (sent once; Supabase allows only 5 per 30s).
   // Broadcast says WHERE everyone is (sent on every step).
-  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction });
+  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction, gait: 'walk', carry: '' });
   const rosterRef = useRef<PlayerPresenceState[]>([]);
   const livesRef = useRef(new Map<string, typeof selfRef.current>());
   const [retry, setRetry] = useState(0);
@@ -186,8 +188,8 @@ export default function App() {
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (!payload?.peerId || payload.peerId === myPeerId) return;
-        const { peerId, grid_x, grid_y, action } = payload;
-        livesRef.current.set(peerId, { grid_x, grid_y, action });
+        const { peerId, grid_x, grid_y, action, gait, carry } = payload;
+        livesRef.current.set(peerId, { grid_x, grid_y, action, gait, carry });
         showPlayers();
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
@@ -246,7 +248,7 @@ export default function App() {
 
   // Join the player list on entering the house, leave it on returning to the lobby
   useEffect(() => {
-    if (!inHouse) selfRef.current = { grid_x: 22, grid_y: 20, action: 'idle' };
+    if (!inHouse) selfRef.current = { grid_x: 22, grid_y: 20, action: 'idle', gait, carry: '' };
     if (!subscribedRef.current) return;
     if (inHouse) enterPresence();
     else void channelRef.current?.untrack();
@@ -299,7 +301,11 @@ export default function App() {
         }
       },
       onMovePlayer: (gx, gy, action) => {
-        selfRef.current = { grid_x: gx, grid_y: gy, action };
+        selfRef.current = { ...selfRef.current, grid_x: gx, grid_y: gy, action };
+        sendState();
+      },
+      onCarry: (carry) => {
+        selfRef.current = { ...selfRef.current, carry };
         sendState();
       },
       onFurnitureMoved: (updatedItem) => {
@@ -336,6 +342,7 @@ export default function App() {
     });
 
     scene.setAvatarConfig(avatar);
+    scene.setGait(gait);
     scene.setFurniture(furniture);
     scene.updateRemotePlayers(remotePlayers.slice(0, MAX_PLAYERS - 1));
     scene.setDaytime(getWorldTimeState().isDaytime);
@@ -444,7 +451,7 @@ export default function App() {
 
       {/* Action menu */}
       <div id="action-bubble" className="absolute z-20 -translate-x-1/2 -translate-y-full flex flex-wrap justify-center gap-1 w-max max-w-[260px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden">
-        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss']] as const).filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
+        {([['pet', 'Pet Lucy'], ['sit', 'Sit'], ['lie', 'Lie in bed'], ['cook', 'Cook'], ['hug', 'Hug'], ['cuddle', 'Cuddle'], ['kiss', 'Kiss'], ['pick', 'Pick up'], ['put', 'Put down']] as const).filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
           <button
             key={kind}
             type="button"
@@ -454,6 +461,7 @@ export default function App() {
               const scene = sceneRef.current;
               if (!scene) return;
               if (kind === 'pet') return scene.petLucy();
+              if (kind === 'pick' || kind === 'put') return scene.carryItem();
               const done = scene.doAction(kind, kind === 'hug' || kind === 'kiss' || kind === 'cuddle' ? 0 : undefined);
               if (done && (kind === 'hug' || kind === 'kiss' || kind === 'cuddle')) {
                 void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind } });
@@ -471,14 +479,21 @@ export default function App() {
       </div>
 
       <div className="absolute top-16 right-3 z-30 flex flex-col flex-wrap-reverse content-end gap-1.5 max-h-[calc(100dvh-16rem)]">
-        {['feed lucy', 'jump', 'wave', 'dance', 'map', showEmotes ? 'less' : 'more', ...(showEmotes ? ['clap', 'cheer', 'point', 'stretch', 'shrug', 'sit floor'] : [])].map((kind) => (
+        {['feed lucy', `gait: ${gait}`, 'jump', 'wave', 'dance', 'map', showEmotes ? 'less' : 'more', ...(showEmotes ? ['clap', 'cheer', 'point', 'stretch', 'shrug', 'laugh', 'love', 'sad', 'wow', 'shy', 'sit floor'] : [])].map((kind) => (
           <button
             key={kind}
             type="button"
             className="px-3 py-1.5 rounded-xl text-xs font-mono capitalize bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
             onClick={(e) => {
               e.currentTarget.blur();
-              if (kind === 'more' || kind === 'less') {
+              if (kind.startsWith('gait')) {
+                const gaits = ['walk', 'run', 'sneak', 'tired'];
+                const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
+                setGait(next);
+                selfRef.current = { ...selfRef.current, gait: next };
+                sceneRef.current?.setGait(next);
+                sendState();
+              } else if (kind === 'more' || kind === 'less') {
                 setShowEmotes(kind === 'more');
               } else if (kind === 'sit floor') {
                 sceneRef.current?.doAction('floor');
@@ -563,6 +578,7 @@ export default function App() {
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
               onTheaterStream={handleTheaterStream}
+              onCallChange={setInCall}
               onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
             />
           </div>
@@ -578,6 +594,15 @@ export default function App() {
             >
               <Hammer className="w-3.5 h-3.5" />
               {buildMode ? 'Build ON' : 'Build'}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('cozy-call'))}
+              className={`px-3 py-2 rounded-xl text-xs font-mono border ${
+                inCall ? 'bg-rose-700 text-white border-rose-400' : 'bg-emerald-700 text-white border-emerald-400'
+              }`}
+            >
+              {inCall ? '📞 Hang up' : '📞 Call'}
             </button>
             <button
               type="button"
