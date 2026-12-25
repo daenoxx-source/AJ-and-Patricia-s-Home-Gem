@@ -70,6 +70,7 @@ export default function App() {
   const [chatInput, setChatInput] = useState('');
   const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
+  const [showEmotes, setShowEmotes] = useState(false);
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [nearby, setNearby] = useState<string[]>([]);
   const [actionMenu, setActionMenu] = useState<{
@@ -469,15 +470,19 @@ export default function App() {
         ))}
       </div>
 
-      <div className="absolute top-16 right-3 z-20 flex flex-col gap-1.5">
-        {['feed lucy', 'jump', 'wave', 'dance', 'map'].map((kind) => (
+      <div className="absolute top-16 right-3 z-30 flex flex-col flex-wrap-reverse content-end gap-1.5 max-h-[calc(100dvh-16rem)]">
+        {['feed lucy', 'jump', 'wave', 'dance', 'map', showEmotes ? 'less' : 'more', ...(showEmotes ? ['clap', 'cheer', 'point', 'stretch', 'shrug', 'sit floor'] : [])].map((kind) => (
           <button
             key={kind}
             type="button"
             className="px-3 py-1.5 rounded-xl text-xs font-mono capitalize bg-[#1e1b18]/90 border border-amber-400/40 text-amber-100"
             onClick={(e) => {
               e.currentTarget.blur();
-              if (kind === 'feed lucy') {
+              if (kind === 'more' || kind === 'less') {
+                setShowEmotes(kind === 'more');
+              } else if (kind === 'sit floor') {
+                sceneRef.current?.doAction('floor');
+              } else if (kind === 'feed lucy') {
                 const problem = sceneRef.current?.feedLucy();
                 if (problem) sceneRef.current?.setBubble(problem);
               } else if (kind === 'map') sceneRef.current?.toggleMap();
