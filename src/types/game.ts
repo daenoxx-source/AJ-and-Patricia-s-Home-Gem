@@ -2,7 +2,9 @@ export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
   | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
-  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy';
+  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet';
+
+export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export type FurnitureType =
   | 'sofa'
@@ -72,6 +74,9 @@ export interface PlayerPresenceState {
   grid_x: number;
   grid_y: number;
   action: PlayerAction;
+  face?: Dir;
+  /** furniture slot in use */
+  spot?: string;
 }
 
 export interface RoomZone {
