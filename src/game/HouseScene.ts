@@ -1682,7 +1682,7 @@ export class HouseScene extends Phaser.Scene {
 
     for (const item of this.furniture) {
       const spec = CUSTOM_FURNITURE_SPRITES[item.id];
-      if (this.textures.exists('house') && item.item_type !== 'cinema_screen') {
+      if (this.textures.exists('house') && (item.item_type !== 'cinema_screen' || spec)) {
         const p = this.gridToScreen(item.grid_x, item.grid_y);
         const [w, h] = this.size(item);
         const W = w * T, H = h * T;

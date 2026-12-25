@@ -59,6 +59,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_bathroom_1_', room: 'bathroom', item_type: 'toilet', grid_x: 32, grid_y: 3, rotation: 0, w: 1, h: 1 },
   { id: 'v6_bathroom_2_', room: 'bathroom', item_type: 'basin', grid_x: 33, grid_y: 5, rotation: 0, w: 1, h: 1 },
   { id: 'v6_bathroom_3_', room: 'bathroom', item_type: 'plant', grid_x: 28, grid_y: 9, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_bathroom_4_mat', room: 'bathroom', item_type: 'rug', grid_x: 28, grid_y: 5, rotation: 0, w: 3, h: 1, label: 'Bath Mat' },
+  { id: 'v6_bathroom_5_hamper', room: 'bathroom', item_type: 'basket', grid_x: 31, grid_y: 9, rotation: 0, w: 1, h: 1, label: 'Hamper' },
   { id: 'v6_kitchen_0_', room: 'kitchen', item_type: 'stove', grid_x: 1, grid_y: 13, rotation: 0, w: 2, h: 1 },
   { id: 'v6_kitchen_1_', room: 'kitchen', item_type: 'counter', grid_x: 3, grid_y: 13, rotation: 0, w: 1, h: 1 },
   { id: 'v6_kitchen_2_', room: 'kitchen', item_type: 'fridge', grid_x: 6, grid_y: 12, rotation: 0, w: 1, h: 2 },
@@ -70,6 +72,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_kitchen_8_', room: 'kitchen', item_type: 'chair', grid_x: 4, grid_y: 16, rotation: 0, w: 1, h: 1 },
   { id: 'v6_kitchen_9_', room: 'kitchen', item_type: 'chair', grid_x: 4, grid_y: 20, rotation: 0, w: 1, h: 1 },
   { id: 'v6_kitchen_10_', room: 'kitchen', item_type: 'rug', grid_x: 2, grid_y: 16, rotation: 0, w: 5, h: 5 },
+  { id: 'v6_kitchen_11_corner', room: 'kitchen', item_type: 'counter', grid_x: 8, grid_y: 16, rotation: 0, w: 2, h: 1, label: 'Corner Counter' },
+  { id: 'v6_kitchen_12_mat', room: 'kitchen', item_type: 'rug', grid_x: 2, grid_y: 21, rotation: 0, w: 3, h: 1, label: 'Kitchen Mat' },
   { id: 'v6_living_0_', room: 'living', item_type: 'sofa', grid_x: 15, grid_y: 14, rotation: 0, w: 4, h: 1 },
   { id: 'v6_living_1_', room: 'living', item_type: 'lamp', grid_x: 14, grid_y: 14, rotation: 0, w: 1, h: 1 },
   { id: 'v6_living_2_', room: 'living', item_type: 'lamp', grid_x: 19, grid_y: 14, rotation: 0, w: 1, h: 1 },
@@ -85,6 +89,7 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_living_12_deck2', room: 'living', item_type: 'chair', grid_x: 32, grid_y: 17, rotation: 0, w: 1, h: 1 },
   { id: 'v6_living_13_deck', room: 'living', item_type: 'bench', grid_x: 29, grid_y: 20, rotation: 0, w: 2, h: 1 },
   { id: 'v6_living_14_rail', room: 'living', item_type: 'painting', grid_x: 32, grid_y: 15, rotation: 0, w: 1, h: 3 },
+  { id: 'v6_living_15_art', room: 'living', item_type: 'painting', grid_x: 21, grid_y: 11, rotation: 0, w: 2, h: 1, label: 'Autumn Bridge' },
 ];
 
 /** Runtime guard — throws in dev if two items share a cell */
