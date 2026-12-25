@@ -1,0 +1,75 @@
+export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
+
+export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
+  | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet';
+
+export type FurnitureType =
+  | 'sofa'
+  | 'coffee_table'
+  | 'tv_stand'
+  | 'plant'
+  | 'dining_table'
+  | 'chair'
+  | 'stove'
+  | 'fridge'
+  | 'bed'
+  | 'nightstand'
+  | 'wardrobe'
+  | 'bookshelf_classics'
+  | 'desk'
+  | 'reading_chair'
+  | 'cinema_screen'
+  | 'theater_seat'
+  | 'popcorn_stand'
+  | 'rug'
+  | 'lamp'
+  | 'ottoman' | 'basket' | 'bench' | 'stool' | 'tall_plant' | 'island' | 'rack' | 'herbs' | 'bathtub' | 'basin' | 'toilet'
+  | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
+  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace';
+
+export interface AvatarConfig {
+  name: string;
+  skinTone: string;
+  hairColor: string;
+  shirtColor: string;
+  pantsColor: string;
+  faceDataUrl?: string;
+  facePublicUrl?: string;
+}
+
+export interface FurnitureItem {
+  id: string;
+  room: RoomId;
+  item_type: FurnitureType;
+  grid_x: number;
+  grid_y: number;
+  rotation: number;
+  label?: string;
+  w?: number;
+  h?: number;
+}
+
+export interface PetState {
+  id: string;
+  grid_x: number;
+  grid_y: number;
+  mood: 'happy' | 'sleepy' | 'playful' | 'purring' | 'hungry';
+  last_petted_at: string;
+}
+
+export interface PlayerPresenceState {
+  peerId: string;
+  config: AvatarConfig;
+  room: RoomId;
+  grid_x: number;
+  grid_y: number;
+  action: PlayerAction;
+}
+
+export interface RoomZone {
+  name: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
