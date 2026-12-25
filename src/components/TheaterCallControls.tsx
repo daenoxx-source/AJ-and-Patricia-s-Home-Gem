@@ -9,6 +9,7 @@ export interface TheaterCallControlsProps {
   onTheaterStream: (stream: MediaStream | null, source: 'local' | 'remote') => void;
   /** someone started or stopped speaking: 'me' or the partner's id */
   onTalking: (who: string, talking: boolean) => void;
+  onCallChange: (inCall: boolean) => void;
 }
 
 // Phone and tablet browsers can't capture the screen, so they share the camera instead
@@ -22,6 +23,7 @@ export function TheaterCallControls({
   remotePeerIds,
   onTheaterStream,
   onTalking,
+  onCallChange,
 }: TheaterCallControlsProps) {
   const peerRef = useRef<Peer | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -284,6 +286,19 @@ export function TheaterCallControls({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inCall, partnerId]);
+
+  // the toolbar's Call button works from any room
+  const toggleRef = useRef(() => {});
+  toggleRef.current = () => (inCall ? hangUp() : void startCall());
+  useEffect(() => {
+    const toggle = () => toggleRef.current();
+    window.addEventListener('cozy-call', toggle);
+    return () => window.removeEventListener('cozy-call', toggle);
+  }, []);
+  useEffect(() => {
+    onCallChange(inCall);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inCall]);
 
   // connect voice when the partner arrives after you joined
   const partners = remotePeerIds.join();
