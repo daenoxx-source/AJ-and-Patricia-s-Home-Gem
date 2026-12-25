@@ -1,7 +1,8 @@
 export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
-  | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor';
+  | 'eat' | 'read' | 'wash' | 'bathe' | 'shower' | 'toilet' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
+  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy';
 
 export type FurnitureType =
   | 'sofa'
@@ -63,6 +64,8 @@ export interface PetState {
 }
 
 export interface PlayerPresenceState {
+  gait?: string;
+  carry?: string;
   peerId: string;
   config: AvatarConfig;
   room: RoomId;
