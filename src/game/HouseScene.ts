@@ -1192,8 +1192,37 @@ export class HouseScene extends Phaser.Scene {
       if (c.getData('gx') === undefined || gap > T * 2.5) c.setPosition(to.x, to.y);
       else this.tweens.add({ targets: c, x: to.x, y: to.y, duration: action === 'walk' ? this.stepMs : 220 });
     }
+    // Smart furniture-aware depth so players sit BEHIND dining/coffee tables and cleanly ON beds/sofas
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
-    c.setDepth(posed ? 40 : 11.6 + y);
+    let targetDepth = 11.6 + y;
+    if (posed) {
+      if (action === 'lie') {
+        const bed = this.furniture.find((f) => f.item_type === 'bed');
+        const bedDepth = bed ? (getCustomSpriteSpec(bed)?.depth ?? 16) : 16;
+        targetDepth = bedDepth + 0.3;
+      } else if (action === 'eat') {
+        const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
+        const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
+        // Tuck legs cleanly behind the dining table if sitting above/behind it
+        targetDepth = table && y <= table.grid_y + 0.8 ? tableDepth - 0.5 : tableDepth + 0.5;
+      } else if (['sit', 'nap', 'watch', 'read'].includes(action)) {
+        const seat = this.furniture.find((f) => ['sofa', 'reading_chair', 'chair', 'bench', 'stool', 'ottoman', 'theater_seat'].includes(f.item_type)
+          && x >= f.grid_x - 0.6 && x <= f.grid_x + (f.w ?? 2) + 0.6
+          && y >= f.grid_y - 0.6 && y <= f.grid_y + (f.h ?? 1) + 0.6);
+        const seatDepth = seat ? (getCustomSpriteSpec(seat)?.depth ?? 17) : 17;
+        targetDepth = seatDepth + 0.3;
+      } else {
+        targetDepth = 12 + y;
+      }
+    }
+    c.setDepth(targetDepth);
+
+    // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
+    const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
+    if (nameLabel) {
+      nameLabel.setY(posed && [...SEATED, 'lie', 'nap', 'eat'].includes(action) ? -60 : 14);
+    }
+
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
     const dx = x - (c.getData('gx') ?? x);

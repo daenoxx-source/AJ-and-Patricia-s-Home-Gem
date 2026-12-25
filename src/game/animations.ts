@@ -69,12 +69,24 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       break;
     }
     case 'lie': {
-      // Gentle breathing while lying in bed
-      body.y = 10 + step(950) * 1;
-      if (t > 1200) zzz();
+      // Gentle breathing tucked under a matching cream-and-terracotta bed quilt
+      const b = step(950);
+      body.y = 10 + b;
+      // Soft dark outline + warm terracotta quilt matching bedroom_bed.png + cream folded sheet
+      px(0x3a2016, -17, -11 + b, 34, 24);
+      px(0x9e4b3c, -15, -6 + b, 30, 17);
+      px(0x82382b, -15, 7 + b, 30, 4);
+      px(0xeadbc2, -15, -9 + b, 30, 5);
+      px(0xd6c2a5, -15, -5 + b, 30, 2);
+      // Subtle stitched quilt pattern
+      px(0xb8664e, -9, -1 + b, 4, 2);
+      px(0xb8664e, 3, -1 + b, 4, 2);
+      px(0xb8664e, -3, 4 + b, 4, 2);
+      if (t > 900) zzz();
       break;
     }
     case 'nap': {
+      // Resting cleanly on the sofa/armchair with closed eyes — no floating blanket box!
       body.y = 10 + step(1050) * 1;
       body.setAngle((left ? -6 : right ? 6 : 4) * settle);
       zzz();
@@ -87,12 +99,14 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       }
       const ox = dirX * 10;
       const oy = dirY * 2;
-      px(0xf4ead2, ox - 8, oy, 16, 4);
-      px(0x57794a, ox - 4, oy - 2, 4, 2);
-      px(0xc0662b, ox + 1, oy - 2, 4, 2);
-      const up = step(500);
-      hand(ox + 4, up ? -18 : -4 + oy);
-      px(0xb8bcc0, ox + 5, up ? -22 : -8 + oy, 2, 5);
+      // Outlined ceramic plate with cozy meal
+      px(0x2e1a12, ox - 8, oy - 1, 16, 6);
+      px(0xf4ead2, ox - 7, oy, 14, 4);
+      px(0x5d824b, ox - 4, oy - 1, 4, 3);
+      px(0xc26a32, ox + 1, oy - 1, 4, 3);
+      const up = step(520);
+      hand(ox + 4, up ? -17 : -3 + oy);
+      px(0xc4c8cc, ox + 5, up ? -21 : -7 + oy, 2, 5);
       break;
     }
     case 'cook': {
