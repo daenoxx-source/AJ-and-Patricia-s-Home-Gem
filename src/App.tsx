@@ -558,6 +558,7 @@ export default function App() {
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
               onTheaterStream={handleTheaterStream}
+              onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
