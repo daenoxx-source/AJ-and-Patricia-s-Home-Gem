@@ -241,9 +241,22 @@ export default function App() {
       .on('broadcast', { event: 'lucy' }, ({ payload }) => {
         if (payload?.lucy) sceneRef.current?.applyLucy(payload.lucy);
       })
-      .on('broadcast', { event: 'media' }, ({ payload }) => {
-        if (payload?.peerId && payload.peerId !== myPeerId) setPartnerMedia(payload);
-      })
+  .on('broadcast', { event: 'media' }, ({ payload }) => {
+  if (!payload?.peerId || payload.peerId === myPeerId) return;
+
+  if (!rosterRef.current.some((p) => p.peerId === payload.peerId)) {
+    return;
+  }
+
+  const { peerId, joined, screen, cam } = payload;
+
+  setPartnerMedia({
+    peerId,
+    joined: !!joined,
+    screen: !!screen,
+    cam: !!cam,
+  });
+})
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
         if (payload?.pet) {
           setPetState(payload.pet);
