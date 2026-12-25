@@ -33,6 +33,11 @@ export interface AvatarConfig {
   hairColor: string;
   shirtColor: string;
   pantsColor: string;
+  hairStyle?: 'short' | 'long' | 'ponytail' | 'bun' | 'curly' | 'spiky';
+  eyeColor?: string;
+  glasses?: boolean;
+  beard?: boolean;
+  dress?: boolean;
   faceDataUrl?: string;
   facePublicUrl?: string;
 }
