@@ -823,65 +823,10 @@ export default function App() {
         </div>
       )}
 
-      {/* Build Mode controls bar, item inspector & storage drawer */}
-      {buildMode && (
-        <div className="ui-scale absolute bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 flex flex-col-reverse items-center gap-1.5 pointer-events-none max-w-[96vw]">
-          {/* Compact low-opacity Build bar */}
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 bg-[#1e1b18]/55 hover:bg-[#1e1b18]/85 focus-within:bg-[#1e1b18]/85 transition-colors border border-amber-400/30 rounded-2xl px-2.5 py-1 backdrop-blur-sm shadow-lg text-[11px] font-mono text-amber-100">
-            <span className="text-amber-300/90 font-bold mr-0.5">BUILD</span>
-            {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setSnapMode(mode)}
-                className={`px-2 py-0.5 rounded-lg capitalize border ${
-                  snapMode === mode
-                    ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400/80 font-bold'
-                    : 'bg-transparent text-amber-100/80 border-amber-400/20 hover:border-amber-400/50'
-                }`}
-                title={mode === 'free' ? 'Free 1px placement' : mode === 'fine' ? 'Fine 8px snap' : 'Tile 32px snap'}
-              >
-                {mode}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setShowGrid((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border ${
-                showGrid
-                  ? 'bg-amber-500/25 text-amber-100 border-amber-400/50'
-                  : 'bg-transparent text-amber-100/60 border-amber-400/20'
-              }`}
-              title="Toggle grid overlay"
-            >
-              <Grid3X3 className="w-3 h-3" />
-              Grid
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowStorage((v) => !v)}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-lg border ${
-                showStorage
-                  ? 'bg-emerald-500/80 text-white border-emerald-400/80 font-bold'
-                  : 'bg-emerald-900/30 text-emerald-100 border-emerald-400/35 hover:bg-emerald-800/50'
-              }`}
-              title="Open furniture sprite storage"
-            >
-              <Package className="w-3 h-3" />
-              Storage ({STORAGE_CATALOG.length})
-            </button>
-            <button
-              type="button"
-              onClick={resetLayout}
-              className="px-2 py-0.5 rounded-lg border border-rose-400/30 text-rose-200/90 hover:bg-rose-900/40"
-              title="Reset layout to default"
-            >
-              Reset
-            </button>
-          </div>
-
-          {/* Selected item inspector (compact & translucent) */}
-          {selectedBuildItem ? (
+      {/* Floating selected-item inspector & Storage drawer (low opacity, click-through wrapper) */}
+      {buildMode && (selectedBuildItem || showStorage) && (
+        <div className="ui-scale absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 flex flex-col-reverse items-center gap-1.5 pointer-events-none max-w-[96vw]">
+          {selectedBuildItem && (
             <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 bg-[#1e1b18]/55 hover:bg-[#1e1b18]/88 focus-within:bg-[#1e1b18]/88 transition-colors border border-amber-400/35 rounded-2xl px-3 py-1.5 backdrop-blur-sm shadow-xl text-[11px] font-mono text-amber-100">
               <span className="font-bold text-amber-200 max-w-[130px] truncate">
                 {selectedBuildItem.label || selectedBuildItem.item_type.replace(/_/g, ' ')}
@@ -1042,15 +987,11 @@ export default function App() {
                 </button>
               </div>
             </div>
-          ) : (
-            <div className="px-2.5 py-0.5 rounded-xl bg-[#1e1b18]/45 border border-amber-400/20 text-[10px] font-mono text-amber-100/75">
-              Tap furniture to select · Drag to move · Drag corner dot to resize
-            </div>
           )}
 
           {/* Furniture Sprite Storage Drawer */}
           {showStorage && (
-            <div className="pointer-events-auto w-[min(92vw,680px)] bg-[#1e1b18]/78 hover:bg-[#1e1b18]/92 transition-colors border border-amber-400/40 rounded-2xl p-2.5 backdrop-blur-md shadow-2xl text-amber-100 font-mono">
+            <div className="pointer-events-auto w-[min(92vw,680px)] bg-[#1e1b18]/72 hover:bg-[#1e1b18]/92 transition-colors border border-amber-400/40 rounded-2xl p-2.5 backdrop-blur-md shadow-2xl text-amber-100 font-mono">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   <Package className="w-3.5 h-3.5 text-emerald-300" />
@@ -1131,8 +1072,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom toolbar */}
-      <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
+      {/* Bottom toolbar (single line with Build, Basket/Storage, Call, Theater, Chat) */}
+      <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
             <TheaterCallControls
               myPeerId={myPeerId}
@@ -1147,14 +1088,19 @@ export default function App() {
               onCallChange={setInCall}
               onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
             />
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setBuildMode((v) => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
+              onClick={() => {
+                setBuildMode((v) => {
+                  if (v) setShowStorage(false);
+                  return !v;
+                });
+              }}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
                 buildMode
-                  ? 'bg-amber-500 text-[#1e1b18] border-amber-400'
-                  : 'bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+                  ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
+                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
               }`}
             >
               <Hammer className="w-3.5 h-3.5" />
@@ -1162,9 +1108,25 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                if (!buildMode) setBuildMode(true);
+                setShowStorage((v) => !v);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
+                showStorage
+                  ? 'bg-emerald-500/85 text-white border-emerald-400 font-bold'
+                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-emerald-200 border-emerald-400/35'
+              }`}
+              title="Open furniture storage basket"
+            >
+              <Package className="w-3.5 h-3.5" />
+              Storage
+            </button>
+            <button
+              type="button"
               onClick={() => window.dispatchEvent(new Event('cozy-call'))}
               className={`px-3 py-2 rounded-xl text-xs font-mono border ${
-                inCall ? 'bg-rose-700 text-white border-rose-400' : 'bg-emerald-700 text-white border-emerald-400'
+                inCall ? 'bg-rose-700/85 text-white border-rose-400' : 'bg-emerald-700/85 text-white border-emerald-400'
               }`}
             >
               {inCall ? '📞 Hang up' : '📞 Call'}
@@ -1174,8 +1136,8 @@ export default function App() {
               onClick={() => setShowTheater((v) => !v)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
                 showTheater
-                  ? 'bg-purple-600 text-white border-purple-400'
-                  : 'bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+                  ? 'bg-purple-600/85 text-white border-purple-400'
+                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
               }`}
             >
               <Film className="w-3.5 h-3.5" />
@@ -1184,11 +1146,49 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowChat((v) => !v)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/90 text-amber-100 border border-amber-400/30"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border border-amber-400/30"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               Chat
             </button>
+            {buildMode && (
+              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#1e1b18]/55 hover:bg-[#1e1b18]/85 transition-colors border border-amber-400/25 backdrop-blur-sm text-[11px] font-mono text-amber-100">
+                {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setSnapMode(mode)}
+                    className={`px-1.5 py-0.5 rounded-md capitalize border ${
+                      snapMode === mode
+                        ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
+                        : 'bg-transparent text-amber-100/75 border-transparent hover:border-amber-400/40'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowGrid((v) => !v)}
+                  className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border ${
+                    showGrid
+                      ? 'bg-amber-500/25 text-amber-100 border-amber-400/45'
+                      : 'bg-transparent text-amber-100/55 border-transparent'
+                  }`}
+                  title="Toggle grid overlay"
+                >
+                  <Grid3X3 className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={resetLayout}
+                  className="px-1.5 py-0.5 rounded-md text-rose-200/85 hover:bg-rose-900/40"
+                  title="Reset layout to default"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

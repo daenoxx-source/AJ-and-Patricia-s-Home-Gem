@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
 import { CUSTOM_FURNITURE_SPRITES, getCustomSpriteSpec, HOUSE_BG } from '../data/customFurnitureSprites';
 import { STORAGE_FURNITURE_SPRITES } from '../data/storageSprites';
+import { ALL_DIRECTIONAL_TEXTURES, getDirectionalOverride } from '../data/directionalSprites';
 import {
   AvatarConfig,
   Dir,
@@ -256,6 +257,11 @@ export class HouseScene extends Phaser.Scene {
       if (loaded.has(spec.key)) continue;
       loaded.add(spec.key);
       this.load.image(spec.key, spec.src);
+    }
+    for (const d of ALL_DIRECTIONAL_TEXTURES) {
+      if (loaded.has(d.texKey)) continue;
+      loaded.add(d.texKey);
+      this.load.image(d.texKey, d.src);
     }
   }
 
@@ -1741,14 +1747,22 @@ export class HouseScene extends Phaser.Scene {
         const depth = spec.depth ?? (item.item_type === 'rug' ? 3 : 10 + item.grid_y + bh);
         const container = this.add.container(p.x, p.y).setDepth(depth);
 
-        const tex = this.textures.get(spec.key).getSourceImage() as HTMLImageElement;
+        const dirOverride = getDirectionalOverride(spec.key, item.rotation ?? 0);
+        const activeTexKey =
+          dirOverride && this.textures.exists(dirOverride.texKey) ? dirOverride.texKey : spec.key;
+        const activeAngle = dirOverride && activeTexKey === dirOverride.texKey ? 0 : (item.rotation ?? 0);
+
+        const tex = this.textures.get(activeTexKey).getSourceImage() as HTMLImageElement;
         let dispW: number;
         let dispH: number;
         if (spec.mode === 'stretch') {
           dispW = spec.drawW * scaleMult;
           dispH = spec.drawH * scaleMult;
         } else {
-          const sc = Math.min(spec.drawW / tex.width, spec.drawH / tex.height) * scaleMult;
+          // For directional side views (right/left), preserve natural height parity with front view
+          const baseBoxW = activeTexKey !== spec.key ? Math.max(spec.drawW, spec.drawH) : spec.drawW;
+          const baseBoxH = spec.drawH;
+          const sc = Math.min(baseBoxW / tex.width, baseBoxH / tex.height) * scaleMult;
           dispW = tex.width * sc;
           dispH = tex.height * sc;
         }
@@ -1760,16 +1774,16 @@ export class HouseScene extends Phaser.Scene {
         const centerY = anchorBottomY - dispH / 2;
 
         const art = this.add
-          .image(centerX, centerY, spec.key)
+          .image(centerX, centerY, activeTexKey)
           .setOrigin(0.5, 0.5)
           .setDisplaySize(dispW, dispH)
-          .setAngle(item.rotation ?? 0)
+          .setAngle(activeAngle)
           .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
           .setName('art');
         container.add(art);
 
         // Compute tight axis-aligned hitbox matching the rendered (possibly rotated) sprite
-        const rad = Phaser.Math.DegToRad(item.rotation ?? 0);
+        const rad = Phaser.Math.DegToRad(activeAngle);
         const hitW = Math.abs(dispW * Math.cos(rad)) + Math.abs(dispH * Math.sin(rad));
         const hitH = Math.abs(dispW * Math.sin(rad)) + Math.abs(dispH * Math.cos(rad));
         const hitX = centerX - hitW / 2;
@@ -2174,19 +2188,24 @@ export class HouseScene extends Phaser.Scene {
       const art = container.getByName('art') as Phaser.GameObjects.Image | null;
       const spec = getCustomSpriteSpec(item);
       if (art && spec) {
-        const tex = this.textures.get(spec.key).getSourceImage() as HTMLImageElement;
+        const dirOverride = getDirectionalOverride(spec.key, item.rotation ?? 0);
+        const activeTexKey =
+          dirOverride && this.textures.exists(dirOverride.texKey) ? dirOverride.texKey : spec.key;
+        const activeAngle = dirOverride && activeTexKey === dirOverride.texKey ? 0 : (item.rotation ?? 0);
+        const tex = this.textures.get(activeTexKey).getSourceImage() as HTMLImageElement;
         let dw: number;
         let dh: number;
         if (spec.mode === 'stretch') {
           dw = spec.drawW * nextScale;
           dh = spec.drawH * nextScale;
         } else {
-          const sc = Math.min(spec.drawW / tex.width, spec.drawH / tex.height) * nextScale;
+          const baseBoxW = activeTexKey !== spec.key ? Math.max(spec.drawW, spec.drawH) : spec.drawW;
+          const sc = Math.min(baseBoxW / tex.width, spec.drawH / tex.height) * nextScale;
           dw = tex.width * sc;
           dh = tex.height * sc;
         }
         art.setDisplaySize(dw, dh);
-        const rad = Phaser.Math.DegToRad(item.rotation ?? 0);
+        const rad = Phaser.Math.DegToRad(activeAngle);
         const nw = Math.abs(dw * Math.cos(rad)) + Math.abs(dh * Math.sin(rad));
         const nh = Math.abs(dw * Math.sin(rad)) + Math.abs(dh * Math.cos(rad));
         const nx = container.x + art.x - nw / 2;
