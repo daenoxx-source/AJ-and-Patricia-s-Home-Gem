@@ -9,6 +9,11 @@ const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) =>
 const dither = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   for (let j = y; j < y + h; j++) for (let i = x + (j % 2); i < x + w; i += 2) box(c, col, i, j, 1, 1);
 };
+// redraw on screen once a late-loading photo has been painted
+function refresh(scene: Phaser.Scene, key: string) {
+  const t = scene.textures?.exists(key) ? scene.textures.get(key) : undefined;
+  if (t instanceof Phaser.Textures.CanvasTexture) t.refresh();
+}
 function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: Ctx) => void) {
   if (!scene.textures.exists(key)) {
     const t = scene.textures.createCanvas(key, w, h)!;
@@ -17,30 +22,91 @@ function make(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: 
   }
   return key;
 }
-const id = (a: AvatarConfig) => [a.skinTone, a.hairColor, a.shirtColor, a.pantsColor].join('');
+const hash = (s = '') => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return s ? h.toString(36) : '';
+};
+const faces = new Map<string, HTMLImageElement>();
+
+/** draws the photo inside an oval, now or as soon as it has loaded */
+function paintFace(c: Ctx, url: string, cx: number, cy: number, rx: number, ry: number, done?: () => void) {
+  let img = faces.get(url);
+  if (!img) {
+    img = new Image();
+    img.src = url;
+    faces.set(url, img);
+  }
+  const photo = img;
+  const paint = () => {
+    c.save();
+    c.beginPath();
+    c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    c.clip();
+    c.imageSmoothingEnabled = false;
+    c.drawImage(photo, cx - rx, cy - ry, rx * 2, ry * 2);
+    c.restore();
+    done?.();
+  };
+  if (photo.complete && photo.naturalWidth) paint();
+  else photo.addEventListener('load', paint, { once: true });
+}
+
+/** the character at 4x size, so that a face photo stays recognisable */
+export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, back = false, done?: () => void) {
+  c.save();
+  c.scale(4, 4);
+  drawCharacter(c, a, frame, back);
+  c.restore();
+  if (a.faceDataUrl && !back) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+}
+
+const id = (a: AvatarConfig) =>
+  [a.skinTone, a.hairColor, a.shirtColor, a.pantsColor, a.hairStyle, a.eyeColor, a.glasses, a.beard, a.dress, hash(a.faceDataUrl)].join('');
 const INK = '#2a1810';
 const SHADE = 'rgba(40,10,30,0.35)';
 const LIGHT = 'rgba(255,240,200,0.35)';
 
-/** 16x32 character; frame 0 stands, 1 and 2 are walking steps */
+/** draws the 16x32 character; also used for the lobby preview */
+export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, back = false) {
+  const style = a.hairStyle ?? 'short';
+  const hair = (x: number, y: number, w: number, h: number) => box(c, a.hairColor, x, y, w, h);
+  box(c, INK, 3, 10, 10, 12); hair(4, 11, 8, 10);
+  box(c, a.skinTone, 4, 13, 8, 7);
+  hair(4, 11, 8, 4); hair(4, 15, 1, 3); hair(11, 15, 1, 3);
+  if (style === 'bun') { box(c, INK, 5, 6, 6, 5); hair(6, 7, 4, 4); }
+  if (style === 'spiky') for (const x of [4, 7, 10]) { hair(x, 8, 2, 3); hair(x, 7, 1, 1); }
+  if (style === 'curly') for (const [x, y] of [[4, 9], [7, 8], [10, 9], [2, 11], [12, 11], [2, 15], [12, 15]]) hair(x, y, 2, 2);
+  dither(c, LIGHT, 5, 11, 5, 2);
+  if (back) hair(4, 13, 8, 8);
+  else {
+    const eye = a.eyeColor ?? INK;
+    box(c, eye, 6, 16, 1, 2); box(c, eye, 9, 16, 1, 2);
+    box(c, '#e58a8a', 5, 18, 1, 1); box(c, '#e58a8a', 10, 18, 1, 1);
+    if (a.beard) { hair(4, 18, 1, 2); hair(11, 18, 1, 2); hair(5, 19, 6, 2); }
+    box(c, '#8a3b3b', 7, 19, 2, 1);
+    if (a.glasses) {
+      for (const x of [5, 8]) { box(c, INK, x, 15, 3, 1); box(c, INK, x, 18, 3, 1); }
+      for (const x of [5, 7, 8, 10]) box(c, INK, x, 16, 1, 2);
+    }
+  }
+  box(c, INK, 3, 21, 10, 7); box(c, a.shirtColor, 4, 21, 8, 6); dither(c, SHADE, 9, 22, 3, 5);
+  box(c, a.skinTone, 3, 26, 1, 2); box(c, a.skinTone, 12, 26, 1, 2);
+  for (const [x, up] of [[5, frame === 1], [9, frame === 2]] as const) {
+    box(c, a.dress ? a.skinTone : a.pantsColor, x, 27, 2, up ? 3 : 4);
+    box(c, INK, x, up ? 30 : 31, 2, 1);
+  }
+  if (a.dress) { box(c, a.shirtColor, 4, 26, 8, 2); box(c, a.shirtColor, 3, 28, 10, 1); }
+  if (style === 'long') { hair(3, 14, 2, 11); hair(11, 14, 2, 11); if (back) hair(5, 20, 6, 5); }
+  if (style === 'ponytail') { hair(12, 13, 2, 3); hair(13, 15, 2, 8); }
+}
+
+/** character texture; frame 0 stands, 1 and 2 are walking steps */
 export function sprite(scene: Phaser.Scene, a: AvatarConfig, frame = 0, back = false) {
-  return make(scene, `spr${id(a)}${frame}${back}`, 16, 32, (c) => {
-    box(c, INK, 3, 10, 10, 12); box(c, a.hairColor, 4, 11, 8, 10);
-    box(c, a.skinTone, 4, 13, 8, 7);
-    box(c, a.hairColor, 4, 11, 8, 4); box(c, a.hairColor, 4, 15, 1, 3); box(c, a.hairColor, 11, 15, 1, 3);
-    dither(c, LIGHT, 5, 11, 5, 2);
-    if (back) box(c, a.hairColor, 4, 13, 8, 8);
-    else {
-      box(c, INK, 6, 16, 1, 2); box(c, INK, 9, 16, 1, 2);
-      box(c, '#e58a8a', 5, 18, 1, 1); box(c, '#e58a8a', 10, 18, 1, 1); box(c, '#8a3b3b', 7, 19, 2, 1);
-    }
-    box(c, INK, 3, 21, 10, 7); box(c, a.shirtColor, 4, 21, 8, 6); dither(c, SHADE, 9, 22, 3, 5);
-    box(c, a.skinTone, 3, 26, 1, 2); box(c, a.skinTone, 12, 26, 1, 2);
-    for (const [x, up] of [[5, frame === 1], [9, frame === 2]] as const) {
-      box(c, a.pantsColor, x, 27, 2, up ? 3 : 4);
-      box(c, INK, x, up ? 30 : 31, 2, 1);
-    }
-  });
+  const key = `spr${id(a)}${frame}${back}`;
+  return make(scene, key, 64, 128, (c) =>
+    drawAvatar(c, a, frame, back, () => refresh(scene, key))
+  );
 }
 
 /** 64x64 dialogue portrait */
@@ -54,6 +120,10 @@ export function portrait(scene: Phaser.Scene, a: AvatarConfig) {
     box(c, '#e58a8a', 20, 38, 5, 3); box(c, '#e58a8a', 39, 38, 5, 3); box(c, '#8a3b3b', 28, 42, 8, 2);
     box(c, INK, 8, 50, 48, 14); box(c, a.shirtColor, 10, 52, 44, 12); dither(c, SHADE, 36, 54, 18, 10);
     box(c, a.skinTone, 27, 48, 10, 6);
+    if (a.hairStyle === 'long' || a.hairStyle === 'ponytail') { box(c, a.hairColor, 14, 24, 5, 28); box(c, a.hairColor, 45, 24, 5, 28); }
+    if (a.beard) { box(c, a.hairColor, 20, 44, 24, 6); }
+    if (a.glasses) for (const x of [22, 34]) { box(c, INK, x, 28, 9, 2); box(c, INK, x, 36, 9, 2); box(c, INK, x, 28, 2, 10); box(c, INK, x + 7, 28, 2, 10); }
+    if (a.faceDataUrl) paintFace(c, a.faceDataUrl, 32, 33, 14, 16, () => refresh(scene, `por${id(a)}`));
   });
 }
 

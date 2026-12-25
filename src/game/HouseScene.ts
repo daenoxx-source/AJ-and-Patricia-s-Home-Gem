@@ -133,6 +133,10 @@ export class HouseScene extends Phaser.Scene {
 
   private standPos?: GridPoint;
   private nearby = '';
+  private feedGoal = false;
+  private bowlStart?: number;
+  private bowlFull = false;
+  private bowlGfx?: Phaser.GameObjects.Graphics;
   private theaterEl?: HTMLVideoElement;
 
   private dragItemId: string | null = null;
@@ -202,6 +206,7 @@ export class HouseScene extends Phaser.Scene {
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
+    this.updateBowl();
     this.checkNearby();
     this.placeMenu();
     if (this.playerContainer) this.drawFrame(this.playerContainer);
@@ -465,7 +470,7 @@ export class HouseScene extends Phaser.Scene {
       if (this.near(['bed'])) list.push('lie');
       if (this.near(['stove'])) list.push('cook');
       for (const [kind, , types] of ACTIVITIES)
-        if (kind === 'feed' ? list.includes('pet') : this.near(types)) list.push(kind);
+        if (kind !== 'feed' && this.near(types)) list.push(kind);
       if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
     }
     if (list.join() === this.nearby) return;
@@ -510,17 +515,87 @@ export class HouseScene extends Phaser.Scene {
     }
     this.standPos ??= this.localPos;
     this.localPath = [];
+    this.feedGoal = false;
     this.localPos = { x: spot[0], y: spot[1] };
     this.localAction = kind;
     this.playerContainer?.setData('since', this.time.now);
     this.syncPlayerPosition();
     this.callbacks?.onMovePlayer(spot[0], spot[1], kind);
     this.enter(Math.round(spot[0]), Math.round(spot[1]));
-    if (kind === 'feed') {
-      const bowl = this.furniture.find((f) => f.item_type === 'bowls');
-      if (bowl) this.lucyPath = findPathAStar(this.lucyPos, { x: bowl.grid_x, y: bowl.grid_y - 1 }, this.isWalkable);
-    }
+    if (kind === 'feed') this.startBowlFill();
     return true;
+  }
+
+  /** walk to the cat bowl, then pour until it is full. Returns a message if it can't */
+  public feedLucy(): string | null {
+    if (this.cinema) return null;
+    if (this.bowlStart !== undefined) return this.bowlFull ? "Lucy's bowl is full!" : 'Already filling it';
+    const spots = this.bowlSpots();
+    if (!spots.length) return "I can't reach a cat bowl";
+    this.stand();
+    const goal = spots[0];
+    this.localPath = goal.path;
+    this.feedGoal = true;
+    if (goal.path.length) {
+      this.localAction = 'walk';
+      this.moveTimer = 0;
+    } else this.arriveAtBowl();
+    return null;
+  }
+
+  /** reachable tiles beside the bowl, nearest to the player first */
+  private bowlSpots(): { x: number; y: number; path: GridPoint[] }[] {
+    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+    if (!bowl) return [];
+    const [w, h] = this.size(bowl);
+    const out: { x: number; y: number; path: GridPoint[] }[] = [];
+    for (let x = bowl.grid_x - 1; x <= bowl.grid_x + w; x++)
+      for (let y = bowl.grid_y - 1; y <= bowl.grid_y + h; y++) {
+        if (!this.isWalkable(x, y)) continue;
+        const here = x === this.localPos.x && y === this.localPos.y;
+        const path = here ? [] : findPathAStar(this.localPos, { x, y }, this.isWalkable);
+        if (here || path.length) out.push({ x, y, path });
+      }
+    return out.sort((a, b) => a.path.length - b.path.length);
+  }
+
+  private arriveAtBowl() {
+    this.feedGoal = false;
+    this.doAction('feed');
+  }
+
+  private startBowlFill() {
+    if (this.bowlStart !== undefined) return;
+    this.bowlStart = this.time.now;
+    this.bowlFull = false;
+    // Lucy comes to eat, on a free side of the bowl
+    const spot = this.bowlSpots().find((s) => s.x !== this.localPos.x || s.y !== this.localPos.y);
+    if (spot) this.lucyPath = findPathAStar(this.lucyPos, spot, this.isWalkable);
+  }
+
+  private updateBowl() {
+    if (this.bowlStart === undefined) return;
+    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+    const age = this.time.now - this.bowlStart;
+    this.bowlGfx ??= this.add.graphics().setDepth(45);
+    const g = this.bowlGfx.clear();
+    if (!bowl || age > 10000) {
+      this.bowlStart = undefined; // Lucy finished eating
+      return;
+    }
+    const { x, y } = this.gridToScreen(bowl.grid_x, bowl.grid_y);
+    const filled = Math.min(1, age / 4000);
+    const eaten = Math.max(0, (age - 5000) / 5000);
+    const food = filled * (1 - eaten);
+    g.fillStyle(0x8a5530).fillEllipse(x + 24, y + 18, 14 * food, 8 * food);
+    g.fillStyle(0x2a1810).fillRect(x, y - 12, 34, 7);
+    g.fillStyle(0xf4ead2).fillRect(x + 2, y - 10, 30 * filled, 3);
+    if (filled === 1 && !this.bowlFull) {
+      this.bowlFull = true;
+      if (this.localAction === 'feed') this.stand();
+      this.setBubble('Bowl is full!');
+      this.showLucyLove();
+    }
   }
 
   private stand() {
@@ -656,6 +731,7 @@ export class HouseScene extends Phaser.Scene {
         c = this.buildAvatarContainer(p.config ?? this.localConfig, true);
         this.remoteContainers.set(id, c);
       }
+      if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
       this.pose(c, p.action, p.grid_x, p.grid_y);
       if (p.action === 'walk') this.time.delayedCall(220, () => c?.active && (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'))));
     }
@@ -1260,7 +1336,7 @@ export class HouseScene extends Phaser.Scene {
 
   private buildAvatarContainer(cfg: AvatarConfig, isRemote: boolean): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
-    const body = this.add.image(0, 10, sprite(this, cfg)).setOrigin(0.5, 1).setScale(2);
+    const body = this.add.image(0, 10, sprite(this, cfg)).setOrigin(0.5, 1).setScale(0.5);
     c.add(body);
     c.setData('cfg', cfg);
 
@@ -1296,11 +1372,18 @@ export class HouseScene extends Phaser.Scene {
     this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction);
 
     this.enter(this.localPos.x, this.localPos.y);
+    if (this.feedGoal && !this.localPath.length) this.arriveAtBowl();
   }
 
   private handleWasd(delta: number) {
     this.wasdCooldown -= delta;
     if (this.wasdCooldown > 0) return;
+    // pressing an arrow cancels the walk to the bowl
+    const k0 = this.keys;
+    if (this.feedGoal && (this.pad.x || this.pad.y || (k0 && (k0.up.isDown || k0.down.isDown || k0.left.isDown || k0.right.isDown)))) {
+      this.feedGoal = false;
+      this.localPath = [];
+    }
     if (this.localPath.length) return;
 
     let dx = this.pad.x;
@@ -1380,6 +1463,10 @@ export class HouseScene extends Phaser.Scene {
     this.lucyAnimT += delta;
     this.lucyTimer += delta;
 
+    if (this.bowlStart !== undefined) {
+      this.lucyTimer = 0; // stay by the bowl
+      return;
+    }
     if (this.lucyPath.length) return;
     if (this.lucyPose === 'purring' && this.lucyTimer < 2500) return;
 
