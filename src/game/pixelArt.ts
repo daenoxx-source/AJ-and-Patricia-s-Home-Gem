@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { AvatarConfig } from '../types/game';
 
 type Ctx = CanvasRenderingContext2D;
+export type View = 'front' | 'back' | 'side';
 const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
   c.fillRect(x, y, w, h);
@@ -53,12 +54,13 @@ function paintFace(c: Ctx, url: string, cx: number, cy: number, rx: number, ry: 
 }
 
 /** the character at 4x size, so that a face photo stays recognisable */
-export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, back = false, done?: () => void) {
+export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'front', done?: () => void) {
   c.save();
   c.scale(4, 4);
-  drawCharacter(c, a, frame, back);
+  drawCharacter(c, a, frame, view);
   c.restore();
-  if (a.faceDataUrl && !back) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+  if (a.faceDataUrl && view === 'front') paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+  if (a.faceDataUrl && view === 'side') paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
 }
 
 const id = (a: AvatarConfig) =>
@@ -67,8 +69,33 @@ const INK = '#2a1810';
 const SHADE = 'rgba(40,10,30,0.35)';
 const LIGHT = 'rgba(255,240,200,0.35)';
 
+/** profile facing right; the game mirrors it to face left */
+function drawSide(c: Ctx, a: AvatarConfig, frame: number) {
+  const style = a.hairStyle ?? 'short';
+  const hair = (x: number, y: number, w: number, h: number) => box(c, a.hairColor, x, y, w, h);
+  box(c, INK, 4, 10, 9, 12); box(c, a.skinTone, 5, 13, 7, 7); box(c, a.skinTone, 12, 17, 1, 1);
+  hair(5, 11, 7, 4); hair(5, 15, 3, 5);
+  if (style === 'bun') { box(c, INK, 3, 9, 5, 5); hair(4, 10, 3, 3); }
+  if (style === 'spiky') for (const x of [5, 8, 10]) hair(x, 8, 2, 3);
+  if (style === 'curly') for (const [x, y] of [[5, 9], [8, 9], [3, 12], [3, 16]]) hair(x, y, 2, 2);
+  box(c, a.eyeColor ?? INK, 10, 16, 1, 2); box(c, '#8a3b3b', 10, 19, 2, 1);
+  if (a.beard) hair(8, 19, 4, 2);
+  if (a.glasses) { box(c, INK, 9, 15, 3, 1); box(c, INK, 9, 18, 3, 1); box(c, INK, 8, 16, 1, 1); }
+  box(c, INK, 5, 21, 7, 7); box(c, a.shirtColor, 6, 21, 5, 6); box(c, a.skinTone, frame === 1 ? 10 : frame === 2 ? 6 : 8, 26, 2, 2);
+  // legs apart on one step, passing each other on the next
+  for (const x of frame === 1 ? [5, 10] : frame === 2 ? [7, 8] : [7]) {
+    box(c, a.dress ? a.skinTone : a.pantsColor, x, 27, 2, 4);
+    box(c, INK, x, 31, 3, 1);
+  }
+  if (a.dress) { box(c, a.shirtColor, 6, 26, 5, 2); box(c, a.shirtColor, 5, 28, 7, 1); }
+  if (style === 'long') hair(4, 13, 4, 12);
+  if (style === 'ponytail') { hair(3, 13, 2, 3); hair(2, 15, 2, 8); }
+}
+
 /** draws the 16x32 character; also used for the lobby preview */
-export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, back = false) {
+export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'front') {
+  if (view === 'side') return drawSide(c, a, frame);
+  const back = view === 'back';
   const style = a.hairStyle ?? 'short';
   const hair = (x: number, y: number, w: number, h: number) => box(c, a.hairColor, x, y, w, h);
   box(c, INK, 3, 10, 10, 12); hair(4, 11, 8, 10);
@@ -102,10 +129,10 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, back = false) 
 }
 
 /** character texture; frame 0 stands, 1 and 2 are walking steps */
-export function sprite(scene: Phaser.Scene, a: AvatarConfig, frame = 0, back = false) {
-  const key = `spr${id(a)}${frame}${back}`;
+export function sprite(scene: Phaser.Scene, a: AvatarConfig, frame = 0, view: View = 'front') {
+  const key = `spr${id(a)}${frame}${view}`;
   return make(scene, key, 64, 128, (c) =>
-    drawAvatar(c, a, frame, back, () => refresh(scene, key))
+    drawAvatar(c, a, frame, view, () => refresh(scene, key))
   );
 }
 

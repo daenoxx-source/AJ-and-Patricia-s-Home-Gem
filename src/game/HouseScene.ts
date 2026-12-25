@@ -207,6 +207,8 @@ export class HouseScene extends Phaser.Scene {
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
     this.updateBowl();
+    if (this.playerContainer) this.drawMouth(this.playerContainer, 'me');
+    this.remoteContainers.forEach((c, id) => this.drawMouth(c, id));
     this.checkNearby();
     this.placeMenu();
     if (this.playerContainer) this.drawFrame(this.playerContainer);
@@ -627,9 +629,40 @@ export class HouseScene extends Phaser.Scene {
     c.setDepth(posed ? 40 : 11.6 + y);
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
-    body.setTexture(sprite(this, c.getData('cfg'), step));
+    // face the way we are walking; face the front again when stopped
+    let dir: string = action === 'walk' ? (c.getData('dir') ?? 'down') : 'down';
+    const dx = x - (c.getData('gx') ?? x);
+    const dy = y - (c.getData('gy') ?? y);
+    if (action === 'walk' && (dx || dy)) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
+    c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
+    const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+    body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
     if (c.getData('action') !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
+  }
+
+  private talking = new Set<string>();
+
+  /** 'me' or the partner's id */
+  public setTalking(who: string, on: boolean) {
+    if (on) this.talking.add(who);
+    else this.talking.delete(who);
+  }
+
+  /** open and close the mouth while that person's voice is heard */
+  private drawMouth(c: Phaser.GameObjects.Container, who: string) {
+    let m = c.getByName('mouth') as Phaser.GameObjects.Graphics | null;
+    if (!m) {
+      m = this.add.graphics().setName('mouth');
+      c.add(m);
+    }
+    m.clear();
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    const dir = c.getData('dir') ?? 'down';
+    if (!this.talking.has(who) || dir === 'up' || body.angle !== 0 || Math.floor(this.time.now / 130) % 2) return;
+    const x = body.x + (dir === 'right' ? 5 : dir === 'left' ? -5 : 0);
+    m.fillStyle(0x2a1810).fillRect(x - 3, body.y - 26, 6, 5);
+    m.fillStyle(0xb0484f).fillRect(x - 2, body.y - 23, 4, 2);
   }
 
   private drawFrame(c: Phaser.GameObjects.Container) {
@@ -733,7 +766,15 @@ export class HouseScene extends Phaser.Scene {
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
       this.pose(c, p.action, p.grid_x, p.grid_y);
-      if (p.action === 'walk') this.time.delayedCall(220, () => c?.active && (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'))));
+      if (p.action === 'walk') {
+        const posedAt = c.getData('posedAt');
+        // stand still if no further step arrives
+        this.time.delayedCall(450, () => {
+          if (!c?.active || c.getData('posedAt') !== posedAt) return;
+          (c.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, c.getData('cfg'))).setFlipX(false);
+          c.setData('dir', 'down');
+        });
+      }
     }
     this.remoteContainers.forEach((c, id) => {
       if (!seen.has(id)) {
@@ -906,7 +947,7 @@ export class HouseScene extends Phaser.Scene {
     const viewers = [this.localConfig, ...this.remotes.slice(0, 1).map((p) => p.config)];
     viewers.forEach((cfg, i) => {
       const a = this.buildAvatarContainer(cfg ?? this.localConfig, i > 0);
-      (a.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, cfg ?? this.localConfig, 0, true));
+      (a.list[0] as Phaser.GameObjects.Image).setTexture(sprite(this, cfg ?? this.localConfig, 0, 'back'));
       this.avatarCopies.set(i ? this.remotes[0].peerId : 'me', a);
       a.setScale(u * 0.25).setPosition(cx + (i === 0 ? -9 : 9) * u, height - 8 * u);
       c.add(a);
