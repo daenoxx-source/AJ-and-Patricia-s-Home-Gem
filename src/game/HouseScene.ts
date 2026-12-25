@@ -120,6 +120,9 @@ export class HouseScene extends Phaser.Scene {
 
   private buildMode = false;
   private isDaytime = true;
+  private userZoom = 1;
+  private lighting = true;
+  private shade?: Phaser.GameObjects.Graphics;
   private isReady = false;
   private floorGraphics?: Phaser.GameObjects.Graphics;
   private labelsLayer?: Phaser.GameObjects.Container;
@@ -276,6 +279,7 @@ export class HouseScene extends Phaser.Scene {
     this.updateInteraction();
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
+    this.followPlayer();
     this.drawLucyPose();
     this.updateBowl();
     this.drawAmbience();
@@ -492,7 +496,9 @@ export class HouseScene extends Phaser.Scene {
     const light = (x: number, y: number, r: number, strength: number) => {
       for (let i = 3; i > 0; i--) g.fillStyle(0xffa54a, strength).fillCircle(x, y, (r * i) / 3);
     };
-    for (const f of this.furniture) {
+    this.drawShade();
+    if (!this.lighting) g.clear();
+    for (const f of this.lighting ? this.furniture : []) {
       const x = f.grid_x * T, y = f.grid_y * T;
       if (f.item_type === 'fireplace') light(x + 48, y + 52, 80 * flicker, 0.05);
       else if (!this.isDaytime && (f.item_type === 'lamp' || f.item_type === 'sconce')) light(x + 16, y + 4, 62, 0.05);
@@ -1183,6 +1189,49 @@ export class HouseScene extends Phaser.Scene {
     if (dx || dy) this.wasdCooldown = Math.min(this.wasdCooldown, 0);
   }
 
+  public setView(zoom: number, lighting: boolean) {
+    const changed = zoom !== this.userZoom;
+    this.userZoom = zoom;
+    this.lighting = lighting;
+    if (changed && this.isReady && !this.cinema) this.fitCamera();
+  }
+
+  /** when zoomed in, keep the player in view without scrolling past the house */
+  private followPlayer() {
+    const c = this.playerContainer;
+    if (!c || this.cinema || this.overview || this.userZoom <= 1) return;
+    const cam = this.cameras.main;
+    const keep = (at: number, view: number, size: number) =>
+      view >= size ? size / 2 : Phaser.Math.Clamp(at, view / 2, size - view / 2);
+    cam.panEffect.reset();
+    cam.centerOn(
+      keep(c.x, cam.width / cam.zoom, GRID_COLS * T),
+      keep(c.y, cam.height / cam.zoom, GRID_ROWS * T)
+    );
+  }
+
+  /** slow tint that follows the Dumaguete clock */
+  private drawShade() {
+    this.shade ??= this.add.graphics().setDepth(59);
+    const g = this.shade.clear();
+    if (!this.lighting) return;
+    const now = new Date();
+    const hour = (now.getUTCHours() + 8 + now.getUTCMinutes() / 60) % 24;
+    // [hour, colour, strength]
+    const keys = [
+      [0, 0x14204a, 0.32], [5, 0x14204a, 0.32], [7, 0xffc27a, 0.08], [10, 0xffc27a, 0],
+      [15, 0xff9a4a, 0], [17.5, 0xff8a3c, 0.12], [19.5, 0x14204a, 0.26], [24, 0x14204a, 0.32],
+    ];
+    const i = keys.findIndex((k) => k[0] > hour);
+    const [a, b] = [keys[i - 1], keys[i]];
+    const t = (hour - a[0]) / (b[0] - a[0]);
+    const mix = Phaser.Display.Color.Interpolate.ColorWithColor(
+      Phaser.Display.Color.ValueToColor(a[1]), Phaser.Display.Color.ValueToColor(b[1]), 100, t * 100
+    );
+    g.fillStyle(Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b), a[2] + (b[2] - a[2]) * t);
+    g.fillRect(0, 0, GRID_COLS * T, GRID_ROWS * T);
+  }
+
   public toggleMap() {
     this.overview = !this.overview;
     this.fitCamera();
@@ -1297,8 +1346,8 @@ export class HouseScene extends Phaser.Scene {
       const y0 = all ? 0 : (z.minY - 2) * T - 16;
       const w = all ? GRID_COLS * T : (z.maxX - z.minX + 1) * T + 32;
       const h = all ? GRID_ROWS * T : (z.maxY - z.minY + 3) * T + 32;
-      cam.pan(x0 + w / 2, y0 + h / 2, 350, 'Sine.easeInOut', true);
-      cam.zoomTo(Math.min(width / w, height / h) * 0.92, 350, 'Sine.easeInOut', true);
+      if (this.overview || this.userZoom <= 1) cam.pan(x0 + w / 2, y0 + h / 2, 350, 'Sine.easeInOut', true);
+      cam.zoomTo(Math.min(width / w, height / h) * 0.92 * (this.overview ? 1 : this.userZoom), 350, 'Sine.easeInOut', true);
       return;
     }
     if (!this.beforeCinema) {
