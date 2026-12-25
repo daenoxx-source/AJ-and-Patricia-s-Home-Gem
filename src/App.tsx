@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   AvatarConfig,
+  BookProgress,
   Dir,
   FurnitureItem,
   PetState,
@@ -33,6 +34,8 @@ import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
+import { BookReader, loadLocalBookProgress, Rect, saveLocalBookProgress } from './components/BookReader';
+import { TableGamesModal } from './components/TableGamesModal';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
@@ -145,6 +148,10 @@ export default function App() {
   const [inCall, setInCall] = useState(false);
   const [gait, setGait] = useState('walk');
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
+  const [bookOpen, setBookOpen] = useState(false);
+  const [bookBounds, setBookBounds] = useState<Rect | null>(null);
+  const [bookProgress, setBookProgress] = useState<BookProgress>(() => loadLocalBookProgress());
+  const [gamesOpen, setGamesOpen] = useState(false);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [actionMenu, setActionMenu] = useState<{
     item: FurnitureItem;
@@ -404,8 +411,17 @@ export default function App() {
           });
           return;
         }
+        if (item.item_type === 'coffee_table' && item.room === 'living') {
+          setGamesOpen(true);
+          scene.doAction('game');
+          return;
+        }
         if (item.item_type === 'bookshelf_classics') {
-          setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
+          if (item.room === 'library') {
+            scene.doAction('read');
+          } else {
+            setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
+          }
           return;
         }
         if (item.item_type === 'cinema_screen') {
@@ -414,6 +430,11 @@ export default function App() {
           return;
         }
         setActionMenu({ item, x, y });
+      },
+      onBookOpen: (open, bounds) => {
+        setBookOpen(open);
+        if (bounds) setBookBounds(bounds);
+        else if (!open) setBookBounds(null);
       },
       onBuildSelect: (item) => setSelectedBuildItem(item),
       onReady: () => {
@@ -564,8 +585,24 @@ export default function App() {
     petState,
     furniture,
     spotifyUrl,
+    bookProgress,
     stats,
   });
+
+  // Keep book reader bounds aligned with the fireplace/library red-outlined area on resize
+  useEffect(() => {
+    if (!bookOpen) return;
+    const sync = () => {
+      const b = sceneRef.current?.getLibraryBookBounds();
+      if (b) setBookBounds(b);
+    };
+    window.addEventListener('resize', sync);
+    const id = window.setInterval(sync, 500);
+    return () => {
+      window.removeEventListener('resize', sync);
+      window.clearInterval(id);
+    };
+  }, [bookOpen]);
 
   // Auto-save progress to the player's personal code whenever key progress changes
   useEffect(() => {
@@ -576,7 +613,7 @@ export default function App() {
     }, 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, stats]);
+  }, [playerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
 
   const handleSaveProgress = () => {
     const code = normalizePlayerCode(playerCode);
@@ -609,6 +646,10 @@ export default function App() {
     if (loaded.petState) setPetState(loaded.petState);
     if (loaded.furniture && loaded.furniture.length > 0) setFurniture(loaded.furniture);
     if (loaded.spotifyUrl) setSpotifyUrl(loaded.spotifyUrl);
+    if (loaded.bookProgress) {
+      setBookProgress(loaded.bookProgress);
+      saveLocalBookProgress(loaded.bookProgress);
+    }
     if (loaded.position) savedPosRef.current = loaded.position;
     setStats(loaded.stats);
     setProgressStatus(`Loaded (${loaded.stats.timesPetted} pets, ${loaded.stats.timesFed} feeds)`);
@@ -766,6 +807,11 @@ export default function App() {
         event: 'spotify',
         payload: { url: spotifyUrl, open: true },
       });
+    } else if (kind === 'game') {
+      setGamesOpen(true);
+      if (scene.doAction('game')) {
+        setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
+      }
     } else if (kind === 'gait') {
       const gaits = ['walk', 'run', 'sneak', 'tired'];
       const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
@@ -1350,6 +1396,20 @@ export default function App() {
           </form>
         )}
       </div>
+
+      <BookReader
+        open={bookOpen && currentRoom === 'library'}
+        bounds={bookBounds}
+        progress={bookProgress}
+        onChangeProgress={setBookProgress}
+        onClose={() => setBookOpen(false)}
+      />
+
+      <TableGamesModal
+        open={gamesOpen}
+        playerName={avatar.name}
+        onClose={() => setGamesOpen(false)}
+      />
 
       <SpotifyPlayer
         open={spotifyOpen}

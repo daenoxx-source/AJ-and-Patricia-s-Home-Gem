@@ -326,12 +326,61 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       if (t > 600) hearts(1);
       break;
     }
+    case 'dance': {
+      // Lively multi-beat solo dance: rhythmic bounce, side-step, sway, arm pumps, notes & sparkles
+      const phase = t / 190;
+      const groove = Math.sin(phase);
+      const bounce = Math.abs(Math.sin(phase));
+      const beat = Math.floor(t / 380) % 4;
+      body.x = groove * 5.5;
+      body.y = 10 - bounce * 5.5;
+      body.setAngle(groove * 9);
+      body.setFlipX(beat === 2);
+      if (!away) {
+        const leftArmUp = beat % 2 === 0;
+        hand(-12 + groove * 2, leftArmUp ? -24 - bounce * 4 : -8);
+        hand(9 + groove * 2, leftArmUp ? -8 : -24 - bounce * 4);
+      }
+      // Subtle floor groove shadow ring & celebratory sparkles + music notes
+      px(0xffd84a, -10 + groove * 4, 15, 4, 2, 0.35 + bounce * 0.35);
+      px(0x5eead4, 6 + groove * 4, 15, 4, 2, 0.35 + bounce * 0.35);
+      for (let i = 0; i < 3; i++) {
+        const sp = (t / 700 + i / 3) % 1;
+        const sx = Math.sin(sp * Math.PI * 2 + i * 2.1) * 18;
+        const sy = -18 - sp * 28;
+        px(i % 2 === 0 ? 0xffd84a : 0xf472b6, sx, sy, 3, 3, 1 - sp);
+      }
+      notes(3);
+      break;
+    }
     case 'duet': {
-      const beat = Math.floor(t / 420) % 4;
-      body.x = beat === 1 ? -3 : beat === 3 ? 3 : 0;
-      body.y = 10 - (beat % 2) * 3;
-      hand(pairSide > 0 ? 9 + body.x : -13 + body.x, -12);
+      // Synchronized couple dance: smooth waltz/swing sway, gentle dip, joined hands, twirl accent & hearts + notes
+      const phase = t / 300;
+      const sway = Math.sin(phase) * 5;
+      const stepBounce = Math.abs(Math.sin(phase * 2));
+      const twirl = (t % 3800) > 3150;
+      const twirlTilt = twirl ? Math.sin(((t % 3800) - 3150) / 650 * Math.PI) * 18 : 0;
+
+      body.x = pairSide * 2 * settle + sway;
+      body.y = 10 - stepBounce * 4.5;
+      body.setAngle(Math.sin(phase) * 7 + pairSide * twirlTilt * 0.6);
+
+      // Joined hand reaching toward partner + graceful raised outer arm
+      const innerX = pairSide > 0 ? 10 : -14;
+      const outerX = pairSide > 0 ? -13 : 9;
+      hand(innerX + sway, -12 - stepBounce * 2);
+      hand(outerX + sway, twirl ? -26 - stepBounce * 3 : -18 + Math.cos(phase) * 4);
+
+      // Warm golden floor glow & floating notes + hearts
+      px(0xffd84a, body.x - 9, 15, 18, 2, 0.25 + stepBounce * 0.2);
+      for (let i = 0; i < 3; i++) {
+        const sp = (t / 900 + i / 3) % 1;
+        const sx = pairSide * 4 + Math.sin(sp * Math.PI * 2 + i * 2) * 16;
+        const sy = -16 - sp * 30;
+        px(i === 0 ? 0xffd84a : i === 1 ? 0x5eead4 : 0xf472b6, sx, sy, 3, 3, 1 - sp);
+      }
       notes(2);
+      if (t > 400) hearts(2);
       break;
     }
     case 'hug': {

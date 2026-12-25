@@ -114,7 +114,7 @@ export function ActionPanel({
   );
 }
 
-/** the few things within reach, floating over the character */
+/** the few things within reach, floating tightly beside the character */
 export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
   const near = context.busy
     ? ['getup']
@@ -123,13 +123,13 @@ export function ActionBubble({ context, onAction }: { context: Context; onAction
   return (
     <div
       id="action-bubble"
-      className="absolute z-20 flex flex-col gap-1 w-[128px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden"
+      className="absolute z-20 flex flex-col gap-0.5 w-fit max-w-[116px] p-0.5 rounded-lg border-[1.5px] border-[#2a1810] bg-[#fff3d6]/95 shadow-md empty:hidden"
     >
       {visible.map((kind) => (
         <button
           key={kind}
           type="button"
-          className="min-h-[32px] px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300"
+          className="px-2 py-0.5 rounded-md text-[10.5px] leading-tight font-mono font-medium text-[#2a1810] whitespace-nowrap hover:bg-amber-300/90 transition-colors"
           onClick={(e) => {
             e.currentTarget.blur();
             onAction(kind);

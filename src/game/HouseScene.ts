@@ -14,6 +14,7 @@ import {
   RoomId,
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
+import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
@@ -22,7 +23,7 @@ export type SnapMode = 'free' | 'fine' | 'grid';
 
 export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 /** actions that end by themselves, in ms */
-const DURATION: Partial<Record<PlayerAction, number>> = { hug: 5000, kiss: 4000, nap: 25000, pet: 3500 };
+const DURATION: Partial<Record<PlayerAction, number>> = { hug: 5000, kiss: 4000, nap: 25000, pet: 3500, dance: 5200 };
 const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read'];
 
 export interface Context {
@@ -59,6 +60,7 @@ export interface HouseSceneCallbacks {
   onContext: (context: Context) => void;
   onReady: () => void;
   onJump: () => void;
+  onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
 }
 
 const T = 32;
@@ -813,20 +815,70 @@ export class HouseScene extends Phaser.Scene {
     return Math.abs(this.lucyPos.x - h.x) + Math.abs(this.lucyPos.y - h.y) <= range;
   }
 
+  /** Screen-space rect matching the red-outlined reading area in the fireplace/library room */
+  public getLibraryBookBounds(): { left: number; top: number; width: number; height: number } | null {
+    if (!this.cameras?.main) return null;
+    const cam = this.cameras.main;
+    // Grid coords matching the right side of the library from the reference screenshot (fireplace, rug, gramophone, right bookshelf)
+    const gx0 = 13.55;
+    const gy0 = 1.45;
+    const gx1 = 18.85;
+    const gy1 = 10.25;
+    const left = (gx0 * T - cam.worldView.x) * cam.zoom;
+    const top = (gy0 * T - cam.worldView.y) * cam.zoom;
+    const right = (gx1 * T - cam.worldView.x) * cam.zoom;
+    const bottom = (gy1 * T - cam.worldView.y) * cam.zoom;
+    const w = Math.max(220, right - left);
+    const h = Math.max(220, bottom - top);
+    return {
+      left: Math.round(left),
+      top: Math.round(top),
+      width: Math.round(w),
+      height: Math.round(h),
+    };
+  }
+
   private placeMenu() {
     const el = document.getElementById('action-bubble');
     const c = this.playerContainer;
     if (!el || !c) return;
     const cam = this.cameras.main;
-    // beside the head: to the right, or to the left when the right edge is too close
+    // beside the head: choose left or right so it never blocks the other player, Lucy, or the screen edge
     const head = (c.x - cam.worldView.x) * cam.zoom;
-    const y = (c.y - 36 - cam.worldView.y) * cam.zoom;
-    const gap = 20 * cam.zoom;
-    // never cover whoever is being petted or fed
+    const y = (c.y - 34 - cam.worldView.y) * cam.zoom;
+    const gap = Math.max(16, 18 * cam.zoom);
+    const bw = el.offsetWidth || 88;
+    const bh = el.offsetHeight || 28;
+
     const catRight = (this.localAction === 'pet' || this.localAction === 'feed') && this.face !== 'left';
-    const fits = !catRight && head + gap + el.offsetWidth < this.scale.width - 90;
-    el.style.left = `${Math.max(8, fits ? head + gap : head - gap - el.offsetWidth)}px`;
-    el.style.top = `${Phaser.Math.Clamp(y - 20, 8, Math.max(8, this.scale.height - el.offsetHeight - 8))}px`;
+    const catLeft = (this.localAction === 'pet' || this.localAction === 'feed') && this.face === 'left';
+
+    // Check if the other player is directly to our right or left
+    const partnerObj = this.remoteContainers.values().next().value as Phaser.GameObjects.Container | undefined;
+    let blockRight = false;
+    let blockLeft = false;
+    if (partnerObj) {
+      const px = (partnerObj.x - cam.worldView.x) * cam.zoom;
+      const py = (partnerObj.y - cam.worldView.y) * cam.zoom;
+      if (Math.abs(py - y) < 110) {
+        if (px >= head && px - head < bw + gap + 36) blockRight = true;
+        if (px < head && head - px < bw + gap + 36) blockLeft = true;
+      }
+    }
+
+    const fitsRight = head + gap + bw < this.scale.width - 84;
+    const fitsLeft = head - gap - bw > 8;
+
+    let goRight = fitsRight;
+    if (catRight || blockRight) {
+      goRight = fitsLeft ? false : fitsRight;
+    } else if (catLeft || blockLeft) {
+      goRight = fitsRight ? true : !fitsLeft;
+    }
+
+    const targetLeft = goRight ? head + gap : head - gap - bw;
+    el.style.left = `${Phaser.Math.Clamp(targetLeft, 8, Math.max(8, this.scale.width - bw - 8))}px`;
+    el.style.top = `${Phaser.Math.Clamp(y - 12, 8, Math.max(8, this.scale.height - bh - 8))}px`;
   }
 
   private checkNearby() {
@@ -897,6 +949,15 @@ export class HouseScene extends Phaser.Scene {
     this.syncPlayerPosition();
     this.report();
     this.enter(Math.round(from.x), Math.round(from.y));
+    if (kind === 'read' && this.detectRoom(Math.round(x), Math.round(y)) === 'library') {
+      // Wait one beat for camera pan to settle, then report exact screen bounds
+      this.callbacks?.onBookOpen?.(true, this.getLibraryBookBounds());
+      this.time.delayedCall(400, () => {
+        if (this.localAction === 'read' && this.lastRoom === 'library') {
+          this.callbacks?.onBookOpen?.(true, this.getLibraryBookBounds());
+        }
+      });
+    }
   }
 
   /** walk to the right piece of furniture and use it */
@@ -932,6 +993,7 @@ export class HouseScene extends Phaser.Scene {
   /** stand up from whatever we are doing */
   public stand() {
     if (!this.standPos) return;
+    if (this.localAction === 'read') this.callbacks?.onBookOpen?.(false, null);
     this.localPos = this.standPos;
     this.standPos = undefined;
     this.localAction = 'idle';
@@ -1172,13 +1234,49 @@ export class HouseScene extends Phaser.Scene {
     this.stand_(c, dir);
   }
 
+  /** Applies the exact styled sprites.png texture (or cached customized canvas texture) matching the Lobby preview */
+  private applyBodyTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): boolean {
+    const frameName = this.characterFrame(cfg, action, dir, step);
+    if (!frameName || !this.textures.exists('sprites')) {
+      const seated = SEATED.includes(action);
+      const asleep = action === 'lie' || action === 'nap';
+      const side = dir === 'left' || dir === 'right';
+      const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
+      body.setTexture(sprite(this, cfg, step, view)).setFlipX(dir === 'left').setScale(0.5);
+      return false;
+    }
+    if (isDefaultLook(cfg)) {
+      body.setTexture('sprites', frameName).setFlipX(false).setScale(0.43);
+      return true;
+    }
+    const key = avatarRenderKey(cfg, frameName);
+    if (!this.textures.exists(key)) {
+      const sheetImg = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+      const tex = this.textures.createCanvas(key, 102, 154);
+      if (tex) {
+        const ctx = tex.getContext();
+        const draw = () => {
+          renderStyledSprite(ctx, sheetImg, frameName, cfg, () => {
+            renderStyledSprite(ctx, sheetImg, frameName, cfg);
+            tex.refresh();
+          });
+          tex.refresh();
+        };
+        draw();
+      }
+    }
+    if (this.textures.exists(key)) {
+      body.setTexture(key).setFlipX(false).setScale(0.43);
+      return true;
+    }
+    body.setTexture('sprites', frameName).setFlipX(false).setScale(0.43);
+    return true;
+  }
+
   /** standing still and facing a way, in the sheet art when there is some */
   private stand_(c: Phaser.GameObjects.Container, dir: Dir) {
     const body = c.list[0] as Phaser.GameObjects.Image;
-    const art = this.characterFrame(c.getData('cfg'), 'idle', dir, 0);
-    const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
-    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
-    else body.setTexture(sprite(this, c.getData('cfg'), 0, view)).setFlipX(dir === 'left').setScale(0.5);
+    this.applyBodyTexture(body, c.getData('cfg'), 'idle', dir, 0);
   }
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
@@ -1242,21 +1340,15 @@ export class HouseScene extends Phaser.Scene {
     body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
     if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
-    const seated = SEATED.includes(action);
-    const asleep = action === 'lie' || action === 'nap';
-    const side = dir === 'left' || dir === 'right';
-    const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
-    const art = this.characterFrame(c.getData('cfg'), action, dir, step);
-    if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
-    else body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left').setScale(0.5);
+    this.applyBodyTexture(body, c.getData('cfg'), action, dir, step);
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
   }
 
-  /** AJ's or Patricia's sheet art; undefined keeps the drawn character (face photo) */
+  /** AJ's or Patricia's sheet art frame name */
   private characterFrame(cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): string | undefined {
-    if (!this.textures.exists('sprites') || cfg.faceDataUrl || cfg.facePublicUrl) return undefined;
-    const who = cfg.name.trim().toLowerCase().startsWith('p') ? 'pat' : 'aj';
+    if (!this.textures.exists('sprites')) return undefined;
+    const who = whoFromConfig(cfg);
     if (action === 'lie' || action === 'nap') return `${who}_sleep`;
     if (action === 'pet' || action === 'feed') {
       if (dir === 'left') return `${who}_crouchleft`;
@@ -1269,7 +1361,7 @@ export class HouseScene extends Phaser.Scene {
     if (action === 'wave') return `${who}_wave`;
     if (action === 'read') return `${who}_read`;
     if (action === 'sip') return `${who}_mug`;
-    if (action === 'listen') return `${who}_${dir === 'up' ? 'up' : 'down'}`;
+    if (action === 'listen' || action === 'dance' || action === 'duet') return `${who}_${dir === 'up' ? 'up' : 'down'}`;
     return `${who}_${dir}${step === 2 ? '2' : ''}`;
   }
 
@@ -1309,13 +1401,7 @@ export class HouseScene extends Phaser.Scene {
     if (action === 'walk') {
       const dir = (c.getData('dir') ?? 'down') as Dir;
       const step = 1 + (Math.floor(this.time.now / 140) % 2);
-      const art = this.characterFrame(c.getData('cfg'), 'walk', dir, step);
-      if (art && body.texture.key === 'sprites') {
-        body.setFrame(art);
-      } else {
-        const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
-        body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
-      }
+      this.applyBodyTexture(body, c.getData('cfg'), 'walk', dir, step);
       // Subtle walking bounce
       body.setY(10 - (step === 2 ? 1.5 : 0));
       return;
@@ -1333,8 +1419,7 @@ export class HouseScene extends Phaser.Scene {
         dir = liveDir;
         this.face = liveDir;
         c.setData('dir', liveDir);
-        const art = this.characterFrame(c.getData('cfg'), 'pet', liveDir, 0);
-        if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
+        this.applyBodyTexture(body, c.getData('cfg'), 'pet', liveDir, 0);
       }
     } else if (c === this.playerContainer && action === 'feed') {
       const bowl = this.furniture.find((f) => f.item_type === 'bowls');
@@ -1344,14 +1429,13 @@ export class HouseScene extends Phaser.Scene {
           dir = liveDir;
           this.face = liveDir;
           c.setData('dir', liveDir);
-          const art = this.characterFrame(c.getData('cfg'), 'feed', liveDir, 0);
-          if (art) body.setTexture('sprites', art).setFlipX(false).setScale(0.43);
+          this.applyBodyTexture(body, c.getData('cfg'), 'feed', liveDir, 0);
         }
       }
     }
-    animate(g, body, action, this.time.now - c.getData('since'), dir);
+    animate(g, body, action, this.time.now - (c.getData('since') ?? 0), dir);
     // sheet art sits with its hips on the cushion rather than standing on it
-    if (body.texture.key === 'sprites' && SEATED.includes(action)) body.y += 8;
+    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_')) && SEATED.includes(action)) body.y += 8;
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
@@ -1650,8 +1734,24 @@ export class HouseScene extends Phaser.Scene {
     if (['clap', 'cheer', 'point', 'stretch', 'shrug', 'laugh', 'love', 'sad', 'wow', 'shy'].includes(kind)) this.gesture(c, kind);
     if (posed && moves) return;
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
-    if (kind === 'dance')
-      this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(c.getData('dir') === 'left') });
+    if (kind === 'dance') {
+      c.setData({ action: 'dance', since: this.time.now });
+      if (!peerId) {
+        this.localAction = 'dance';
+        this.actionSince = this.time.now;
+        this.syncPlayerPosition();
+        this.report();
+      }
+      this.time.delayedCall(5200, () => {
+        if (!c.active || c.getData('action') !== 'dance') return;
+        c.setData('action', 'idle');
+        body.setFlipX(false).setAngle(0).setPosition(0, 10);
+        if (!peerId && this.localAction === 'dance') {
+          this.localAction = 'idle';
+          this.report();
+        }
+      });
+    }
     if (kind === 'wave') {
       const hand = this.add.text(12, -34, '👋', { fontSize: '14px' }).setOrigin(0.5, 1);
       c.add(hand);

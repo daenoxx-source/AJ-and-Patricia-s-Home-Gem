@@ -36,6 +36,9 @@ export interface AvatarConfig {
   hairColor: string;
   shirtColor: string;
   pantsColor: string;
+  jacketColor?: string;
+  shoeColor?: string;
+  outfitStyle?: 'default' | 'casual' | 'cozy' | 'dress' | 'hoodie';
   hairStyle?: 'short' | 'long' | 'ponytail' | 'bun' | 'curly' | 'spiky';
   eyeColor?: string;
   glasses?: boolean;
@@ -43,6 +46,14 @@ export interface AvatarConfig {
   dress?: boolean;
   faceDataUrl?: string;
   facePublicUrl?: string;
+}
+
+export interface BookProgress {
+  bookId: string;
+  chapterIndex: number;
+  pageIndex: number;
+  fontSize?: 'sm' | 'md' | 'lg';
+  updatedAt: string;
 }
 
 export interface FurnitureItem {
@@ -106,5 +117,6 @@ export interface PlayerProgress {
   petState?: PetState;
   furniture?: FurnitureItem[];
   spotifyUrl?: string;
+  bookProgress?: BookProgress;
   stats: PlayerStats;
 }

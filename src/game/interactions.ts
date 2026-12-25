@@ -46,7 +46,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
   ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
   ['listen', 'Play Spotify', ['console']],
-  ['game', 'Play games', ['console', 'tv']],
+  ['game', 'Play games', ['coffee_table', 'console', 'tv']],
   ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
 ];
 
