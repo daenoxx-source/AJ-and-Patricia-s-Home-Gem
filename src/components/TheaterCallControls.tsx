@@ -418,33 +418,38 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
         signaling: pc.signalingState,
       });
 
-      switch (pc.connectionState) {
-        case 'connected':
-          clearTimers();
-          callMeta.current.retries = 0;
-          setStatus('Connected');
-          applyTracks();
-          break;
+      const conn = pc.connectionState;
+      const ice = pc.iceConnectionState;
 
-        case 'connecting':
-        case 'new':
-          setStatus('Connecting…');
-          break;
-
-        case 'disconnected':
-          setStatus('Reconnecting…');
-          break;
-
-        case 'failed':
-          handleConnectionFailure(call);
-          break;
-
-        case 'closed':
-          if (callRef.current === call) {
-            setStatus('Call disconnected');
-          }
-          break;
+      if (conn === 'connected' || ice === 'connected' || ice === 'completed') {
+        clearTimers();
+        callMeta.current.retries = 0;
+        setStatus('Connected');
+        applyTracks();
+        return;
       }
+
+      if (conn === 'failed' || ice === 'failed') {
+        handleConnectionFailure(call);
+        return;
+      }
+
+      if (conn === 'disconnected' || ice === 'disconnected') {
+        setStatus('Reconnecting…');
+        try {
+          pc.restartIce?.();
+        } catch {}
+        return;
+      }
+
+      if (conn === 'closed' || ice === 'closed') {
+        if (callRef.current === call) {
+          setStatus('Call disconnected');
+        }
+        return;
+      }
+
+      setStatus('Connecting…');
     };
 
     pc.addEventListener('connectionstatechange', update);
@@ -452,27 +457,36 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
     update();
 
-    // Avoid leaving the UI stuck indefinitely.
+    // Avoid leaving the UI stuck indefinitely on connecting.
     connectionTimer.current = window.setTimeout(() => {
       if (
         callRef.current === call &&
-        pc.connectionState !== 'connected'
+        pc.connectionState !== 'connected' &&
+        pc.iceConnectionState !== 'connected' &&
+        pc.iceConnectionState !== 'completed'
       ) {
         console.warn('[CALL] Connection timed out:', {
           connection: pc.connectionState,
           ice: pc.iceConnectionState,
         });
 
-        if (
-          pc.connectionState === 'failed' ||
-          pc.iceConnectionState === 'failed'
-        ) {
-          handleConnectionFailure(call);
-        } else {
-          setStatus('Still connecting. Check your network.');
-        }
+        try {
+          pc.restartIce?.();
+        } catch {}
+
+        setStatus('Retrying via relay…');
+        window.setTimeout(() => {
+          if (
+            callRef.current === call &&
+            pc.connectionState !== 'connected' &&
+            pc.iceConnectionState !== 'connected' &&
+            pc.iceConnectionState !== 'completed'
+          ) {
+            handleConnectionFailure(call);
+          }
+        }, 6000);
       }
-    }, 30000);
+    }, 15000);
   };
 
   const adopt = (call: MediaConnection, outgoing: boolean) => {
@@ -851,13 +865,50 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
   useEffect(() => {
     console.log('[CALL] Initializing PeerJS:', myPeerId);
 
+    const envTurnUrl = import.meta.env.VITE_TURN_URL as string | undefined;
+    const envTurnUser = import.meta.env.VITE_TURN_USERNAME as string | undefined;
+    const envTurnCred = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined;
+
+    const iceServers: RTCIceServer[] = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      // Public TURN relays so international calls (e.g. Dumaguete <-> Sydney) traverse strict NAT/CGNAT
+      {
+        urls: 'turn:openrelay.metered.ca:80',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+      {
+        urls: 'turns:openrelay.metered.ca:443?transport=tcp',
+        username: 'openrelayproject',
+        credential: 'openrelayproject',
+      },
+    ];
+
+    if (envTurnUrl && envTurnUser && envTurnCred) {
+      iceServers.push({
+        urls: envTurnUrl,
+        username: envTurnUser,
+        credential: envTurnCred,
+      });
+    }
+
     const peer = new Peer(myPeerId, {
       debug: 2,
       config: {
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-        ],
+        iceServers,
+        iceCandidatePoolSize: 10,
       },
     });
 
