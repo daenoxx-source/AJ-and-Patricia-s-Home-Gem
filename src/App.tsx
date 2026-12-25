@@ -430,7 +430,7 @@ export default function App() {
       <header className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none z-20">
         <div className="pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
           <span className="text-xs sm:text-sm font-bold text-amber-100">
-            Welcome to our Cozy Home — AJ &amp; Patricia, together always.
+            Welcome to our Cozy House - AJ &amp; Patricia&apos;s
           </span>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">
             {offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
