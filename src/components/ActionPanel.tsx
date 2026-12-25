@@ -116,15 +116,14 @@ export function ActionPanel({
 
 /** the few things within reach, floating over the character */
 export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
-  const [page, setPage] = useState(0);
   const near = context.busy
     ? ['getup']
-    : [...(context.partner ? ['hug', 'wave'] : []), ...context.near];
-  const { pages, at, visible } = paged(near, page);
+    : [...context.near, ...(context.close ? ['hug', 'wave'] : [])];
+  const visible = near.slice(0, 2);
   return (
     <div
       id="action-bubble"
-      className="absolute z-20 -translate-x-1/2 -translate-y-full flex flex-col gap-1 w-[128px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden"
+      className="absolute z-20 flex flex-col gap-1 w-[128px] p-1.5 rounded-2xl border-2 border-[#2a1810] bg-[#fff3d6] shadow-lg empty:hidden"
     >
       {visible.map((kind) => (
         <button
@@ -139,15 +138,6 @@ export function ActionBubble({ context, onAction }: { context: Context; onAction
           {LABELS[kind] ?? kind}
         </button>
       ))}
-      {pages > 1 && (
-        <button
-          type="button"
-          className="min-h-[28px] rounded-lg text-[11px] font-mono text-[#2a1810]/70 border-t border-[#2a1810]/20"
-          onClick={() => setPage(at + 1)}
-        >
-          More {at + 1}/{pages}
-        </button>
-      )}
     </div>
   );
 }
