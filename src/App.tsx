@@ -27,6 +27,8 @@ import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
 
+const MAX_PLAYERS = 2;
+
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [roomCode, setRoomCode] = useState('COZY-2P');
@@ -72,6 +74,21 @@ export default function App() {
   latestRef.current = { avatar, petState, currentRoom, furniture };
 
   const theaterStreamRef = useRef<MediaStream | null>(null);
+  const inHouseRef = useRef(inHouse);
+  inHouseRef.current = inHouse;
+  const subscribedRef = useRef(false);
+
+  // Only people who are actually inside the house count toward the room limit
+  const enterPresence = () => {
+    void channelRef.current?.track({
+      peerId: myPeerId,
+      config: latestRef.current.avatar,
+      room: latestRef.current.currentRoom,
+      grid_x: 22,
+      grid_y: 20,
+      action: 'idle' as PlayerAction,
+    });
+  };
 
   const remotePeerIds = useMemo(
     () => remotePlayers.map((p) => p.peerId).filter(Boolean),
@@ -112,7 +129,7 @@ export default function App() {
         }
       });
 
-    const channel = supabase.channel(`room:${roomCode}`, {
+    const channel = supabase.channel(`room:${roomCode.trim()}`, {
       config: { presence: { key: myPeerId } },
     });
 
@@ -122,12 +139,11 @@ export default function App() {
         const others: PlayerPresenceState[] = [];
         Object.entries(state).forEach(([key, metas]) => {
           if (key === myPeerId) return;
-          const latest = (metas as unknown as PlayerPresenceState[])[0];
+          const latest = (metas as unknown as PlayerPresenceState[]).slice(-1)[0];
           if (latest) others.push(latest);
         });
-        const slice = others.slice(0, 1);
-        setRemotePlayers(slice);
-        sceneRef.current?.updateRemotePlayers(slice);
+        setRemotePlayers(others);
+        sceneRef.current?.updateRemotePlayers(others.slice(0, MAX_PLAYERS - 1));
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload?.peerId !== myPeerId && payload?.text) {
@@ -156,25 +172,27 @@ export default function App() {
           sceneRef.current?.showLucyLove();
         }
       })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            peerId: myPeerId,
-            config: latestRef.current.avatar,
-            room: latestRef.current.currentRoom,
-            grid_x: 22,
-            grid_y: 20,
-            action: 'idle' as PlayerAction,
-          });
-        }
+      .subscribe((status) => {
+        subscribedRef.current = status === 'SUBSCRIBED';
+        if (status === 'SUBSCRIBED' && inHouseRef.current) enterPresence();
       });
 
     channelRef.current = channel;
     return () => {
-      channel.unsubscribe();
+      subscribedRef.current = false;
       channelRef.current = null;
+      setRemotePlayers([]);
+      void supabase.removeChannel(channel);
     };
   }, [roomCode, myPeerId]);
+
+  // Join the player list on entering the house, leave it on returning to the lobby
+  useEffect(() => {
+    if (!subscribedRef.current) return;
+    if (inHouse) enterPresence();
+    else void channelRef.current?.untrack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inHouse]);
 
   // Phaser boot
   useEffect(() => {
@@ -266,6 +284,7 @@ export default function App() {
 
     scene.setAvatarConfig(avatar);
     scene.setFurniture(furniture);
+    scene.updateRemotePlayers(remotePlayers.slice(0, MAX_PLAYERS - 1));
     scene.setDaytime(getWorldTimeState().isDaytime);
     if (theaterStreamRef.current) {
       scene.setTheaterStream(theaterStreamRef.current);
@@ -335,7 +354,7 @@ export default function App() {
         onChangeAvatar={setAvatar}
         roomCode={roomCode}
         onChangeRoomCode={setRoomCode}
-        connectedPlayers={remotePlayers.length + 1}
+        connectedPlayers={remotePlayers.length}
         onEnterHouse={() => setInHouse(true)}
       />
     );
@@ -392,7 +411,7 @@ export default function App() {
           </button>
         ))}
         {ACTIVITIES.filter(([kind]) => nearby.includes(kind)).map(([kind, label]) => (
-          <button key={kind} type="button" className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300" onClick={(e) => { e.currentTarget.blur(); move(kind); }}>
+          <button key={kind} type="button" className="px-2 py-1 rounded-lg text-xs font-mono text-[#2a1810] hover:bg-amber-300" onClick={(e) => { e.currentTarget.blur(); sceneRef.current?.doAction(kind); }}>
             {label}
           </button>
         ))}
