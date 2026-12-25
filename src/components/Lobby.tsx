@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { drawAvatar } from '../game/pixelArt';
 import { DoorOpen, Upload, Users } from 'lucide-react';
 import { AvatarConfig } from '../types/game';
-import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
+import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { HeaderWallClock } from './HeaderWallClock';
 
 interface LobbyProps {
@@ -14,8 +15,23 @@ interface LobbyProps {
 }
 
 const SKIN_TONES = ['#f8d5c2', '#f1c27d', '#e0ac69', '#c68642', '#8d5524'];
-const HAIR_COLORS = ['#2b1d16', '#6f4e37', '#d4a373', '#9b2226', '#4a4e69'];
-const SHIRT_COLORS = ['#f4a261', '#e76f51', '#2a9d8f', '#e9c46a', '#6d597a'];
+const HAIR_COLORS = ['#111111', '#2b1d16', '#6f4e37', '#d4a373', '#f2d16b', '#9b2226', '#d87ca6', '#b9b9b9'];
+const PANTS_COLORS = ['#2b2d42', '#3f5f8a', '#6b4f3a', '#111111', '#d9cbb0'];
+const EYE_COLORS = ['#2a1810', '#6f4e37', '#2f6690', '#3f7d4a', '#6b6b6b'];
+const HAIR_STYLES = ['short', 'long', 'ponytail', 'bun', 'curly', 'spiky'] as const;
+const SHIRT_COLORS = ['#f4a261', '#e76f51', '#2a9d8f', '#e9c46a', '#6d597a', '#d9577a', '#3a5a9b', '#f4ead2'];
+
+/** middle (median) colour of an area, so that stray pixels don't skew it */
+function sample(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const d = ctx.getImageData(x, y, w, h).data;
+  const hex = [0, 1, 2].map((channel) => {
+    const values: number[] = [];
+    for (let i = channel; i < d.length; i += 4) values.push(d[i]);
+    values.sort((a, b) => a - b);
+    return values[values.length >> 1].toString(16).padStart(2, '0');
+  });
+  return `#${hex.join('')}`;
+}
 
 export const Lobby: React.FC<LobbyProps> = ({
   avatar,
@@ -26,6 +42,14 @@ export const Lobby: React.FC<LobbyProps> = ({
   onEnterHouse,
 }) => {
   const [uploading, setUploading] = useState(false);
+  const preview = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const ctx = preview.current?.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, 64, 128);
+    drawAvatar(ctx, avatar);
+  }, [avatar]);
 
   const handleFaceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -45,28 +69,25 @@ export const Lobby: React.FC<LobbyProps> = ({
       });
 
       const canvas = document.createElement('canvas');
-      const size = 24;
+      const size = 40;
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, 0, 0, size, size);
+      // crop the middle square so the face isn't stretched
+      const side = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
       const pixelatedDataUrl = canvas.toDataURL('image/png');
 
-      let facePublicUrl: string | undefined;
-      if (isSupabaseConfigured) {
-        const path = `faces/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-        const { error } = await supabase.storage.from('avatars').upload(path, file, { upsert: true });
-        if (!error) {
-          const { data } = supabase.storage.from('avatars').getPublicUrl(path);
-          facePublicUrl = data.publicUrl;
-        }
-      }
-
+      // the photo stays on this device; only the small pixel face is shared with your partner
       onChangeAvatar({
         ...avatar,
         faceDataUrl: pixelatedDataUrl,
-        facePublicUrl,
+        facePublicUrl: undefined,
+        // starting colours taken from a head-and-shoulders photo; adjust below if needed
+        hairColor: sample(ctx, 12, 1, 16, 6),
+        skinTone: sample(ctx, 14, 19, 12, 8),
+        shirtColor: sample(ctx, 8, 35, 24, 5),
       });
     } finally {
       setUploading(false);
@@ -76,7 +97,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   const roomFull = connectedPlayers >= 2;
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-b from-[#2b193d] via-[#7c4d35] to-[#d99b52] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
+    <div className="h-[100dvh] w-full bg-gradient-to-b from-[#2b193d] via-[#7c4d35] to-[#d99b52] flex flex-col justify-between p-4 sm:p-6 overflow-y-auto">
       <header className="flex flex-wrap items-center justify-between gap-3 bg-[#1e1b18]/85 border border-amber-300/30 rounded-2xl px-4 py-3">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-amber-100 tracking-wide">
@@ -124,14 +145,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
           <div className="flex items-center gap-4">
             <div className="w-20 h-20 rounded-2xl border-2 border-amber-400 bg-[#2b2623] flex items-center justify-center overflow-hidden shrink-0">
-              {avatar.faceDataUrl ? (
-                <img src={avatar.faceDataUrl} alt="Pixel face" className="w-full h-full object-cover pixel-canvas" />
-              ) : (
-                <div
-                  className="w-12 h-12 rounded-full border-2 border-amber-950"
-                  style={{ backgroundColor: avatar.skinTone }}
-                />
-              )}
+              <canvas ref={preview} width={64} height={128} aria-label="Your character" className="h-[72px] w-9 pixel-canvas" />
             </div>
             <div className="flex-1 space-y-2">
               <input
@@ -146,48 +160,67 @@ export const Lobby: React.FC<LobbyProps> = ({
                 {uploading ? 'Pixelating...' : 'Upload Face Photo'}
                 <input type="file" accept="image/*" onChange={handleFaceUpload} className="hidden" />
               </label>
+              {avatar.faceDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => onChangeAvatar({ ...avatar, faceDataUrl: undefined, facePublicUrl: undefined })}
+                  className="ml-2 text-xs font-mono text-amber-200 underline"
+                >
+                  Remove photo
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 text-xs font-mono">
-            <div>
-              <div className="text-amber-300/80 mb-1">Skin</div>
-              <div className="flex gap-1.5">
-                {SKIN_TONES.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => onChangeAvatar({ ...avatar, skinTone: c })}
-                    className={`w-6 h-6 rounded-full border-2 ${avatar.skinTone === c ? 'border-white scale-110' : 'border-transparent'}`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
+          <div className="space-y-2 text-xs font-mono">
+            {(
+              [
+                ['Skin', 'skinTone', SKIN_TONES],
+                ['Hair', 'hairColor', HAIR_COLORS],
+                ['Eyes', 'eyeColor', EYE_COLORS],
+                ['Top', 'shirtColor', SHIRT_COLORS],
+                ['Pants', 'pantsColor', PANTS_COLORS],
+              ] as const
+            ).map(([label, field, colors]) => (
+              <div key={field} className="flex items-center gap-2">
+                <span className="w-12 shrink-0 text-amber-300/80">{label}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {colors.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-label={`${label} ${c}`}
+                      onClick={() => onChangeAvatar({ ...avatar, [field]: c })}
+                      className={`w-6 h-6 rounded-full border-2 ${avatar[field] === c ? 'border-white scale-110' : 'border-white/20'}`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
               </div>
+            ))}
+            <div className="flex flex-wrap gap-1.5">
+              {HAIR_STYLES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onChangeAvatar({ ...avatar, hairStyle: s })}
+                  className={`px-2 py-1 rounded-lg capitalize ${(avatar.hairStyle ?? 'short') === s ? 'bg-amber-500 text-[#1e1b18]' : 'bg-amber-500/20 text-amber-200'}`}
+                >
+                  {s}
+                </button>
+              ))}
             </div>
-            <div>
-              <div className="text-amber-300/80 mb-1">Hair</div>
-              <div className="flex gap-1.5">
-                {HAIR_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => onChangeAvatar({ ...avatar, hairColor: c })}
-                    className={`w-6 h-6 rounded-full border-2 ${avatar.hairColor === c ? 'border-white scale-110' : 'border-transparent'}`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div>
-              <div className="text-amber-300/80 mb-1">Outfit</div>
-              <div className="flex gap-1.5">
-                {SHIRT_COLORS.map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => onChangeAvatar({ ...avatar, shirtColor: c })}
-                    className={`w-6 h-6 rounded-full border-2 ${avatar.shirtColor === c ? 'border-white scale-110' : 'border-transparent'}`}
-                    style={{ backgroundColor: c }}
-                  />
-                ))}
-              </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(['glasses', 'beard', 'dress'] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => onChangeAvatar({ ...avatar, [k]: !avatar[k] })}
+                  className={`px-2 py-1 rounded-lg capitalize ${avatar[k] ? 'bg-amber-500 text-[#1e1b18]' : 'bg-amber-500/20 text-amber-200'}`}
+                >
+                  {k}
+                </button>
+              ))}
             </div>
           </div>
 
