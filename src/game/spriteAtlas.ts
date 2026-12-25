@@ -89,4 +89,13 @@ export const SPRITE_ATLAS: Record<string, [number, number, number, number]> = {
   pat_sitright: [0, 1616, 100, 148],
   pat_sitleft: [102, 1616, 100, 148],
   pat_sleep: [204, 1616, 101, 148],
+  aj_sitfront: [0, 1766, 67, 129],
+  aj_crouchright: [69, 1766, 94, 150],
+  aj_crouchleft: [165, 1766, 96, 151],
+  pat_sitfront: [263, 1766, 71, 127],
+  pat_crouchright: [336, 1766, 100, 148],
+  pat_crouchleft: [438, 1766, 100, 148],
+  walnut_console: [540, 1766, 224, 297],
+  gramophone: [766, 1766, 186, 293],
+  radio: [0, 2065, 173, 229],
 };

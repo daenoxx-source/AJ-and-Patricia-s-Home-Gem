@@ -613,7 +613,9 @@ export class HouseScene extends Phaser.Scene {
     const head = (c.x - cam.worldView.x) * cam.zoom;
     const y = (c.y - 36 - cam.worldView.y) * cam.zoom;
     const gap = 20 * cam.zoom;
-    const fits = head + gap + el.offsetWidth < this.scale.width - 90;
+    // never cover whoever is being petted or fed
+    const catRight = (this.localAction === 'pet' || this.localAction === 'feed') && this.face !== 'left';
+    const fits = !catRight && head + gap + el.offsetWidth < this.scale.width - 90;
     el.style.left = `${Math.max(8, fits ? head + gap : head - gap - el.offsetWidth)}px`;
     el.style.top = `${Phaser.Math.Clamp(y - 20, 8, Math.max(8, this.scale.height - el.offsetHeight - 8))}px`;
   }
@@ -993,6 +995,8 @@ export class HouseScene extends Phaser.Scene {
     }
     body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
     if (action !== 'walk') body.x = 0;
+    // work with the hands is shown from the front, so it isn't hidden behind the body
+    if (['cook', 'wash', 'write', 'game', 'popcorn', 'water', 'tidy', 'sip'].includes(action) && !SEATED.includes(action)) dir = 'down';
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
     const seated = SEATED.includes(action);
     const asleep = action === 'lie' || action === 'nap';
@@ -1010,9 +1014,10 @@ export class HouseScene extends Phaser.Scene {
     if (!this.textures.exists('sprites') || cfg.faceDataUrl || cfg.facePublicUrl) return undefined;
     const who = cfg.name.trim().toLowerCase().startsWith('p') ? 'pat' : 'aj';
     if (action === 'lie' || action === 'nap') return `${who}_sleep`;
+    if (action === 'pet' || action === 'feed') return `${who}_crouch${dir === 'left' ? 'left' : 'right'}`;
     if (SEATED.includes(action) && dir === 'up') return `${who}_sitback`;
     if (SEATED.includes(action) && dir !== 'down') return `${who}_sit${dir}`;
-    if (SEATED.includes(action)) return `${who}_${String(action) === 'read' ? 'read' : 'mug'}`;
+    if (SEATED.includes(action)) return `${who}_sitfront`;
     if (action === 'wave') return `${who}_wave`;
     return `${who}_${dir}${step === 2 ? '2' : ''}`;
   }
@@ -1056,6 +1061,8 @@ export class HouseScene extends Phaser.Scene {
       return;
     }
     animate(g, body, action, this.time.now - c.getData('since'), c.getData('dir') ?? 'down');
+    // sheet art sits with its hips on the cushion rather than standing on it
+    if (body.texture.key === 'sprites' && SEATED.includes(action)) body.y += 8;
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
@@ -1684,7 +1691,6 @@ export class HouseScene extends Phaser.Scene {
       bookshelf_classics: 'bookshelf',
       reading_chair: 'armchair_leather',
       theater_seat: 'armchair',
-      console: 'record_player',
       side_table: 'lamp_table',
       island: 'counter',
       stool: 'ottoman',
@@ -1693,6 +1699,7 @@ export class HouseScene extends Phaser.Scene {
       rack: 'shelf',
       rug: item.room === ('bathroom' as string) ? 'bathmat' : 'rug',
     };
+    if (type === 'console') renamed.console = item.id.includes('gramophone') ? 'gramophone' : item.id.includes('radio') ? 'radio' : 'walnut_console';
     const name = renamed[type] ?? type;
     // every other bookshelf and painting gets the second design
     const odd = (item.grid_x + item.grid_y) % 2 === 1;

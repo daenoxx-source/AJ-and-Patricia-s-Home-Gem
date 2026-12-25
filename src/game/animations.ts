@@ -140,8 +140,17 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     case 'game': px(0x2a1810, -9, -6, 18, 8); px(0xc0392b, -6, -4, 3, 3); px(0x8cc7d8, 3, -4, 3, 3); hand(-12, -5 - step(140)); hand(8, -5 - step(170)); break;
     case 'sip': { const up = step(1200); const y = up ? -18 : -5; px(0xf4ead2, 2, y, 8, 8); hand(8, y + 2); rise(0xffffff, 3, y - 2, 2, 8, 12); break; }
     case 'tidy': px(0x3f6b8a, -12 + step(400) * 14, -12, 10, 7); hand(-12 + step(400) * 14, -8); break;
-    case 'feed': px(0xbd6a45, 6, -10, 10, 12); for (let i = 0; i < 4; i++) px(0x8a5530, 17 + i, -2 + ((t / 9 + i * 6) % 14), 3, 3); break;
-    case 'pet': body.setAngle(14); hand(10 + step(220) * 5, -3); hearts(2); break;
+    case 'pet': case 'feed': {
+      // crouched down, one hand stroking back and forth
+      const to = face === 'left' ? -1 : 1;
+      const stroke = Math.sin(t / 160);
+      body.y = 10 + Math.max(0, stroke);
+      g.setPosition(0, 0);
+      hand(to * (15 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
+      if (kind === 'pet') hearts(2);
+      else for (let i = 0; i < 4; i++) px(0x8a5530, to * (18 + i), -2 + ((t / 9 + i * 6) % 12), 3, 3);
+      break;
+    }
     case 'hold':
       body.x = side * 2 * settle;
       hand(left ? 8 : -13, -8);
