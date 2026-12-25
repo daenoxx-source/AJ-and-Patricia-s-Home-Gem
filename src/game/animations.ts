@@ -6,7 +6,10 @@ type G = Phaser.GameObjects.Graphics;
  * Draws one frame of an action. Container space: head y -34..-16, torso -16..0, legs 0..10.
  * t = ms since the action began; left = this character is on the left of the pair.
  */
-export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: number, left: boolean) {
+export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: number, face: string) {
+  const left = face === 'right'; // in a pair, the one on the left looks right
+  const away = face === 'up';
+  g.setPosition(face === 'left' ? -6 : face === 'right' ? 6 : 0, 0);
   const px = (c: number, x: number, y: number, w: number, h: number, a = 1) => g.fillStyle(c, a).fillRect(Math.round(x), Math.round(y), w, h);
   const step = (ms: number, n = 2) => Math.floor(t / ms) % n;
   const rise = (c: number, n: number, y: number, size: number, spread = 24, height = 24) => {
@@ -34,8 +37,17 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
   const side = left ? 1 : -1;
 
   body.setPosition(0, 10).setAngle(0);
+  // seen from behind, things held in front are hidden: only the arms show
+  if (away && ['sit', 'watch', 'eat', 'read', 'sip'].includes(kind)) {
+    if (kind === 'sit') body.y = 4 + 6 * settle;
+    if (kind === 'watch' && t % 6000 < 900) body.y = 10 - step(110) * 2;
+    if (kind === 'eat' || kind === 'sip') hand(8, step(600) ? -18 : -8);
+    if (kind === 'read') { hand(-13, -8); hand(8, -8); }
+    return;
+  }
+  if (kind === 'hug' || kind === 'kiss' || kind === 'cuddle' || kind === 'hold' || kind === 'duet') g.setPosition(0, 0);
   switch (kind) {
-    case 'sit': body.y = 4 + 6 * settle; px(0xb06a75, -11, 3, 22, 9); break;
+    case 'sit': body.y = 4 + 6 * settle; if (face === 'down') px(0xb06a75, -11, 3, 22, 9); break;
     case 'lie':
       body.setAngle((1 - settle) * 30);
       px(0xc9818a, -18, -14 + step(900), 36, 44); px(0xf4ead2, -18, -16 + step(900), 36, 6);
@@ -130,6 +142,19 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     case 'tidy': px(0x3f6b8a, -12 + step(400) * 14, -12, 10, 7); hand(-12 + step(400) * 14, -8); break;
     case 'feed': px(0xbd6a45, 6, -10, 10, 12); for (let i = 0; i < 4; i++) px(0x8a5530, 17 + i, -2 + ((t / 9 + i * 6) % 14), 3, 3); break;
     case 'pet': body.setAngle(14); hand(10 + step(220) * 5, -3); hearts(2); break;
+    case 'hold':
+      body.x = side * 2 * settle;
+      hand(left ? 8 : -13, -8);
+      if (t > 600) hearts(1);
+      break;
+    case 'duet': {
+      const beat = Math.floor(t / 420) % 4;
+      body.x = beat === 1 ? -3 : beat === 3 ? 3 : 0;
+      body.y = 10 - (beat % 2) * 3;
+      hand(left ? 9 + body.x : -14 + body.x, -12);
+      for (let i = 0; i < 2; i++) { const p = (t / 1400 + i / 2) % 1; px(0xffd84a, side * 6 + i * 6, -40 - p * 18, 3, 8, 1 - p); px(0xffd84a, side * 6 + i * 6 - 3, -34 - p * 18, 5, 4, 1 - p); }
+      break;
+    }
     case 'hug':
       body.x = side * 3 * settle;
       px(0x2e1a12, left ? 2 : -18, -11, 16, 5); px(0xe8b088, left ? 14 : -18, -11, 4, 5);

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS, SIZES } from '../data/defaultHouse';
+import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
 import {
   AvatarConfig,
+  Dir,
   FurnitureItem,
   PetState,
   PlayerAction,
@@ -11,46 +12,46 @@ import {
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { animate } from './animations';
 import { findPathAStar, GridPoint } from './pathfinding';
+import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
+
+export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
+/** actions that end by themselves, in ms */
+const DURATION: Partial<Record<PlayerAction, number>> = { hug: 5000, kiss: 4000, nap: 25000, pet: 3500 };
+const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read'];
+
+export interface Context {
+  /** actions for things within reach */
+  near: string[];
+  /** actions possible in this room */
+  room: string[];
+  /** sitting, lying or busy with something: can get up */
+  busy: boolean;
+  partner: boolean;
+}
+
+export interface LucyState {
+  x: number;
+  y: number;
+  path: GridPoint[];
+  pose: string;
+}
 
 export interface HouseSceneCallbacks {
   onSelectFurniture: (item: FurnitureItem, screenX: number, screenY: number) => void;
   onPetLucy: () => void;
   onCarry: (item: string) => void;
-  onMovePlayer: (x: number, y: number, action: PlayerAction) => void;
+  onMovePlayer: (x: number, y: number, action: PlayerAction, face: Dir, spot: string) => void;
+  onCouple: (kind: PlayerAction, side: number) => void;
+  onLucy: (lucy: LucyState) => void;
+  onCinema: (open: boolean) => void;
   onFurnitureMoved: (item: FurnitureItem) => void;
   onRoomChange: (room: RoomId) => void;
-  onNearby: (actions: string[]) => void;
+  onContext: (context: Context) => void;
+  onReady: () => void;
   onJump: () => void;
 }
 
 const T = 32;
-/** kind, label, furniture it needs, icon shown over the head */
-export const ACTIVITIES: [PlayerAction, string, string[]][] = [
-  ['eat', 'Eat', ['fridge', 'dining_table', 'island']],
-  ['read', 'Read', ['bookshelf_classics']],
-  ['warm', 'Warm hands', ['fireplace']],
-  ['log', 'Add log', ['fireplace']],
-  ['watch', 'Watch TV', ['sofa']],
-  ['nap', 'Nap', ['sofa', 'reading_chair']],
-  ['bathe', 'Take a bath', ['bathtub']],
-  ['shower', 'Shower', ['bathtub']],
-  ['toilet', 'Use toilet', ['toilet']],
-  ['wash', 'Wash up', ['sink', 'basin']],
-  ['sweep', 'Sweep', ['rug']],
-  ['water', 'Water plant', ['plant', 'tall_plant']],
-  ['feed', 'Feed Lucy', []],
-  ['popcorn', 'Get popcorn', ['popcorn_stand']],
-  ['write', 'Write', ['desk']],
-  ['admire', 'Admire art', ['painting']],
-  ['time', 'Check time', ['clock']],
-  ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
-  ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
-  ['game', 'Play games', ['console', 'tv', 'tv_stand']],
-  ['sip', 'Have a drink', ['coffee_table', 'side_table']],
-  ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
-];
-const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
-
 const THEATER_STREAM_KEY = 'theater_stream_tex';
 const THEATER_VIDEO_W = 1280;
 const THEATER_VIDEO_H = 720;
@@ -143,7 +144,17 @@ export class HouseScene extends Phaser.Scene {
 
   private standPos?: GridPoint;
   private nearby = '';
-  private feedGoal = false;
+  /** what to do when the current walk ends */
+  private goal?: () => void;
+  private face: Dir = 'down';
+  private spotId = '';
+  private selfId = '';
+  private actionSince = 0;
+  private partnerJoined = false;
+  private spotCache = new Map<PlayerAction, Spot[]>();
+  private lucyLeader = true;
+  private lucyHeld = 0;
+  private sofaBacks: Phaser.GameObjects.Graphics[] = [];
   private gait = 'walk';
   private carry = '';
 
@@ -180,6 +191,11 @@ export class HouseScene extends Phaser.Scene {
       g.fillStyle(0x2a1810).fillRect(-8, -12, 16, 11).fillStyle(color[carry] ?? 0xb9804a).fillRect(-6, -10, 12, 7);
     }
     if (c.getData('action') !== 'idle' || this.tweens.isTweening(body)) return;
+    const other = c === this.playerContainer ? this.remoteContainers.values().next().value : this.playerContainer;
+    if (other && Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) < T * 2.2) {
+      this.turn(c, toward(c, other));
+      return;
+    }
     const still = this.time.now - (c.getData('movedAt') ?? 0);
     if (still < 9000) return;
     const dir = ['down', 'left', 'down', 'right'][Math.floor(still / 2500) % 4];
@@ -228,7 +244,7 @@ export class HouseScene extends Phaser.Scene {
     this.layoutTheaterScreen();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.rightButtonDown() || this.cinema) return;
+      if (pointer.rightButtonDown() || this.cinema || this.buildMode) return;
 
       if (this.lucyContainer) {
         const l = this.lucyContainer;
@@ -248,6 +264,7 @@ export class HouseScene extends Phaser.Scene {
       this.syncLucyPosition();
       this.layoutTheaterScreen();
     });
+    this.callbacks?.onReady();
   }
 
   update(_time: number, delta: number) {
@@ -256,6 +273,7 @@ export class HouseScene extends Phaser.Scene {
     this.updateTheaterVideoFrame();
     if (!this.cinema) this.handleWasd(delta);
     this.stepPlayerAlongPath(delta);
+    this.updateInteraction();
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
     this.drawLucyPose();
@@ -274,10 +292,10 @@ export class HouseScene extends Phaser.Scene {
     this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawFire();
     this.drawClocks();
-    if (this.localAction === 'walk' && !this.localPath.length && this.wasdCooldown < -80) {
+    if (this.localAction === 'walk' && !this.localPath.length && !this.goal && this.wasdCooldown < -80) {
       this.localAction = 'idle';
       this.syncPlayerPosition();
-      this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
+      this.report();
     }
     if (this.playerContainer && this.localAction === 'walk') this.syncPlayerPosition();
   }
@@ -463,22 +481,6 @@ export class HouseScene extends Phaser.Scene {
     });
   }
 
-  private nearPartner() {
-    const p = this.remotes[0];
-    return !!p && Math.abs(p.grid_x - this.localPos.x) + Math.abs(p.grid_y - this.localPos.y) <= 2.5;
-  }
-
-  private placeMenu() {
-    const el = document.getElementById('action-bubble');
-    const c = this.playerContainer;
-    if (!el || !c) return;
-    const cam = this.cameras.main;
-    const x = (c.x - cam.worldView.x) * cam.zoom;
-    const y = (c.y - 40 - cam.worldView.y) * cam.zoom;
-    el.style.left = `${Phaser.Math.Clamp(x, 130, this.scale.width - 130)}px`;
-    el.style.top = `${Math.max(y, el.offsetHeight + 8)}px`;
-  }
-
   private ambience?: Phaser.GameObjects.Graphics;
   private lucyFx?: Phaser.GameObjects.Graphics;
 
@@ -553,108 +555,263 @@ export class HouseScene extends Phaser.Scene {
     });
   }
 
-  private checkNearby() {
-    const list: string[] = [];
-    if (!this.cinema) {
-      if (Math.abs(this.lucyPos.x - this.localPos.x) + Math.abs(this.lucyPos.y - this.localPos.y) <= 2.5) list.push('pet');
-      if (this.near(SEATS)) list.push('sit');
-      if (this.near(['bed'])) list.push('lie');
-      if (this.near(['stove'])) list.push('cook');
-      for (const [kind, , types] of ACTIVITIES)
-        if (kind !== 'feed' && this.near(types)) list.push(kind);
-      if (this.carry) list.push('put');
-      else if (this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter'])) list.push('pick');
-      if (this.nearPartner()) list.push('hug', 'cuddle', 'kiss');
-    }
-    if (list.join() === this.nearby) return;
-    this.nearby = list.join();
-    this.callbacks?.onNearby(list);
+  // ─── Interactions ───────────────────────────────────────────
+
+  private spots(kind: PlayerAction) {
+    let list = this.spotCache.get(kind);
+    if (!list) this.spotCache.set(kind, (list = spotsFor(kind, this.furniture)));
+    return list;
   }
 
-  /** side 1 = the partner who was asked */
-  public doAction(kind: PlayerAction, side?: number): boolean {
-    if (this.cinema) return false;
-    const couple = kind === 'hug' || kind === 'kiss' || kind === 'cuddle';
-    const i = side ?? (this.remotes.some((p) => p.action === kind) ? 1 : 0);
-    const here = this.standPos ?? this.localPos;
-    let spot: number[] = [this.localPos.x, this.localPos.y];
-    if (couple) {
-      const p = this.remotes[0];
-      if (!p) return false;
-      if (!i) spot = [p.grid_x - 0.45, p.grid_y];
-    } else if (kind !== 'pet' && kind !== 'feed' && kind !== 'sweep' && kind !== 'floor') {
-      const types =
-        kind === 'sit' ? SEATS : kind === 'lie' ? ['bed'] : kind === 'cook' ? ['stove'] : ACTIVITIES.find((a) => a[0] === kind)?.[2];
-      const f = types && this.near(types);
-      if (!f) return false;
-      const [w, h] = this.size(f);
-      const seated = kind === 'sit' || kind === 'nap' || kind === 'watch';
-      if (kind === 'lie') spot = [f.grid_x + (i ? w - 1.35 : 0.35), f.grid_y + 1.1];
-      else if (kind === 'bathe' || kind === 'shower') spot = [f.grid_x + 1, f.grid_y + 0.4];
-      else if (kind === 'toilet') spot = [f.grid_x, f.grid_y];
-      else if (kind === 'warm' || kind === 'log') spot = [f.grid_x + 1, f.grid_y + 2];
-      else if (seated && f.item_type === 'sofa' && f.room === 'library') spot = [f.grid_x + 0.4, f.grid_y + (i ? 1.6 : 0.5)];
-      else if (seated && f.item_type === 'sofa') spot = [f.grid_x + (i ? w - 1.6 : 0.6), f.grid_y + 0.3];
-      else if (seated) spot = [f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.1];
-      else {
-        // stand on the free tile beside the item that is closest to us
-        let best = Infinity;
-        for (let x = f.grid_x - 1; x <= f.grid_x + w; x++)
-          for (let y = f.grid_y - 1; y <= f.grid_y + h; y++) {
-            const d = Math.abs(x - here.x) + Math.abs(y - here.y);
-            if (d < best && this.isWalkable(x, y)) [best, spot] = [d, [x, y]];
-          }
+  private here() {
+    return this.standPos ?? this.localPos;
+  }
+
+  private partner() {
+    return this.remotes[0];
+  }
+
+  private nearPartner(range = 3) {
+    const p = this.partner();
+    const h = this.here();
+    return !!p && Math.abs(p.grid_x - h.x) + Math.abs(p.grid_y - h.y) <= range;
+  }
+
+  private nearLucy() {
+    const h = this.here();
+    return Math.abs(this.lucyPos.x - h.x) + Math.abs(this.lucyPos.y - h.y) <= 2.5;
+  }
+
+  private placeMenu() {
+    const el = document.getElementById('action-bubble');
+    const c = this.playerContainer;
+    if (!el || !c) return;
+    const cam = this.cameras.main;
+    const x = (c.x - cam.worldView.x) * cam.zoom;
+    const y = (c.y - 40 - cam.worldView.y) * cam.zoom;
+    el.style.left = `${Phaser.Math.Clamp(x, 130, this.scale.width - 130)}px`;
+    el.style.top = `${Math.max(y, el.offsetHeight + 8)}px`;
+  }
+
+  private checkNearby() {
+    const context: Context = { near: [], room: [], busy: false, partner: false };
+    if (!this.cinema) {
+      const here = this.here();
+      context.busy = !!this.standPos;
+      context.partner = this.nearPartner();
+      if (this.nearLucy()) context.near.push('pet', 'feed');
+      for (const [kind] of ACTIVITIES) {
+        const spots = this.spots(kind).filter((s) => s.item.room === this.lastRoom);
+        if (!spots.length) continue;
+        context.room.push(kind);
+        if (spots.some((s) => s.approach.some((a) => Math.abs(a.x - here.x) + Math.abs(a.y - here.y) <= 1))) context.near.push(kind);
       }
+      if (this.lastRoom === 'living') context.room.push('pet', 'feed');
+      if (this.carry) context.near.push('put');
+      else if (this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter'])) context.near.push('pick');
     }
-    this.standPos ??= this.localPos;
+    const key = JSON.stringify(context);
+    if (key === this.nearby) return;
+    this.nearby = key;
+    this.callbacks?.onContext(context);
+  }
+
+  /** tell the partner where we are and what we are doing */
+  private report() {
+    this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction, this.face, this.spotId);
+  }
+
+  private say(text: string) {
+    this.setBubble(text);
+  }
+
+  private cancelGoal() {
+    this.goal = undefined;
     this.localPath = [];
-    this.feedGoal = false;
-    this.localPos = { x: spot[0], y: spot[1] };
+  }
+
+  /** walk somewhere, then run `then`. Cancelled by the arrows or another action */
+  private walkTo(path: GridPoint[], then: () => void) {
+    this.localPath = path.slice();
+    this.goal = then;
+    if (path.length) {
+      this.localAction = 'walk';
+      this.moveTimer = 0;
+    } else this.finishWalk();
+  }
+
+  private finishWalk() {
+    const then = this.goal;
+    this.goal = undefined;
+    then?.();
+  }
+
+  /** start a pose at a spot; `from` is where we return to when we get up */
+  private settle(kind: PlayerAction, x: number, y: number, face: Dir, spot: string, from: GridPoint) {
+    this.standPos = from;
+    this.localPos = { x, y };
     this.localAction = kind;
+    this.face = face;
+    this.spotId = spot;
+    this.actionSince = this.time.now;
+    this.partnerJoined = false;
     this.playerContainer?.setData('since', this.time.now);
     this.syncPlayerPosition();
-    this.callbacks?.onMovePlayer(spot[0], spot[1], kind);
-    this.enter(Math.round(spot[0]), Math.round(spot[1]));
-    if (kind === 'feed') this.startBowlFill();
+    this.report();
+    this.enter(Math.round(from.x), Math.round(from.y));
+  }
+
+  /** walk to the right piece of furniture and use it */
+  public doAction(kind: PlayerAction): boolean {
+    if (this.cinema) return false;
+    if (kind === 'floor') {
+      this.stand();
+      this.cancelGoal();
+      this.settle('floor', this.localPos.x, this.localPos.y, 'down', '', this.localPos);
+      return true;
+    }
+    if (COUPLE.includes(kind)) return this.startCouple(kind);
+    this.stand();
+    this.cancelGoal();
+    const choice = pickSpot(this.spots(kind), this.localPos, this.lastRoom, this.furniture, this.remotes);
+    if (typeof choice === 'string') {
+      this.say(choice === 'taken' ? "That spot is taken" : choice === 'unreachable' ? "I can't get there" : "Nothing for that here");
+      return false;
+    }
+    const { spot, stand, path } = choice;
+    this.walkTo(path, () => {
+      // the partner may have taken it, or it may have moved, while we walked
+      if (isTaken(spot, this.remotes)) {
+        this.localAction = 'idle';
+        if (!this.doAction(kind)) this.report();
+        return;
+      }
+      this.settle(kind, spot.x, spot.y, spot.face, spot.id, stand);
+    });
     return true;
+  }
+
+  /** stand up from whatever we are doing */
+  public stand() {
+    if (!this.standPos) return;
+    this.localPos = this.standPos;
+    this.standPos = undefined;
+    this.localAction = 'idle';
+    this.spotId = '';
+    this.syncPlayerPosition();
+    this.report();
+  }
+
+  public getUp() {
+    this.cancelGoal();
+    this.stand();
+  }
+
+  private updateInteraction() {
+    const kind = this.localAction;
+    const age = this.time.now - this.actionSince;
+    if (!this.standPos) return;
+    if (DURATION[kind] && age > DURATION[kind]!) return this.stand();
+    if (COUPLE.includes(kind)) {
+      const p = this.partner();
+      if (!p) return this.stand();
+      if (p.action === kind) this.partnerJoined = true;
+      else if (this.partnerJoined || age > 6000) this.stand();
+    }
+  }
+
+  // ─── Together ───────────────────────────────────────────────
+
+  private startCouple(kind: PlayerAction): boolean {
+    const p = this.partner();
+    if (!p) {
+      this.say("They're not here yet");
+      return false;
+    }
+    if (p.spot || !['idle', 'wave', 'dance'].includes(p.action)) {
+      this.say(p.action === 'walk' ? 'Wait for them to stop' : 'Wait until they are free');
+      return false;
+    }
+    this.stand();
+    this.cancelGoal();
+    const walkable = makeWalkable(this.furniture);
+    const px = Math.round(p.grid_x);
+    const py = Math.round(p.grid_y);
+    // stand just left or right of them
+    const options = [-1, 1]
+      .filter((side) => walkable(px + side, py))
+      .map((side) => {
+        const at = this.localPos.x === px + side && this.localPos.y === py;
+        return { side, at, path: at ? [] : findPathAStar(this.localPos, { x: px + side, y: py }, walkable, 2000) };
+      })
+      .filter((o) => o.at || o.path.length)
+      .sort((a, b) => a.path.length - b.path.length);
+    const best = options[0];
+    if (!best) {
+      this.say("There's no room next to them");
+      return false;
+    }
+    this.walkTo(best.path, () => {
+      const now = this.partner();
+      if (!now || Math.round(now.grid_x) !== px || Math.round(now.grid_y) !== py || now.spot) {
+        this.localAction = 'idle';
+        this.syncPlayerPosition();
+        this.report();
+        this.say('They moved');
+        return;
+      }
+      const from = this.localPos;
+      this.settle(kind, px + best.side * 0.65, py, best.side < 0 ? 'right' : 'left', '', from);
+      this.callbacks?.onCouple(kind, best.side);
+    });
+    return true;
+  }
+
+  /** the partner asked; `side` is where they stand (-1 left of us, 1 right) */
+  public joinCouple(kind: PlayerAction, side: number) {
+    if (this.cinema || !COUPLE.includes(kind)) return;
+    // busy on furniture or walking somewhere: leave them be
+    if (this.spotId || this.goal || this.localPath.length || this.localAction === 'walk') return;
+    this.stand();
+    const from = this.localPos;
+    this.settle(kind, from.x + side * 0.1, from.y, side < 0 ? 'left' : 'right', '', from);
+  }
+
+  // ─── Lucy ───────────────────────────────────────────────────
+
+  private besideTiles(at: GridPoint) {
+    const walkable = makeWalkable(this.furniture);
+    return [[-1, 0], [1, 0], [0, -1], [0, 1]]
+      .map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
+      .filter((t) => walkable(t.x, t.y))
+      .map((t) => {
+        const here = t.x === this.localPos.x && t.y === this.localPos.y;
+        return { ...t, here, path: here ? [] : findPathAStar(this.localPos, t, walkable, 2000) };
+      })
+      .filter((t) => t.here || t.path.length)
+      .sort((a, b) => a.path.length - b.path.length);
   }
 
   /** walk to the cat bowl, then pour until it is full. Returns a message if it can't */
   public feedLucy(): string | null {
     if (this.cinema) return null;
     if (this.bowlStart !== undefined) return this.bowlFull ? "Lucy's bowl is full!" : 'Already filling it';
-    const spots = this.bowlSpots();
-    if (!spots.length) return "I can't reach a cat bowl";
     this.stand();
-    const goal = spots[0];
-    this.localPath = goal.path;
-    this.feedGoal = true;
-    if (goal.path.length) {
-      this.localAction = 'walk';
-      this.moveTimer = 0;
-    } else this.arriveAtBowl();
-    return null;
-  }
-
-  /** reachable tiles beside the bowl, nearest to the player first */
-  private bowlSpots(): { x: number; y: number; path: GridPoint[] }[] {
+    this.cancelGoal();
     const bowl = this.furniture.find((f) => f.item_type === 'bowls');
-    if (!bowl) return [];
-    const [w, h] = this.size(bowl);
-    const out: { x: number; y: number; path: GridPoint[] }[] = [];
-    for (let x = bowl.grid_x - 1; x <= bowl.grid_x + w; x++)
-      for (let y = bowl.grid_y - 1; y <= bowl.grid_y + h; y++) {
-        if (!this.isWalkable(x, y)) continue;
-        const here = x === this.localPos.x && y === this.localPos.y;
-        const path = here ? [] : findPathAStar(this.localPos, { x, y }, this.isWalkable);
-        if (here || path.length) out.push({ x, y, path });
+    const goal = bowl && this.besideTiles({ x: bowl.grid_x, y: bowl.grid_y })[0];
+    if (!bowl || !goal) return "I can't reach a cat bowl";
+    this.walkTo(goal.path, () => {
+      if (this.bowlStart !== undefined) {
+        this.localAction = 'idle';
+        this.report();
+        return this.say('Already filling it');
       }
-    return out.sort((a, b) => a.path.length - b.path.length);
-  }
-
-  private arriveAtBowl() {
-    this.feedGoal = false;
-    this.doAction('feed');
+      const from = this.localPos;
+      this.settle('feed', from.x, from.y, toward(from, { x: bowl.grid_x, y: bowl.grid_y }), 'bowl', from);
+      this.startBowlFill();
+    });
+    return null;
   }
 
   private startBowlFill() {
@@ -662,8 +819,20 @@ export class HouseScene extends Phaser.Scene {
     this.bowlStart = this.time.now;
     this.bowlFull = false;
     // Lucy comes to eat, on a free side of the bowl
-    const spot = this.bowlSpots().find((s) => s.x !== this.localPos.x || s.y !== this.localPos.y);
-    if (spot) this.lucyPath = findPathAStar(this.lucyPos, spot, this.isWalkable);
+    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+    if (!bowl || !this.lucyLeader) return;
+    const walkable = makeWalkable(this.furniture);
+    const taken = [this.here(), ...this.remotes.map((p) => ({ x: p.grid_x, y: p.grid_y }))];
+    for (const [dx, dy] of [[0, 1], [-1, 0], [0, -1], [1, 0]]) {
+      const t = { x: bowl.grid_x + dx, y: bowl.grid_y + dy };
+      if (!walkable(t.x, t.y) || taken.some((p) => p.x === t.x && p.y === t.y)) continue;
+      const path = findPathAStar(this.lucyPos, t, walkable, 2000);
+      if (!path.length) continue;
+      this.lucyPath = path;
+      this.lucyPose = 'walking';
+      this.shareLucy();
+      return;
+    }
   }
 
   private updateBowl() {
@@ -685,26 +854,40 @@ export class HouseScene extends Phaser.Scene {
     g.fillStyle(0xf4ead2).fillRect(x + 2, y - 10, 30 * filled, 3);
     if (filled === 1 && !this.bowlFull) {
       this.bowlFull = true;
-      if (this.localAction === 'feed') this.stand();
-      this.setBubble('Bowl is full!');
+      if (this.localAction === 'feed') {
+        this.stand();
+        this.say('Bowl is full!');
+      }
       this.showLucyLove();
     }
   }
 
-  private stand() {
-    if (!this.standPos) return;
-    this.localPos = this.standPos;
-    this.standPos = undefined;
-    this.localAction = 'idle';
-    this.syncPlayerPosition();
-    this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
-  }
-
+  /** walk up to Lucy, face her and pet her */
   public petLucy() {
-    this.lucyPath = [];
-    this.callbacks?.onPetLucy();
-    this.doAction('pet');
-    this.showLucyLove();
+    if (this.cinema) return;
+    this.stand();
+    this.cancelGoal();
+    const lucy = { ...this.lucyPos };
+    const goal = this.besideTiles(lucy)[0];
+    if (!goal) return this.say("I can't reach Lucy");
+    this.lucyHeld = this.time.now + 6000; // she waits for us
+    if (this.lucyLeader) {
+      this.lucyPath = [];
+      this.lucyPose = 'sitting';
+      this.shareLucy();
+    } else this.callbacks?.onLucy({ ...lucy, path: [], pose: 'wait' });
+    this.walkTo(goal.path, () => {
+      if (Math.abs(this.lucyPos.x - this.localPos.x) + Math.abs(this.lucyPos.y - this.localPos.y) > 2) {
+        this.localAction = 'idle';
+        this.syncPlayerPosition();
+        this.report();
+        return this.say('She wandered off');
+      }
+      const from = this.localPos;
+      this.settle('pet', from.x, from.y, toward(from, this.lucyPos), '', from);
+      this.callbacks?.onPetLucy();
+      this.showLucyLove();
+    });
   }
 
   public showLucyLove() {
@@ -714,30 +897,82 @@ export class HouseScene extends Phaser.Scene {
     this.spawnHeartBurst(this.lucyContainer.x, this.lucyContainer.y - 20);
   }
 
-  private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number) {
-    c.setPosition((x + 0.5) * T, (y + 0.5) * T);
+  /** one player runs Lucy so that both see the same cat */
+  private shareLucy() {
+    if (!this.lucyLeader || !this.remotes.length) return;
+    this.callbacks?.onLucy({ ...this.lucyPos, path: this.lucyPath, pose: this.lucyPose });
+  }
+
+  public applyLucy(lucy: LucyState) {
+    if (lucy.pose === 'wait') {
+      // the partner is coming to pet her
+      if (!this.lucyLeader) return;
+      this.lucyHeld = this.time.now + 6000;
+      this.lucyPath = [];
+      this.lucyPose = 'sitting';
+      this.shareLucy();
+      return;
+    }
+    if (this.lucyLeader) return;
+    this.lucyPos = { x: lucy.x, y: lucy.y };
+    this.lucyPath = lucy.path.slice();
+    this.lucyPose = lucy.pose as LucyPose;
+    this.lucyTimer = 0;
+    this.syncLucyPosition();
+  }
+
+  public setSelfId(id: string) {
+    this.selfId = id;
+  }
+
+  // ─── Drawing people ─────────────────────────────────────────
+
+  private turn(c: Phaser.GameObjects.Container, dir: Dir) {
+    if (c.getData('dir') === dir) return;
+    c.setData('dir', dir);
+    const body = c.list[0] as Phaser.GameObjects.Image;
+    const view = dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+    body.setTexture(sprite(this, c.getData('cfg'), 0, view)).setFlipX(dir === 'left');
+  }
+
+  private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
+    const to = { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    const moved = x !== c.getData('gx') || y !== c.getData('gy');
+    const before = c.getData('action') as PlayerAction | undefined;
+    // glide between tiles; anything further than two tiles (a late or first message) jumps
+    if (moved || (action !== 'walk' && action !== before)) {
+      this.tweens.killTweensOf(c);
+      const gap = Phaser.Math.Distance.Between(c.x, c.y, to.x, to.y);
+      if (c.getData('gx') === undefined || gap > T * 2.5) c.setPosition(to.x, to.y);
+      else this.tweens.add({ targets: c, x: to.x, y: to.y, duration: action === 'walk' ? this.stepMs : 220 });
+    }
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
     c.setDepth(posed ? 40 : 11.6 + y);
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
-    // face the way we are walking; face the front again when stopped
-    let dir: string = action === 'walk' || action === 'idle' ? (c.getData('dir') ?? 'down') : 'down';
     const dx = x - (c.getData('gx') ?? x);
     const dy = y - (c.getData('gy') ?? y);
-    if (action === 'walk' && (dx || dy)) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
+    let dir: Dir = c.getData('dir') ?? 'down';
+    if (action === 'walk') {
+      if (dx || dy) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
+    } else if (action !== 'idle') dir = face ?? 'down';
     // steps arriving close together mean running: lean into it
-    const quick = !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
-    if (dx || dy || c.getData('action') !== action) c.setData('movedAt', this.time.now);
-    // a small rise when getting up from a seat or bed
-    if (action === 'idle' && ['sit', 'lie', 'nap', 'watch', 'floor'].includes(c.getData('action')))
+    const quick = action === 'walk' && !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
+    if (dx || dy || before !== action) c.setData('movedAt', this.time.now);
+    // a small rise when getting up
+    if (action === 'idle' && before && [...SEATED, 'lie', 'nap'].includes(before)) {
+      this.tweens.killTweensOf(body);
       this.tweens.add({ targets: body, y: { from: 18, to: 10 }, duration: 350 });
+    }
     body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
+    if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
-    const seated = action === 'sit' || action === 'watch' || action === 'floor';
+    const seated = SEATED.includes(action);
     const asleep = action === 'lie' || action === 'nap';
-    const view = asleep ? 'sleep' : seated ? 'sit' : dir === 'up' ? 'back' : dir === 'down' ? 'front' : 'side';
+    const side = dir === 'left' || dir === 'right';
+    const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
     body.setTexture(sprite(this, c.getData('cfg'), step, view)).setFlipX(dir === 'left');
-    if (c.getData('action') !== action) c.setData({ action, since: this.time.now });
+    if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
   }
 
@@ -779,8 +1014,7 @@ export class HouseScene extends Phaser.Scene {
       body.setAngle(0).setPosition(0, 10 + (Math.floor(this.time.now / 700) % 2));
       return;
     }
-    const other = this.remotes[0];
-    animate(g, body, action, this.time.now - c.getData('since'), !other || c.x <= (other.grid_x + 0.5) * T);
+    animate(g, body, action, this.time.now - c.getData('since'), c.getData('dir') ?? 'down');
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
@@ -796,7 +1030,22 @@ export class HouseScene extends Phaser.Scene {
   }
 
   public setFurniture(items: FurnitureItem[]) {
+    const inUse = this.spotId.split(/[#@]/)[0];
+    const before = this.furniture.find((f) => f.id === inUse);
+    const after = items.find((f) => f.id === inUse);
     this.furniture = items.map((f) => ({ ...f }));
+    this.spotCache.clear();
+    // a walk planned around the old layout may now be wrong
+    if (this.goal) {
+      this.cancelGoal();
+      this.localAction = 'idle';
+    }
+    // our seat was moved from under us
+    if (before && (before.grid_x !== after?.grid_x || before.grid_y !== after?.grid_y)) {
+      const free = makeWalkable(this.furniture);
+      if (this.standPos && !free(this.standPos.x, this.standPos.y)) this.standPos = this.freeTileNear(this.standPos);
+      this.stand();
+    }
     if (this.isReady) {
       this.renderFurniture();
       this.layoutTheaterScreen();
@@ -815,7 +1064,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setPetState(pet: PetState) {
     this.petState = pet;
-    if (pet.mood !== 'purring' && this.isWalkable(pet.grid_x, pet.grid_y)) this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
+    if (this.lucyLeader && pet.mood !== 'purring' && this.isWalkable(pet.grid_x, pet.grid_y)) this.lucyPos = { x: pet.grid_x, y: pet.grid_y };
     if (pet.mood === 'purring') {
       this.lucyPose = 'purring';
       this.lucyTimer = 0;
@@ -853,8 +1102,11 @@ export class HouseScene extends Phaser.Scene {
   public updateRemotePlayers(players: PlayerPresenceState[]) {
     const changed = players.map((p) => p.peerId).join() !== this.remotes.map((p) => p.peerId).join();
     this.remotes = players;
+    const wasLeader = this.lucyLeader;
+    this.lucyLeader = players.every((p) => this.selfId < p.peerId);
     if (!this.isReady) return; // drawn once the scene has finished loading
     if (changed && this.cinema) this.fitCamera();
+    if (changed || wasLeader !== this.lucyLeader) this.shareLucy();
     const seen = new Set<string>();
     for (const p of players) {
       const id = p.peerId;
@@ -865,7 +1117,7 @@ export class HouseScene extends Phaser.Scene {
         this.remoteContainers.set(id, c);
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
-      this.pose(c, p.action, p.grid_x, p.grid_y);
+      this.pose(c, p.action, p.grid_x, p.grid_y, p.face);
       if (p.action === 'walk') {
         const posedAt = c.getData('posedAt');
         // stand still if no further step arrives
@@ -879,10 +1131,18 @@ export class HouseScene extends Phaser.Scene {
     }
     this.remoteContainers.forEach((c, id) => {
       if (!seen.has(id)) {
+        this.tweens.killTweensOf(c);
         c.destroy(true);
         this.remoteContainers.delete(id);
       }
     });
+    // both sat in the same place at the same moment: one of us moves over
+    const clash = this.spotId && players.find((p) => p.spot === this.spotId);
+    if (clash && this.selfId > clash.peerId) {
+      const kind = this.localAction;
+      this.stand();
+      if (kind !== 'feed') this.doAction(kind);
+    }
   }
 
   public spawnHeartBurst(x: number, y: number) {
@@ -967,13 +1227,23 @@ export class HouseScene extends Phaser.Scene {
   public emote(kind: string, peerId?: string) {
     const c = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
     if (!c || this.cinema) return;
+    const moves = kind === 'jump' || kind === 'dance';
+    if (!peerId && moves) this.getUp();
+    const posed = !['idle', 'walk', 'wave', 'dance'].includes(c.getData('action') ?? 'idle');
     const body = c.list[0] as Phaser.GameObjects.Image;
-    this.tweens.killTweensOf(body);
-    body.setY(10).setFlipX(false);
+    // turn to the other person when they are close
+    const other = peerId ? this.playerContainer : this.remoteContainers.values().next().value;
+    if (!posed && c.getData('action') !== 'walk' && other && Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) < T * 5)
+      this.turn(c, toward(c, other));
+    if (!posed) {
+      this.tweens.killTweensOf(body);
+      body.setY(10);
+    }
     if (['clap', 'cheer', 'point', 'stretch', 'shrug', 'laugh', 'love', 'sad', 'wow', 'shy'].includes(kind)) this.gesture(c, kind);
+    if (posed && moves) return;
     if (kind === 'jump') this.tweens.add({ targets: body, y: -10, duration: 180, yoyo: true });
     if (kind === 'dance')
-      this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(false) });
+      this.tweens.add({ targets: body, y: 4, duration: 160, yoyo: true, repeat: 7, onRepeat: () => body.toggleFlipX(), onComplete: () => body.setFlipX(c.getData('dir') === 'left') });
     if (kind === 'wave') {
       const hand = this.add.text(12, -34, '👋', { fontSize: '14px' }).setOrigin(0.5, 1);
       c.add(hand);
@@ -1010,12 +1280,14 @@ export class HouseScene extends Phaser.Scene {
     this.cinema = undefined;
     const watching = !!this.theaterStream && !this.cinemaDismissed;
     document.body.classList.toggle('cinema', watching);
+    this.callbacks?.onCinema(watching);
     if (!watching) {
       if (this.beforeCinema) {
         this.localPos = this.beforeCinema;
         this.beforeCinema = undefined;
+        this.localAction = 'idle';
         this.syncPlayerPosition();
-        this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, 'idle');
+        this.report();
         this.lastRoom = this.detectRoom(this.localPos.x, this.localPos.y);
         this.callbacks?.onRoomChange(this.lastRoom);
       }
@@ -1030,11 +1302,14 @@ export class HouseScene extends Phaser.Scene {
       return;
     }
     if (!this.beforeCinema) {
+      this.getUp();
       this.beforeCinema = this.localPos;
-      this.localPath = [];
-      this.localPos = { x: 4, y: 6 };
+      // two different cushions of the theater sofa
+      this.localPos = { x: this.lucyLeader ? 3.6 : 5.4, y: 6.3 };
+      this.localAction = 'sit';
+      this.face = 'up';
       this.syncPlayerPosition();
-      this.callbacks?.onMovePlayer(4, 6, 'sit');
+      this.report();
       this.lastRoom = 'theater';
       this.callbacks?.onRoomChange('theater');
     }
@@ -1045,7 +1320,13 @@ export class HouseScene extends Phaser.Scene {
     cam.centerOn(5000 + width / 2, height / 2);
   }
 
-  private closeCinema() {
+  /** reopen the big view while something is still being shared */
+  public watchCinema() {
+    this.cinemaDismissed = false;
+    this.fitCamera();
+  }
+
+  public closeCinema() {
     if (!this.cinema) return;
     this.cinemaDismissed = true;
     this.fitCamera();
@@ -1120,8 +1401,16 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private size(f: FurnitureItem): [number, number] {
-    const [w, h] = SIZES[f.item_type] ?? [1, 1];
-    return [f.w ?? w, f.h ?? h];
+    return sizeOf(f);
+  }
+
+  private freeTileNear(p: GridPoint): GridPoint {
+    const free = makeWalkable(this.furniture);
+    for (let r = 1; r < 8; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dy = -r; dy <= r; dy++)
+          if (free(Math.round(p.x) + dx, Math.round(p.y) + dy)) return { x: Math.round(p.x) + dx, y: Math.round(p.y) + dy };
+    return { x: 22, y: 20 };
   }
 
   private isCellOccupied(x: number, y: number, ignoreId?: string): boolean {
@@ -1233,6 +1522,8 @@ export class HouseScene extends Phaser.Scene {
   private renderFurniture() {
     this.furnitureContainers.forEach((c) => c.destroy(true));
     this.furnitureContainers.clear();
+    this.sofaBacks.forEach((g) => g.destroy());
+    this.sofaBacks = [];
 
     for (const item of this.furniture) {
       if (item.item_type === 'cinema_screen') {
@@ -1246,9 +1537,33 @@ export class HouseScene extends Phaser.Scene {
 
       const c = this.drawFurnitureItem(item);
       this.furnitureContainers.set(item.id, c);
+      if (item.item_type === 'sofa' && screenFor(item, this.furniture)) this.drawSofaBack(item);
     }
 
     this.layoutTheaterScreen();
+  }
+
+  /** a sofa turned to the screen: its backrest covers the legs of whoever sits there */
+  private drawSofaBack(item: FurnitureItem) {
+    const p = this.gridToScreen(item.grid_x, item.grid_y);
+    const [w, h] = this.size(item);
+    const W = w * T, H = h * T;
+    const theater = item.room === 'theater';
+    const main = theater ? 0x8e2a36 : 0xc9818a;
+    const arm = theater ? 0xa93a46 : 0xb06a75;
+    const g = this.add.graphics().setPosition(p.x, p.y).setDepth(41);
+    const r = (x: number, y: number, rw: number, rh: number, col: number) => {
+      g.fillStyle(0x2e1a12).fillRect(x, y, rw, rh);
+      g.fillStyle(col).fillRect(x + 2, y + 2, rw - 4, rh - 4);
+      g.fillStyle(0xffffff, 0.2).fillRect(x + 2, y + 2, rw - 4, 2);
+    };
+    r(8, 28, W - 16, H - 32, main);
+    r(0, 18, 14, H - 20, arm);
+    r(W - 14, 18, 14, H - 20, arm);
+    r(W / 2 - 2, 30, 4, H - 36, arm);
+    r(6, H - 5, 8, 7, 0x6b4128);
+    r(W - 14, H - 5, 8, 7, 0x6b4128);
+    this.sofaBacks.push(g);
   }
 
   private drawFurnitureItem(item: FurnitureItem): Phaser.GameObjects.Container {
@@ -1288,6 +1603,13 @@ export class HouseScene extends Phaser.Scene {
     };
     switch (type) {
       case 'sofa': {
+        if (screenFor(item, this.furniture)) {
+          // seat and front of the arms; the backrest is drawn over the sitters
+          r(0, 8, W, H - 12, item.room === 'theater' ? 0x6e1f2a : 0xb06a75);
+          r(12, 12, W / 2 - 14, 24, item.room === 'theater' ? 0xa22c36 : 0xd6919a);
+          r(W / 2 + 2, 12, W / 2 - 14, 24, item.room === 'theater' ? 0xa22c36 : 0xd6919a);
+          break;
+        }
         if (item.room === 'library') {
           r(0, 0, 22, H, 0xd4b48e); r(16, 0, W - 20, 16, 0xe6cfae); r(16, H - 16, W - 20, 16, 0xe6cfae);
           r(18, 14, W - 22, H / 2 - 14, 0xe6cfae); r(18, H / 2, W - 22, H / 2 - 14, 0xe6cfae);
@@ -1534,34 +1856,36 @@ export class HouseScene extends Phaser.Scene {
 
   private syncPlayerPosition() {
     if (!this.playerContainer) return;
-    this.pose(this.playerContainer, this.localAction, this.localPos.x, this.localPos.y);
+    this.pose(this.playerContainer, this.localAction, this.localPos.x, this.localPos.y, this.face);
   }
 
   private stepPlayerAlongPath(delta: number) {
     if (!this.localPath.length) return;
     this.moveTimer += delta;
-    if (this.moveTimer < this.stepMs) return;
+    if (this.moveTimer < this.pace()) return;
     this.moveTimer = 0;
 
     const next = this.localPath.shift()!;
     this.localPos = next;
-    this.localAction = this.localPath.length ? 'walk' : 'idle';
+    this.localAction = this.localPath.length || this.goal ? 'walk' : 'idle';
     this.syncPlayerPosition();
-    this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction);
+    this.report();
 
     this.enter(this.localPos.x, this.localPos.y);
-    if (this.feedGoal && !this.localPath.length) this.arriveAtBowl();
+    // wait for the last step to be drawn before sitting down
+    if (!this.localPath.length && this.goal) {
+      const then = this.goal;
+      this.time.delayedCall(this.stepMs, () => this.goal === then && this.finishWalk());
+    }
   }
 
   private handleWasd(delta: number) {
     this.wasdCooldown -= delta;
     if (this.wasdCooldown > 0) return;
-    // pressing an arrow cancels the walk to the bowl
+    // pressing an arrow cancels a walk to furniture, Lucy or the partner
     const k0 = this.keys;
-    if (this.feedGoal && (this.pad.x || this.pad.y || (k0 && (k0.up.isDown || k0.down.isDown || k0.left.isDown || k0.right.isDown)))) {
-      this.feedGoal = false;
-      this.localPath = [];
-    }
+    const arrows = k0 && !this.typing() && (k0.up.isDown || k0.down.isDown || k0.left.isDown || k0.right.isDown);
+    if (this.goal && (this.pad.x || this.pad.y || arrows)) this.cancelGoal();
     if (this.localPath.length) return;
 
     let dx = this.pad.x;
@@ -1575,7 +1899,7 @@ export class HouseScene extends Phaser.Scene {
     }
 
     if (dx === 0 && dy === 0) return;
-    this.stand();
+    this.getUp();
 
     const nx = this.localPos.x + dx;
     const ny = this.localPos.y + dy;
@@ -1584,7 +1908,7 @@ export class HouseScene extends Phaser.Scene {
     this.localPos = { x: nx, y: ny };
     this.localAction = 'walk';
     this.syncPlayerPosition();
-    this.callbacks?.onMovePlayer(nx, ny, 'walk');
+    this.report();
     this.wasdCooldown = this.pace();
 
     this.enter(nx, ny);
@@ -1641,8 +1965,9 @@ export class HouseScene extends Phaser.Scene {
     this.lucyAnimT += delta;
     this.lucyTimer += delta;
 
-    if (this.bowlStart !== undefined) {
-      this.lucyTimer = 0; // stay by the bowl
+    if (!this.lucyLeader) return;
+    if (this.bowlStart !== undefined || this.time.now < this.lucyHeld) {
+      this.lucyTimer = 0; // stay by the bowl, or wait to be petted
       return;
     }
     if (this.lucyPath.length) return;
@@ -1658,8 +1983,9 @@ export class HouseScene extends Phaser.Scene {
 
       if (dist > 6 && roll < 0.45) {
         this.lucyPose = 'following';
-        const path = findPathAStar(this.lucyPos, this.localPos, this.isWalkable);
-        this.lucyPath = path.slice(0, Math.min(path.length, 8));
+        const path = findPathAStar(this.lucyPos, this.here(), this.isWalkable);
+        // stop beside the person, not on top of them
+        this.lucyPath = path.slice(0, Math.min(path.length - 1, 8));
       } else if (roll < 0.6) {
         this.lucyPose = 'walking';
         const tx = Phaser.Math.Clamp(this.lucyPos.x + Phaser.Math.Between(-3, 3), 11, 26);
@@ -1674,6 +2000,11 @@ export class HouseScene extends Phaser.Scene {
       } else {
         this.lucyPose = 'playing';
       }
+      // never end a walk on someone
+      const end = this.lucyPath[this.lucyPath.length - 1];
+      const people = [this.here(), ...this.remotes.map((p) => ({ x: Math.round(p.grid_x), y: Math.round(p.grid_y) }))];
+      if (end && people.some((p) => p.x === end.x && p.y === end.y)) this.lucyPath.pop();
+      this.shareLucy();
     }
   }
 
@@ -1695,6 +2026,7 @@ export class HouseScene extends Phaser.Scene {
         grid_x: this.lucyPos.x,
         grid_y: this.lucyPos.y,
       };
+      this.shareLucy();
     }
   }
 }

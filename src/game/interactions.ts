@@ -1,0 +1,222 @@
+/**
+ * Interaction points: where a character goes, which way they face and what they use.
+ * Everything is derived from the furniture list, so moved or new furniture works too.
+ * No Phaser here, so it can be tested on its own.
+ */
+import { DOORWAYS, ROOM_ZONES, SIZES } from '../data/defaultHouse';
+import { Dir, FurnitureItem, PlayerAction, RoomId } from '../types/game';
+import { findPathAStar, GridPoint } from './pathfinding';
+
+export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
+
+/** kind, label, furniture it needs */
+export const ACTIVITIES: [PlayerAction, string, string[]][] = [
+  ['watch', 'Watch TV', ['sofa']],
+  ['sit', 'Sit', SEATS],
+  ['lie', 'Sleep', ['bed']],
+  ['nap', 'Nap', ['bed', 'sofa', 'reading_chair']],
+  ['cook', 'Cook', ['stove']],
+  ['eat', 'Eat', ['chair']],
+  ['sip', 'Drink', ['coffee_table', 'side_table', 'island', 'fridge']],
+  ['read', 'Read', ['reading_chair', 'bookshelf_classics']],
+  ['warm', 'Warm hands', ['fireplace']],
+  ['log', 'Add log', ['fireplace']],
+  ['bathe', 'Take a bath', ['bathtub']],
+  ['shower', 'Shower', ['bathtub']],
+  ['toilet', 'Use toilet', ['toilet']],
+  ['wash', 'Wash up', ['sink', 'basin']],
+  ['sweep', 'Sweep', ['rug']],
+  ['water', 'Water plant', ['plant', 'tall_plant']],
+  ['popcorn', 'Get popcorn', ['popcorn_stand']],
+  ['write', 'Write', ['desk']],
+  ['admire', 'Admire art', ['painting']],
+  ['time', 'Check time', ['clock']],
+  ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
+  ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
+  ['game', 'Play games', ['console', 'tv']],
+  ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
+];
+
+export interface Spot {
+  /** furniture id + slot: only one player at a time */
+  id: string;
+  item: FurnitureItem;
+  /** where the character is drawn (may be on the furniture) */
+  x: number;
+  y: number;
+  face: Dir;
+  /** walkable tiles to walk to before using it */
+  approach: GridPoint[];
+  /** lower is preferred */
+  rank: number;
+}
+
+export const sizeOf = (f: FurnitureItem): [number, number] => {
+  const [w, h] = SIZES[f.item_type] ?? [1, 1];
+  return [f.w ?? w, f.h ?? h];
+};
+
+export const roomAt = (x: number, y: number): RoomId | undefined =>
+  (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
+    const z = ROOM_ZONES[id];
+    return x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY;
+  });
+
+export function makeWalkable(furniture: FurnitureItem[]) {
+  const solid = new Set<string>();
+  for (const f of furniture) {
+    if (f.item_type === 'rug') continue;
+    const [w, h] = sizeOf(f);
+    for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) solid.add(`${f.grid_x + x},${f.grid_y + y}`);
+  }
+  return (x: number, y: number) =>
+    !solid.has(`${x},${y}`) &&
+    (!!roomAt(x, y) || DOORWAYS.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d));
+}
+
+/** tiles between a point and a footprint */
+export const reach = (f: FurnitureItem, p: GridPoint) => {
+  const [w, h] = sizeOf(f);
+  return (
+    Math.max(f.grid_x - p.x, 0, p.x - (f.grid_x + w - 1)) + Math.max(f.grid_y - p.y, 0, p.y - (f.grid_y + h - 1))
+  );
+};
+
+/** direction from one point to another */
+export const toward = (from: GridPoint, to: GridPoint): Dir => {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down';
+};
+
+const centre = (f: FurnitureItem): GridPoint => {
+  const [w, h] = sizeOf(f);
+  return { x: f.grid_x + (w - 1) / 2, y: f.grid_y + (h - 1) / 2 };
+};
+
+/** a TV or cinema screen further up the same room */
+export const screenFor = (seat: FurnitureItem, furniture: FurnitureItem[]) =>
+  furniture.find(
+    (f) =>
+      (f.item_type === 'tv' || f.item_type === 'cinema_screen') &&
+      f.room === seat.room &&
+      f.grid_y < seat.grid_y &&
+      sizeOf(seat)[0] >= sizeOf(seat)[1]
+  );
+
+/** closest ring of free tiles around an item, inside the same room */
+function around(f: FurnitureItem, walkable: (x: number, y: number) => boolean): GridPoint[] {
+  const [w, h] = sizeOf(f);
+  for (let ring = 1; ring <= 3; ring++) {
+    const out: GridPoint[] = [];
+    for (let x = f.grid_x - ring; x <= f.grid_x + w - 1 + ring; x++)
+      for (let y = f.grid_y - ring; y <= f.grid_y + h - 1 + ring; y++)
+        if (reach(f, { x, y }) === ring && roomAt(x, y) === f.room && walkable(x, y)) out.push({ x, y });
+    if (out.length) return out;
+  }
+  return [];
+}
+
+export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[] {
+  const types = ACTIVITIES.find((a) => a[0] === kind)?.[2];
+  if (!types) return [];
+  const walkable = makeWalkable(furniture);
+  const tables = furniture.filter((f) => ['dining_table', 'desk', 'island', 'coffee_table'].includes(f.item_type));
+  const out: Spot[] = [];
+
+  for (const f of furniture) {
+    if (!types.includes(f.item_type)) continue;
+    const [w, h] = sizeOf(f);
+    const approach = around(f, walkable);
+    const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
+      if (ap.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: ap, rank });
+    };
+    const seatUse = kind === 'sit' || kind === 'nap' || kind === 'watch' || kind === 'read' || kind === 'eat';
+
+    if (f.item_type === 'bed') {
+      add(0, f.grid_x + 0.35, f.grid_y + 1.1, 'down');
+      add(1, f.grid_x + w - 1.35, f.grid_y + 1.1, 'down');
+    } else if (seatUse && f.item_type === 'sofa') {
+      const screen = screenFor(f, furniture);
+      if (kind === 'watch' && !screen) continue;
+      if (w >= h) {
+        const face: Dir = screen ? 'up' : 'down';
+        add(0, f.grid_x + 0.6, f.grid_y + 0.3, face);
+        add(1, f.grid_x + w - 1.6, f.grid_y + 0.3, face);
+      } else {
+        add(0, f.grid_x + 0.4, f.grid_y + 0.5, 'right');
+        add(1, f.grid_x + 0.4, f.grid_y + h - 1.4, 'right');
+      }
+    } else if (seatUse && SEATS.includes(f.item_type)) {
+      const table = tables.find((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1);
+      if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
+      const big = w > 1;
+      const x = f.grid_x + (w - 1) / 2;
+      const y = f.grid_y + (h - 1) / 2 + 0.1;
+      const c = table && centre(table);
+      // a chair beside a long table looks straight across it, above or below looks up or down
+      let face: Dir = 'down';
+      if (table && c) {
+        const [tw] = sizeOf(table);
+        if (f.grid_x < table.grid_x) face = 'right';
+        else if (f.grid_x > table.grid_x + tw - 1) face = 'left';
+        else face = c.y < f.grid_y ? 'up' : 'down';
+      } else if (big && f.room === 'library') face = 'left';
+      add(0, x, y, face);
+    } else if (kind === 'bathe' || kind === 'shower') {
+      add(0, f.grid_x + 1, f.grid_y + 0.4, 'down');
+    } else if (kind === 'toilet') {
+      add(0, f.grid_x, f.grid_y, 'down');
+    } else {
+      // standing beside it, one spot per free tile
+      const front = kind === 'warm' || kind === 'log' ? approach.filter((p) => p.y >= f.grid_y + h) : [];
+      const list = front.length ? front : approach;
+      const rank = kind === 'read' ? 1 : 0;
+      for (const p of list) out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank });
+    }
+  }
+  return out;
+}
+
+export interface Choice {
+  spot: Spot;
+  stand: GridPoint;
+  path: GridPoint[];
+}
+
+export interface Occupant {
+  spot?: string;
+}
+
+/** two ids clash when they are the same slot of the same item */
+export const isTaken = (spot: Spot, others: Occupant[]) => others.some((o) => o.spot === spot.id);
+
+/** best free, reachable spot: same room first, then preference, then walking distance */
+export function pickSpot(
+  spots: Spot[],
+  from: GridPoint,
+  room: RoomId,
+  furniture: FurnitureItem[],
+  others: Occupant[]
+): Choice | 'none' | 'taken' | 'unreachable' {
+  if (!spots.length) return 'none';
+  const free = spots.filter((s) => !isTaken(s, others));
+  if (!free.length) return 'taken';
+  const here = free.filter((s) => s.item.room === room);
+  const pool = here.length ? here : free;
+  const walkable = makeWalkable(furniture);
+  let best: (Choice & { score: number }) | undefined;
+  // nearest first, so most candidates never need a path search
+  const candidates = pool
+    .flatMap((spot) => spot.approach.map((stand) => ({ spot, stand, guess: spot.rank * 1000 + Math.abs(stand.x - from.x) + Math.abs(stand.y - from.y) })))
+    .sort((a, b) => a.guess - b.guess);
+  for (const { spot, stand, guess } of candidates) {
+    if (best && guess >= best.score) break;
+    const at = stand.x === from.x && stand.y === from.y;
+    const path = at ? [] : findPathAStar(from, stand, walkable, 2000);
+    if (!at && !path.length) continue;
+    const score = spot.rank * 1000 + path.length + Math.abs(spot.x - stand.x) * 0.01 + Math.abs(spot.y - stand.y) * 0.01;
+    if (!best || score < best.score) best = { spot, stand, path, score };
+  }
+  return best ?? 'unreachable';
+}

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { AvatarConfig } from '../types/game';
 
 type Ctx = CanvasRenderingContext2D;
-export type View = 'front' | 'back' | 'side' | 'sit' | 'sleep';
+export type View = 'front' | 'back' | 'side' | 'sit' | 'sleep' | 'sitback' | 'sitside';
 const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
   c.fillRect(x, y, w, h);
@@ -60,7 +60,7 @@ export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'fro
   drawCharacter(c, a, frame, view);
   c.restore();
   if (a.faceDataUrl && (view === 'front' || view === 'sit' || view === 'sleep')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
-  if (a.faceDataUrl && view === 'side') paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
+  if (a.faceDataUrl && (view === 'side' || view === 'sitside')) paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
 }
 
 const id = (a: AvatarConfig) =>
@@ -70,7 +70,7 @@ const SHADE = 'rgba(40,10,30,0.35)';
 const LIGHT = 'rgba(255,240,200,0.35)';
 
 /** profile facing right; the game mirrors it to face left */
-function drawSide(c: Ctx, a: AvatarConfig, frame: number) {
+function drawSide(c: Ctx, a: AvatarConfig, frame: number, seated = false) {
   const style = a.hairStyle ?? 'short';
   const hair = (x: number, y: number, w: number, h: number) => box(c, a.hairColor, x, y, w, h);
   box(c, INK, 4, 10, 9, 12); box(c, a.skinTone, 5, 13, 7, 7); box(c, a.skinTone, 12, 17, 1, 1);
@@ -83,7 +83,12 @@ function drawSide(c: Ctx, a: AvatarConfig, frame: number) {
   if (a.glasses) { box(c, INK, 9, 15, 3, 1); box(c, INK, 9, 18, 3, 1); box(c, INK, 8, 16, 1, 1); }
   box(c, INK, 5, 21, 7, 7); box(c, a.shirtColor, 6, 21, 5, 6); box(c, a.skinTone, frame === 1 ? 10 : frame === 2 ? 6 : 8, 26, 2, 2);
   // legs apart on one step, passing each other on the next
-  for (const x of frame === 1 ? [5, 10] : frame === 2 ? [7, 8] : [7]) {
+  if (seated) {
+    const leg = a.dress ? a.shirtColor : a.pantsColor;
+    box(c, leg, 7, 27, 7, 2);
+    box(c, a.dress ? a.skinTone : a.pantsColor, 12, 29, 2, 2);
+    box(c, INK, 12, 31, 3, 1);
+  } else for (const x of frame === 1 ? [5, 10] : frame === 2 ? [7, 8] : [7]) {
     box(c, a.dress ? a.skinTone : a.pantsColor, x, 27, 2, 4);
     box(c, INK, x, 31, 3, 1);
   }
@@ -94,8 +99,8 @@ function drawSide(c: Ctx, a: AvatarConfig, frame: number) {
 
 /** draws the 16x32 character; also used for the lobby preview */
 export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'front') {
-  if (view === 'side') return drawSide(c, a, frame);
-  const back = view === 'back';
+  if (view === 'side' || view === 'sitside') return drawSide(c, a, frame, view === 'sitside');
+  const back = view === 'back' || view === 'sitback';
   const style = a.hairStyle ?? 'short';
   const hair = (x: number, y: number, w: number, h: number) => box(c, a.hairColor, x, y, w, h);
   box(c, INK, 3, 10, 10, 12); hair(4, 11, 8, 10);
@@ -124,7 +129,8 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = '
   box(c, a.shirtColor, 3, 22, 1, 4); box(c, a.shirtColor, 12, 22, 1, 4);
   box(c, a.skinTone, 3, 26, 1, 2); box(c, a.skinTone, 12, 26, 1, 2);
   if (!back) { box(c, a.skinTone, 7, 21, 2, 1); box(c, LIGHT, 4, 22, 2, 3); }
-  if (view === 'sit') {
+  if (view === 'sitback') box(c, a.dress ? a.shirtColor : a.pantsColor, 3, 27, 10, 3);
+  else if (view === 'sit') {
     // thighs toward the viewer, short shins below the knees
     const leg = a.dress ? a.skinTone : a.pantsColor;
     box(c, a.dress ? a.shirtColor : a.pantsColor, 3, 27, 10, 2);
