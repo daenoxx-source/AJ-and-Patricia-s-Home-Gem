@@ -2,6 +2,7 @@ import { SPRITE_ATLAS } from './spriteAtlas';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
 import { CUSTOM_FURNITURE_SPRITES, getCustomSpriteSpec, HOUSE_BG } from '../data/customFurnitureSprites';
+import { STORAGE_FURNITURE_SPRITES } from '../data/storageSprites';
 import {
   AvatarConfig,
   Dir,
@@ -247,6 +248,11 @@ export class HouseScene extends Phaser.Scene {
     this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
     const loaded = new Set<string>();
     for (const spec of Object.values(CUSTOM_FURNITURE_SPRITES)) {
+      if (loaded.has(spec.key)) continue;
+      loaded.add(spec.key);
+      this.load.image(spec.key, spec.src);
+    }
+    for (const spec of Object.values(STORAGE_FURNITURE_SPRITES)) {
       if (loaded.has(spec.key)) continue;
       loaded.add(spec.key);
       this.load.image(spec.key, spec.src);
@@ -1172,6 +1178,10 @@ export class HouseScene extends Phaser.Scene {
     const found = id ? this.furniture.find((f) => f.id === id) ?? null : null;
     this.callbacks?.onBuildSelect?.(found);
     if (this.isReady) this.drawSelectionOverlay();
+  }
+
+  public getPlayerGrid(): { x: number; y: number; room: RoomId } {
+    return { x: this.localPos.x, y: this.localPos.y, room: this.lastRoom };
   }
 
   public setDaytime(isDaytime: boolean) {

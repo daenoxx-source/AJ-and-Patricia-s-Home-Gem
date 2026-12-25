@@ -473,10 +473,13 @@ export const CUSTOM_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = {
   },
 };
 
-/** Resolve custom sprite spec for an item or its duplicated source spriteKey */
+import { STORAGE_FURNITURE_SPRITES } from './storageSprites';
+
+/** Resolve custom sprite spec for an item or its duplicated/swapped source spriteKey */
 export function getCustomSpriteSpec(item: { id: string; spriteKey?: string }): CustomSpriteSpec | undefined {
-  if (item.spriteKey && CUSTOM_FURNITURE_SPRITES[item.spriteKey]) {
-    return CUSTOM_FURNITURE_SPRITES[item.spriteKey];
+  if (item.spriteKey) {
+    if (STORAGE_FURNITURE_SPRITES[item.spriteKey]) return STORAGE_FURNITURE_SPRITES[item.spriteKey];
+    if (CUSTOM_FURNITURE_SPRITES[item.spriteKey]) return CUSTOM_FURNITURE_SPRITES[item.spriteKey];
   }
-  return CUSTOM_FURNITURE_SPRITES[item.id];
+  return CUSTOM_FURNITURE_SPRITES[item.id] ?? STORAGE_FURNITURE_SPRITES[item.id];
 }
