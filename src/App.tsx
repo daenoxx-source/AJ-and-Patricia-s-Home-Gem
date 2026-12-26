@@ -12,6 +12,7 @@ import {
   Package,
   RotateCcw,
   RotateCw,
+  Save,
   Send,
   Trash2,
   X,
@@ -113,6 +114,9 @@ export default function App() {
   }, [furniture]);
 
   const [playerCode, setPlayerCode] = useState<string>(() => getLastPlayerCode());
+  const [readyPlayerCode, setReadyPlayerCode] = useState('');
+  const progressLoadRequestRef = useRef(0);
+  const autoLoadTimerRef = useRef<number | undefined>(undefined);
   const [progressStatus, setProgressStatus] = useState('');
   const [stats, setStats] = useState<PlayerStats>(() => {
     const saved = loadLocalProgress(getLastPlayerCode());
@@ -619,13 +623,20 @@ export default function App() {
   // Auto-save progress to the player's personal code whenever key progress changes
   useEffect(() => {
     const code = normalizePlayerCode(playerCode);
-    if (!code) return;
+    if (!code || readyPlayerCode !== code) return;
     const timer = window.setTimeout(() => {
       saveLocalProgress(buildProgressSnapshot());
     }, 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
+  }, [playerCode, readyPlayerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
+
+  const handlePlayerCodeChange = (code: string) => {
+    progressLoadRequestRef.current += 1;
+    setReadyPlayerCode('');
+    setProgressStatus('');
+    setPlayerCode(code);
+  };
 
   const handleSaveProgress = () => {
     const code = normalizePlayerCode(playerCode);
@@ -638,19 +649,27 @@ export default function App() {
     window.setTimeout(() => setProgressStatus(''), 3000);
   };
 
-  const handleLoadProgress = async () => {
-    const code = normalizePlayerCode(playerCode);
+  const handleLoadProgress = async (rawCode = playerCode) => {
+    if (autoLoadTimerRef.current !== undefined) {
+      window.clearTimeout(autoLoadTimerRef.current);
+      autoLoadTimerRef.current = undefined;
+    }
+    const code = normalizePlayerCode(rawCode);
     if (!code) {
       setProgressStatus('Enter a code first');
       return;
     }
+    const requestId = ++progressLoadRequestRef.current;
     setProgressStatus('Loading…');
     const loaded = await loadProgress(code);
+    if (requestId !== progressLoadRequestRef.current) return;
     if (!loaded) {
+      setReadyPlayerCode(code);
       setProgressStatus('No save found');
       window.setTimeout(() => setProgressStatus(''), 3000);
       return;
     }
+    setReadyPlayerCode(code);
     setPlayerCode(loaded.code);
     setAvatar(loaded.avatar);
     setCurrentRoom(loaded.lastRoom);
@@ -667,6 +686,20 @@ export default function App() {
     setProgressStatus(`Loaded (${loaded.stats.timesPetted} pets, ${loaded.stats.timesFed} feeds)`);
     window.setTimeout(() => setProgressStatus(''), 4000);
   };
+
+  useEffect(() => {
+    const code = normalizePlayerCode(playerCode);
+    if (!code || readyPlayerCode === code) return;
+    const timer = window.setTimeout(() => {
+      autoLoadTimerRef.current = undefined;
+      void handleLoadProgress(code);
+    }, 700);
+    autoLoadTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (autoLoadTimerRef.current === timer) autoLoadTimerRef.current = undefined;
+    };
+  }, [playerCode, readyPlayerCode]);
 
   const commitFurnitureUpdate = (updated: FurnitureItem) => {
     setFurniture((prev) =>
@@ -867,7 +900,7 @@ export default function App() {
         roomCode={roomCode}
         onChangeRoomCode={setRoomCode}
         playerCode={playerCode}
-        onChangePlayerCode={setPlayerCode}
+        onChangePlayerCode={handlePlayerCodeChange}
         onLoadProgress={() => void handleLoadProgress()}
         onSaveProgress={handleSaveProgress}
         progressStatus={progressStatus}
@@ -896,6 +929,20 @@ export default function App() {
         <div className="pointer-events-auto flex items-center gap-2">
           <HeaderWallClock />
           <ViewSettings view={view} onChange={setView} />
+          <button
+            type="button"
+            onClick={handleSaveProgress}
+            className="inline-flex items-center gap-1.5 p-2.5 rounded-xl bg-emerald-700/80 border border-emerald-300/40 text-emerald-50 hover:bg-emerald-600"
+            title="Save progress"
+          >
+            <Save className="w-4 h-4" />
+            <span className="text-xs font-mono">Save</span>
+          </button>
+          {progressStatus && (
+            <span role="status" className="text-[10px] font-mono text-emerald-200">
+              {progressStatus}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setInHouse(false)}
