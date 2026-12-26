@@ -16,6 +16,7 @@ import {
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate, type SleepCover } from './animations';
+import { drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -27,6 +28,8 @@ const DURATION: Partial<Record<PlayerAction, number>> = {
   hug: 5000, kiss: 4000, nap: 25000, pet: 3500, dance: 5200,
   toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, toothbrush: 6500,
   mirror: 4000, bathe: 12000, shower: 12000, relax: 9000, laundry: 6500,
+  open_fridge: FRIDGE_DURATION,
+  close_fridge: 900,
 };
 const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'toilet', 'pee', 'poop', 'bathe', 'relax'];
 
@@ -40,6 +43,8 @@ export interface Context {
   room: string[];
   /** sitting, lying or busy with something: can get up */
   busy: boolean;
+  dining?: boolean;
+  fridge?: boolean;
   partner: boolean;
 }
 
@@ -142,6 +147,7 @@ export class HouseScene extends Phaser.Scene {
   private overview = false;
   private fire?: Phaser.GameObjects.Graphics;
   private bathFx?: Phaser.GameObjects.Graphics;
+  private diningHands?: Phaser.GameObjects.Graphics;
   private clocks?: Phaser.GameObjects.Graphics;
   private clockNames: Phaser.GameObjects.Text[] = [];
   private clockSecond = 0;
@@ -370,6 +376,8 @@ export class HouseScene extends Phaser.Scene {
     if (this.playerContainer) this.drawFrame(this.playerContainer);
     this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawBathroomEffects();
+    this.drawKitchenEffects();
+    this.drawDiningHands();
     this.drawFire();
     if (this.localAction === 'walk' && !this.localPath.length && !this.goal && this.wasdCooldown < -80) {
       this.localAction = 'idle';
@@ -904,6 +912,10 @@ export class HouseScene extends Phaser.Scene {
     if (!this.cinema) {
       const here = this.here();
       context.busy = !!this.standPos;
+      context.fridge = context.busy && (this.localAction === 'open_fridge' || this.localAction === 'close_fridge');
+      context.dining = !!this.standPos && this.furniture.some((f) =>
+        f.id === this.spotId.split(/[#@]/)[0] && f.item_type === 'chair'
+        && this.spots('eat').some((spot) => spot.id === this.spotId));
       context.partner = this.nearPartner();
       context.close = this.nearPartner(1);
       if (this.nearLucy(1.5)) context.near.push('pet', 'feed');
@@ -1005,6 +1017,14 @@ export class HouseScene extends Phaser.Scene {
       return true;
     }
     if (COUPLE.includes(kind)) return this.startCouple(kind);
+    if (this.standPos && (kind === 'eat' || kind === 'sip' || kind === 'sit')
+      && (!furnitureId || this.spotId.split(/[#@]/)[0] === furnitureId)) {
+      const current = this.spots(kind).find((spot) => spot.id === this.spotId && spot.item.item_type === 'chair');
+      if (current) {
+        this.settle(kind, current.x, current.y, current.face, current.id, this.standPos);
+        return true;
+      }
+    }
     this.stand();
     this.cancelGoal();
     const spots = this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
@@ -1046,10 +1066,24 @@ export class HouseScene extends Phaser.Scene {
     this.stand();
   }
 
+  public closeFridge() {
+    if (this.localAction !== 'open_fridge' || !this.standPos) return;
+    const elapsed = this.time.now - this.actionSince;
+    this.localAction = 'close_fridge';
+    this.actionSince = this.time.now - 900 * (1 - fridgeOpenAmount(elapsed));
+    this.syncPlayerPosition();
+    this.playerContainer?.setData('since', this.actionSince);
+    this.report();
+  }
+
   private updateInteraction() {
     const kind = this.localAction;
     const age = this.time.now - this.actionSince;
     if (!this.standPos) return;
+    if (kind === 'open_fridge' && age >= FRIDGE_DURATION - 900) {
+      this.closeFridge();
+      return;
+    }
     if (kind === 'toilet' && age > DURATION.toilet!) {
       const toilet = this.furniture.find((f) => f.id === this.spotId.split(/[#@]/)[0]);
       if (!toilet) return this.stand();
@@ -1349,6 +1383,8 @@ export class HouseScene extends Phaser.Scene {
       else this.tweens.add({ targets: c, x: to.x, y: to.y, duration: action === 'walk' ? this.stepMs : 220 });
     }
     // Smart furniture-aware depth so players sit BEHIND dining/coffee tables and cleanly ON beds/sofas
+    const dining = this.isDiningSeat(c);
+    const seatedDrink = action === 'sip' && dining;
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
     let targetDepth = 11.6 + y;
     if (posed) {
@@ -1370,7 +1406,7 @@ export class HouseScene extends Phaser.Scene {
           ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
         targetDepth = depth + 0.3;
-      } else if (action === 'eat') {
+      } else if (action === 'eat' || seatedDrink) {
         const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
         const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
         // Tuck legs cleanly behind the dining table if sitting above/behind it
@@ -1390,7 +1426,7 @@ export class HouseScene extends Phaser.Scene {
     // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
     const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
     if (nameLabel) {
-      nameLabel.setY(posed && [...SEATED, 'lie', 'nap', 'eat'].includes(action) ? -60 : 14);
+      nameLabel.setY(posed && (seatedDrink || [...SEATED, 'lie', 'nap', 'eat'].includes(action)) ? -60 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2) : 0;
@@ -1411,7 +1447,7 @@ export class HouseScene extends Phaser.Scene {
     body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
     if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
-    this.applyBodyTexture(body, c.getData('cfg'), action, dir, step);
+    this.applyBodyTexture(body, c.getData('cfg'), seatedDrink ? 'sit' : action, dir, step);
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
   }
@@ -1513,7 +1549,73 @@ export class HouseScene extends Phaser.Scene {
       action === 'lie' ? this.sleepCoverFor(c) : undefined,
     );
     // sheet art sits with its hips on the cushion rather than standing on it
-    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_')) && SEATED.includes(action)) body.y += 8;
+    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_'))
+      && (SEATED.includes(action) || (action === 'sip' && this.isDiningSeat(c)))) body.y += 8;
+  }
+
+  private isDiningSeat(c: Phaser.GameObjects.Container): boolean {
+    const id = (c.getData('spot') as string | undefined) ?? '';
+    return !!id && this.spots('eat').some((spot) => spot.id === id);
+  }
+
+  private drawKitchenEffects() {
+    const active = [
+      ...(this.playerContainer ? [this.playerContainer] : []),
+      ...this.remoteContainers.values(),
+    ];
+    for (const [id, container] of this.furnitureContainers) {
+      const fx = container.getByName('kitchen-fx') as Phaser.GameObjects.Graphics | null;
+      if (!fx) continue;
+      fx.clear();
+      const art = container.getByName('art') as Phaser.GameObjects.Image | null;
+      const item = this.furniture.find((f) => f.id === id);
+      if (!art || !item) continue;
+      const player = active.find((c) => (c.getData('spot') as string | undefined)?.split(/[#@]/)[0] === id
+        && ((item.item_type === 'fridge' && ['open_fridge', 'close_fridge'].includes(c.getData('action')))
+          || (item.item_type === 'stove' && c.getData('action') === 'cook')
+          || (item.item_type === 'sink' && c.getData('action') === 'wash_dishes')));
+      if (!player) continue;
+      const action = player.getData('action') as 'open_fridge' | 'close_fridge' | 'cook' | 'wash_dishes';
+      const elapsed = this.time.now - (player.getData('since') ?? this.time.now);
+      drawKitchenEffect(fx, action === 'close_fridge' ? 'open_fridge' : action, {
+        x: art.x - art.displayWidth / 2,
+        y: art.y - art.displayHeight / 2,
+        width: art.displayWidth,
+        height: art.displayHeight,
+      }, action === 'close_fridge' ? FRIDGE_DURATION - 900 + elapsed : elapsed);
+    }
+  }
+
+  private drawDiningHands() {
+    const players = [
+      ...(this.playerContainer ? [this.playerContainer] : []),
+      ...this.remoteContainers.values(),
+    ].filter((c) => this.isDiningSeat(c) && ['sit', 'eat', 'sip'].includes(c.getData('action'))
+      && this.furniture.some((f) => f.room === 'kitchen'
+        && f.id === (c.getData('spot') as string).split(/[#@]/)[0]));
+    if (!players.length) {
+      this.diningHands?.clear();
+      return;
+    }
+    this.diningHands ??= this.add.graphics();
+    this.diningHands.clear();
+    const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === 'kitchen');
+    this.diningHands.setDepth(((table ? getCustomSpriteSpec(table)?.depth : undefined) ?? 19) + 0.5);
+    for (const c of players) {
+      const dir = c.getData('dir') as Dir;
+      const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+      const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+      const cfg = c.getData('cfg') as AvatarConfig;
+      const skin = Phaser.Display.Color.HexStringToColor(cfg.skinTone).color;
+      const sleeve = Phaser.Display.Color.HexStringToColor(cfg.jacketColor ?? cfg.shirtColor).color;
+      const x = c.x + dx * 17;
+      const y = c.y - 14 + dy * 4;
+      this.diningHands.lineStyle(4, sleeve);
+      this.diningHands.lineBetween(c.x + dx * 5, c.y - 20, x, y);
+      this.diningHands.lineBetween(c.x + dx * 5, c.y - 15, x + dy * 5, y + 4 + dx * 4);
+      this.diningHands.fillStyle(skin).fillRect(x - 3, y - 2, 6, 4);
+      this.diningHands.fillRect(x - 3 + dy * 5, y + 4 + dx * 4, 6, 4);
+    }
   }
 
   private drawBathroomEffects() {
@@ -2275,6 +2377,9 @@ export class HouseScene extends Phaser.Scene {
           .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
           .setName('art');
         container.add(art);
+        if (['fridge', 'stove', 'sink'].includes(item.item_type)) {
+          container.add(this.add.graphics().setName('kitchen-fx'));
+        }
         if (item.item_type === 'bathtub') {
           const cropY = Math.round(tex.height * 0.53);
           const front = this.add.image(p.x + centerX, p.y + centerY, activeTexKey)

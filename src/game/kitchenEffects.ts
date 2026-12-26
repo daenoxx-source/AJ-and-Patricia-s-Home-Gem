@@ -1,0 +1,63 @@
+import type Phaser from 'phaser';
+
+export const FRIDGE_DURATION = 4400;
+
+export function fridgeOpenAmount(elapsed: number): number {
+  return Math.max(0, Math.min(1, elapsed / 700, (FRIDGE_DURATION - elapsed) / 900));
+}
+
+export function drawKitchenEffect(
+  g: Phaser.GameObjects.Graphics,
+  kind: 'open_fridge' | 'cook' | 'wash_dishes',
+  bounds: { x: number; y: number; width: number; height: number },
+  elapsed: number,
+) {
+  const { x, y, width: w, height: h } = bounds;
+  if (kind === 'open_fridge') {
+    const open = fridgeOpenAmount(elapsed);
+    if (!open) return;
+    const left = x + w * 0.39;
+    const top = y + h * 0.28;
+    const width = w * 0.57;
+    const height = h * 0.67;
+    const rise = h * 0.14;
+    const panel = (px: number, inset: number) => [
+      { x: px + inset, y: top + inset },
+      { x: px + width - inset, y: top - rise + inset },
+      { x: px + width - inset, y: top + height - rise - inset },
+      { x: px + inset, y: top + height - inset },
+    ];
+    g.fillStyle(0x263e39, open).fillPoints(panel(left, 0), true);
+    g.fillStyle(0xcbe5d7, open).fillPoints(panel(left, 2), true);
+    g.lineStyle(2, 0x75988b, open);
+    g.lineBetween(left + 2, top + height * 0.5, left + width - 2, top + height * 0.5 - rise);
+    g.fillStyle(0xe4ab69, open).fillRect(left + width * 0.22, top + height * 0.29, 4, 6);
+    g.fillStyle(0xa6c9bc, open).fillRect(left + width * 0.58, top + height * 0.59, 4, 7);
+    const doorX = left - open * width;
+    g.fillStyle(0x48665b).fillPoints(panel(doorX, 0), true);
+    g.fillStyle(0xa9ccbd).fillPoints(panel(doorX, 2), true);
+    g.fillStyle(0x5d7a70).fillRect(doorX + width * 0.12, top + height * 0.25, 2, height * 0.22);
+    return;
+  }
+  if (kind === 'cook') {
+    const cx = x + w * 0.64;
+    const cy = y + h * 0.43;
+    const flicker = Math.sin(elapsed / 120) * 2;
+    g.fillStyle(0xb72d19).fillTriangle(cx - 6, cy + 2, cx + 6, cy + 2, cx, cy - 9 - flicker);
+    g.fillStyle(0xff9d24).fillTriangle(cx - 4, cy + 2, cx + 4, cy + 2, cx + 1, cy - 6 + flicker);
+    g.fillStyle(0xffed87).fillTriangle(cx - 2, cy + 2, cx + 2, cy + 2, cx, cy - 3);
+    for (let i = 0; i < 4; i++) {
+      const phase = (elapsed / 1600 + i / 4) % 1;
+      g.fillStyle(0xddddda, 0.65 * (1 - phase));
+      g.fillCircle(cx + Math.sin(phase * 5 + i) * 4, cy - 10 - phase * 25, 2 + phase * 3);
+    }
+    return;
+  }
+  const cx = x + w * 0.52;
+  const cy = y + h * 0.42;
+  g.fillStyle(0xdffaff, 0.8);
+  for (let i = 0; i < 7; i++) {
+    const phase = (elapsed / 1300 + i / 7) % 1;
+    g.fillCircle(cx + ((i * 7) % 19) - 9, cy - phase * 13, 1.5 + (i % 3) * 0.6);
+  }
+}

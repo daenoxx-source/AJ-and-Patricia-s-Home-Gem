@@ -995,6 +995,7 @@ export default function App() {
     const scene = sceneRef.current;
     if (!scene) return;
     if (kind === 'getup') scene.getUp();
+    else if (kind === 'close_fridge') scene.closeFridge();
     else if (kind === 'pet') scene.petLucy();
     else if (kind === 'pick' || kind === 'put') scene.carryItem();
     else if (kind === 'map') scene.toggleMap();

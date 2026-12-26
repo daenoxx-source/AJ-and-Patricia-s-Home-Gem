@@ -137,16 +137,18 @@ export function animate(
       break;
     }
     case 'cook': {
-      // Subtle steam & stirring motion in front of the stove (in the facing direction)
       const ox = dirX * 12;
       const oy = away ? -20 : towardViewer ? 0 : -10;
       const stir = Math.sin(t / 140) * 5;
-      rise(0xffffff, 5, ox, oy - 4, 3, 16, 20);
-      if (!away) {
-        hand(ox + stir - 2, oy + 2);
-        px(0x8a5530, ox + stir, oy - 4, 2, 7);
-      }
+      const handX = away ? 12 + stir : ox + stir - 2;
+      hand(handX, oy + 2);
+      px(0x8a5530, handX + 2, oy - 4, 2, 7);
       body.y = 10 - (step(260) ? scaleY : 0);
+      break;
+    }
+    case 'open_fridge':
+    case 'close_fridge': {
+      hand(dirX * 8 + 11, -23);
       break;
     }
     case 'read': {
@@ -252,12 +254,9 @@ export function animate(
         px(0x8cc7d8, ox - 1, oy - 4, 2, 8, 0.85);
         rise(0xffffff, 3, ox, oy - 2, 2, 12, 12);
       } else {
-        px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
-        rise(0xffffff, 5, ox, oy - 2, 3, 16, 16);
-        // Soapy plate & sponge scrubbing motion
         const scrub = Math.sin(t / 130) * 4;
-        px(0xf4ead2, ox - 6, oy + 1, 12, 4);
-        px(0xfacc15, ox + scrub - 2, oy - 1, 5, 4);
+        hand(ox - 4 + scrub, oy);
+        hand(ox + 3 - scrub, oy);
       }
       body.y = 10 - (step(200) ? scaleY : 0);
       break;

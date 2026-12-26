@@ -9,6 +9,7 @@ const LABELS: Record<string, string> = {
   pick: 'Pick up',
   put: 'Put down',
   getup: 'Get up',
+  close_fridge: 'Close fridge',
   hug: 'Hug',
   hold: 'Hold hands',
   kiss: 'Kiss',
@@ -45,7 +46,7 @@ export function ActionPanel({
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
 
   const items: Record<Tab, string[]> = {
-    here: [...(context.busy ? ['getup'] : []), ...context.room, ...context.near.filter((k) => k === 'pick' || k === 'put')],
+    here: [...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.room, ...context.near.filter((k) => k === 'pick' || k === 'put')],
     emotes: EMOTES,
     us: TOGETHER,
     move: ['gait', 'jump', 'floor'],
@@ -117,9 +118,9 @@ export function ActionPanel({
 /** the few things within reach, floating tightly beside the character */
 export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
   const near = context.busy
-    ? ['getup']
+    ? [context.fridge ? 'close_fridge' : 'getup', ...(context.dining ? ['eat', 'sip'] : [])]
     : [...context.near, ...(context.close ? ['hug', 'wave'] : [])];
-  const visible = near.slice(0, 2);
+  const visible = near.slice(0, context.dining ? 3 : 2);
   return (
     <div
       id="action-bubble"

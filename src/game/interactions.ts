@@ -24,6 +24,7 @@ export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boo
     if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face';
     return false;
   }
+  if (item.room === 'kitchen' && kind === 'sip') return item.item_type === 'chair';
   if (kind === 'laundry') return false;
   if (kind === 'listen') return isMusicPlayer(item);
   if (kind === 'game') return !isMusicPlayer(item);
@@ -49,8 +50,9 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['nap', 'Nap', ['bed', 'sofa', 'reading_chair']],
   ['cook', 'Cook', ['stove']],
   ['wash_dishes', 'Wash dishes', ['sink']],
+  ['open_fridge', 'Open fridge', ['fridge']],
   ['eat', 'Eat', ['chair']],
-  ['sip', 'Drink', ['coffee_table', 'side_table', 'island', 'fridge']],
+  ['sip', 'Drink', ['chair', 'coffee_table', 'side_table', 'island', 'fridge']],
   ['read', 'Read a book', ['reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
@@ -184,7 +186,8 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
       if (ap.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: ap, rank });
     };
-    const seatUse = kind === 'sit' || kind === 'nap' || kind === 'watch' || kind === 'read' || kind === 'eat';
+    const seatUse = kind === 'sit' || kind === 'nap' || kind === 'watch' || kind === 'read' || kind === 'eat'
+      || (kind === 'sip' && f.item_type === 'chair');
     const rotFacing = rotationToFacing(f.rotation ?? 0);
     const rotDir: Dir = rotFacing === 'back' ? 'up' : rotFacing === 'front' ? 'down' : rotFacing;
     const isBackSprite = f.id.includes('_back') || (f.spriteKey?.includes('_back') ?? false);
@@ -199,8 +202,10 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         : (rotDir === 'left' || f.flipX ? 'left' : 'right');
       for (const anchor of sofaAnchors(f, face)) add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
     } else if (seatUse && SEATS.includes(f.item_type)) {
-      const table = tables.find((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1);
-      if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
+      const table = tables
+        .filter((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1)
+        .sort((a, b) => Number(b.item_type === 'dining_table') - Number(a.item_type === 'dining_table'))[0];
+      if ((kind === 'eat' || kind === 'sip') && table?.item_type !== 'dining_table') continue;
       const c = table && centre(table);
       let face: Dir = rotDir;
       if (table && c) {
@@ -219,6 +224,11 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       }
     } else if (kind === 'bathe' || kind === 'shower' || kind === 'relax') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
+    } else if (f.room === 'kitchen' && (kind === 'cook' || kind === 'wash_dishes' || kind === 'open_fridge')) {
+      const front = approach.filter((p) => p.y >= f.grid_y + h);
+      for (const p of front.length ? front : approach) {
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
+      }
     } else if (kind === 'toilet') {
       const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.35, 'down', 0,
