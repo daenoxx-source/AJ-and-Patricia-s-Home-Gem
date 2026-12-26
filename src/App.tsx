@@ -80,7 +80,7 @@ function isAjOrPatriciaName(name: string | undefined): boolean {
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [showWardrobe, setShowWardrobe] = useState(false);
-  const [telescopeOpen, setTelescopeOpen] = useState(false);
+  const [telescopeOrigin, setTelescopeOrigin] = useState<{ x: number; y: number } | null>(null);
   const [roomCode, setRoomCode] = useState('COZY-2P');
   const [avatar, setAvatar] = useState<AvatarConfig>(() => {
     const base: AvatarConfig = {
@@ -611,7 +611,7 @@ export default function App() {
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
         onWardrobe: () => setShowWardrobe(true),
-        onTelescope: setTelescopeOpen,
+        onTelescope: (open, origin) => setTelescopeOrigin(open ? origin ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : null),
         onReady: () => {
           if (cancelled) return;
           sceneReadyRef.current = true;
@@ -1317,7 +1317,7 @@ export default function App() {
           onClose={() => setShowWardrobe(false)}
         />
       )}
-      {telescopeOpen && <TelescopeView onClose={() => { setTelescopeOpen(false); sceneRef.current?.getUp(); }} />}
+      {telescopeOrigin && <TelescopeView origin={telescopeOrigin} onClose={() => { setTelescopeOrigin(null); sceneRef.current?.getUp(); }} />}
       <ActionBubble context={actionContext} onAction={act} />
       <ActionPanel context={actionContext} gait={gait} onAction={act} />
 

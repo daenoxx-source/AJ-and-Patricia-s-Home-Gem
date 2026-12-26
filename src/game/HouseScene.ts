@@ -99,7 +99,7 @@ export interface HouseSceneCallbacks {
   onWardrobe?: () => void;
   onJump: () => void;
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
-  onTelescope?: (open: boolean) => void;
+  onTelescope?: (open: boolean, origin?: { x: number; y: number }) => void;
 }
 
 const T = 32;
@@ -1106,7 +1106,21 @@ export class HouseScene extends Phaser.Scene {
     if (kind === 'stargaze' && !this.startingAuto) {
       const revision = this.actionRevision;
       this.time.delayedCall(400, () => {
-        if (this.localAction === 'stargaze' && this.actionRevision === revision) this.callbacks?.onTelescope?.(true);
+        if (this.localAction === 'stargaze' && this.actionRevision === revision) {
+          const item = this.furniture.find((f) => f.id === spot.split(/[#@]/)[0]);
+          const art = item && this.furnitureContainers.get(item.id)?.getByName('art');
+          let origin: { x: number; y: number } | undefined;
+          if (item && art instanceof Phaser.GameObjects.Image) {
+            const facing = (((item.rotation % 360) + 360) % 360);
+            const pointsRight = (facing < 45 || facing >= 225) !== !!item.flipX;
+            const world = art.getWorldTransformMatrix().transformPoint((pointsRight ? 0.35 : -0.35) * art.width, -0.32 * art.height);
+            const cam = this.cameras.main;
+            const screen = { x: cam.x + (world.x - cam.worldView.x) * cam.zoom, y: cam.y + (world.y - cam.worldView.y) * cam.zoom };
+            const bounds = this.game.canvas.getBoundingClientRect();
+            origin = { x: bounds.left + screen.x * bounds.width / this.scale.width, y: bounds.top + screen.y * bounds.height / this.scale.height };
+          }
+          this.callbacks?.onTelescope?.(true, origin);
+        }
       });
     }
   }

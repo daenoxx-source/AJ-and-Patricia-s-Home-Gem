@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
 import { getDirectionalOverride } from '../src/data/directionalSprites';
+import { nextTelescopeIndex } from '../src/components/TelescopeView';
+
+test('telescope navigation loops in both directions', () => {
+  assert.equal(nextTelescopeIndex(0, -1, 7), 6);
+  assert.equal(nextTelescopeIndex(6, 1, 7), 0);
+  assert.equal(nextTelescopeIndex(2, 1, 7), 3);
+  assert.equal(nextTelescopeIndex(2, -1, 7), 1);
+});
 
 test('telescope has one shared reservation and reachable approaches facing the instrument', () => {
   const telescope = DEFAULT_FURNITURE.find((item) => item.item_type === 'telescope');
