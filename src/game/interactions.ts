@@ -219,11 +219,14 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       }
     } else if (kind === 'bathe' || kind === 'shower' || kind === 'relax') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
-    } else if (kind === 'toilet' || kind === 'pee') {
+    } else if (kind === 'toilet') {
       const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
-      const positions = frontApproach.length ? frontApproach : approach;
-      for (const p of positions) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: kind === 'toilet' ? 'down' : 'up', approach: [p], rank: 0 });
+      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.35, 'down', 0,
+        frontApproach.length ? frontApproach : approach);
+    } else if (kind === 'pee') {
+      const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
+      for (const p of frontApproach.length ? frontApproach : approach) {
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: 'up', approach: [p], rank: 0 });
       }
     } else if (f.item_type === 'basin' && (kind === 'toothbrush' || kind === 'wash_face')) {
       for (const p of approach) {
