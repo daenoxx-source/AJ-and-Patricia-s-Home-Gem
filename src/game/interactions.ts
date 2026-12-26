@@ -3,10 +3,17 @@
  * Everything is derived from the furniture list, so moved or new furniture works too.
  * No Phaser here, so it can be tested on its own.
  */
-import { DOORWAYS, ROOM_ZONES, SIZES } from '../data/defaultHouse';
+import { DOORWAYS, ROOM_ZONES } from '../data/defaultHouse';
 import { rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, PlayerAction, RoomId } from '../types/game';
 import { findPathAStar, GridPoint } from './pathfinding';
+import {
+  bedAnchors,
+  chairAnchors,
+  furnitureGeometry,
+  sofaAnchors,
+  sizeOf,
+} from './spatial';
 
 export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
 
@@ -68,15 +75,7 @@ export interface Spot {
   rank: number;
 }
 
-export const sizeOf = (f: FurnitureItem): [number, number] => {
-  const [bw, bh] = SIZES[f.item_type] ?? [1, 1];
-  const w = f.w ?? bw;
-  const h = f.h ?? bh;
-  const s = f.scale ?? 1;
-  const rot = (((f.rotation ?? 0) % 180) + 180) % 180;
-  const swapped = rot >= 45 && rot < 135;
-  return swapped ? [h * s, w * s] : [w * s, h * s];
-};
+export { sizeOf } from './spatial';
 
 export const roomAt = (x: number, y: number): RoomId | undefined =>
   (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
@@ -84,17 +83,21 @@ export const roomAt = (x: number, y: number): RoomId | undefined =>
     return x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY;
   });
 
-export function makeWalkable(furniture: FurnitureItem[]) {
+export function makeWalkable(
+  furniture: FurnitureItem[],
+  extraOccupied: GridPoint[] = [],
+) {
   const solid = new Set<string>();
   for (const f of furniture) {
     if (f.item_type === 'rug') continue;
-    const [w, h] = sizeOf(f);
-    const x0 = Math.floor(f.grid_x + 0.15);
-    const y0 = Math.floor(f.grid_y + 0.15);
-    const x1 = Math.ceil(f.grid_x + w - 0.15);
-    const y1 = Math.ceil(f.grid_y + h - 0.15);
+    const c = furnitureGeometry(f).collision;
+    const x0 = Math.floor(c.x + 0.15);
+    const y0 = Math.floor(c.y + 0.15);
+    const x1 = Math.ceil(c.x + c.w - 0.15);
+    const y1 = Math.ceil(c.y + c.h - 0.15);
     for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) solid.add(`${x},${y}`);
   }
+  for (const point of extraOccupied) solid.add(`${Math.round(point.x)},${Math.round(point.y)}`);
   return (x: number, y: number) =>
     !solid.has(`${x},${y}`) &&
     (!!roomAt(x, y) || DOORWAYS.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d));
@@ -171,33 +174,17 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     const isBackSprite = f.id.includes('_back') || (f.spriteKey?.includes('_back') ?? false);
 
     if (f.item_type === 'bed') {
-      if (w >= h) {
-        add(0, f.grid_x + Math.min(0.45, w * 0.2), f.grid_y + Math.min(1.1, h * 0.4), rotDir);
-        add(1, f.grid_x + Math.max(w - 1.45, w * 0.55), f.grid_y + Math.min(1.1, h * 0.4), rotDir);
-      } else {
-        add(0, f.grid_x + (w - 1) / 2, f.grid_y + Math.min(0.6, h * 0.25), rotDir);
-        add(1, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), rotDir);
-      }
+      for (const anchor of bedAnchors(f)) add(anchor.slot, anchor.x, anchor.y, rotDir, anchor.rank);
     } else if (seatUse && f.item_type === 'sofa') {
       const screen = screenFor(f, furniture);
       if (kind === 'watch' && !screen) continue;
-      if (w >= h) {
-        const face: Dir = screen || isBackSprite || rotDir === 'up' ? 'up' : 'down';
-        const sy = f.grid_y + (h - 1) / 2 + 0.15;
-        // 3 side-by-side seats on wide sofas (theater couch & living room couch)
-        add(0, f.grid_x + 0.35, sy, face);
-        add(1, f.grid_x + (w - 1) / 2, sy, face);
-        add(2, f.grid_x + Math.max(w - 1.35, 1.35), sy, face);
-      } else {
-        const face: Dir = rotDir === 'left' || f.flipX ? 'left' : 'right';
-        add(0, f.grid_x + (w - 1) / 2, f.grid_y + Math.min(0.5, h * 0.2), face);
-        add(1, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2, face);
-        add(2, f.grid_x + (w - 1) / 2, f.grid_y + Math.max(h - 1.4, h * 0.55), face);
-      }
+      const face: Dir = w >= h
+        ? (screen || isBackSprite || rotDir === 'up' ? 'up' : 'down')
+        : (rotDir === 'left' || f.flipX ? 'left' : 'right');
+      for (const anchor of sofaAnchors(f, face)) add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
     } else if (seatUse && SEATS.includes(f.item_type)) {
       const table = tables.find((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1);
       if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
-      const y = f.grid_y + (h - 1) / 2 + 0.1;
       const c = table && centre(table);
       let face: Dir = rotDir;
       if (table && c) {
@@ -211,14 +198,8 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       } else if (w > 1 && f.room === 'library') {
         face = rotDir === 'down' ? 'right' : rotDir;
       }
-      if (f.item_type === 'bench' && w >= 2) {
-        // Multi-seat side-by-side bench / balcony swing
-        add(0, f.grid_x + 0.25, y, face);
-        add(1, f.grid_x + (w - 1) / 2, y, face);
-        if (w >= 3) add(2, f.grid_x + w - 1.25, y, face);
-      } else {
-        const x = f.grid_x + (w - 1) / 2;
-        add(0, x, y, face);
+      for (const anchor of chairAnchors(f, face, table?.item_type ?? null)) {
+        add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
       }
     } else if (kind === 'bathe' || kind === 'shower') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
@@ -264,14 +245,23 @@ export function pickSpot(
   from: GridPoint,
   room: RoomId,
   furniture: FurnitureItem[],
-  others: Occupant[]
+  others: Array<Occupant & Partial<GridPoint> & { grid_x?: number; grid_y?: number }>,
 ): Choice | 'none' | 'taken' | 'unreachable' {
   if (!spots.length) return 'none';
   const free = spots.filter((s) => !isTaken(s, others));
   if (!free.length) return 'taken';
   const here = free.filter((s) => s.item.room === room);
   const pool = here.length ? here : free;
-  const walkable = makeWalkable(furniture);
+  const walkable = makeWalkable(
+    furniture,
+    others
+      .map((p) => {
+        const x = p.grid_x ?? p.x;
+        const y = p.grid_y ?? p.y;
+        return typeof x === 'number' && typeof y === 'number' ? { x, y } : null;
+      })
+      .filter((p): p is GridPoint => p !== null),
+  );
   let best: (Choice & { score: number }) | undefined;
   // nearest first, so most candidates never need a path search
   const candidates = pool

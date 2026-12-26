@@ -209,7 +209,18 @@ export default function App() {
 
   // Presence says WHO is in the house (sent once; Supabase allows only 5 per 30s).
   // Broadcast says WHERE everyone is (sent on every step).
-  const selfRef = useRef({ grid_x: 22, grid_y: 20, action: 'idle' as PlayerAction, gait: 'walk', carry: '', face: 'down' as Dir, spot: '' });
+  const selfRef = useRef<{
+    grid_x: number;
+    grid_y: number;
+    action: PlayerAction;
+    gait: string;
+    carry: string;
+    face: Dir;
+    spot: string;
+    destination_x?: number;
+    destination_y?: number;
+    interaction_phase?: 'moving' | 'arriving' | 'active' | 'cancelled';
+  }>({ grid_x: 22, grid_y: 20, action: 'idle', gait: 'walk', carry: '', face: 'down', spot: '' });
   const rosterRef = useRef<PlayerPresenceState[]>([]);
   const livesRef = useRef(new Map<string, typeof selfRef.current>());
   const [retry, setRetry] = useState(0);
@@ -404,8 +415,31 @@ export default function App() {
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (!payload?.peerId || payload.peerId === myPeerId) return;
-        const { peerId, grid_x, grid_y, action, gait, carry, face, spot } = payload;
-        livesRef.current.set(peerId, { grid_x, grid_y, action, gait, carry, face, spot });
+        const {
+          peerId,
+          grid_x,
+          grid_y,
+          action,
+          gait,
+          carry,
+          face,
+          spot,
+          destination_x,
+          destination_y,
+          interaction_phase,
+        } = payload;
+        livesRef.current.set(peerId, {
+          grid_x,
+          grid_y,
+          action,
+          gait,
+          carry,
+          face,
+          spot,
+          destination_x,
+          destination_y,
+          interaction_phase,
+        });
         // repeated with every heartbeat, in case a call update was lost
         if (payload.media) {
           const { joined, screen, cam } = payload.media as MediaState;
@@ -619,8 +653,18 @@ export default function App() {
           void supabase.from('pet_state').upsert(updated);
         }
       },
-      onMovePlayer: (gx, gy, action, face, spot) => {
-        selfRef.current = { ...selfRef.current, grid_x: gx, grid_y: gy, action, face, spot };
+      onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase) => {
+        selfRef.current = {
+          ...selfRef.current,
+          grid_x: gx,
+          grid_y: gy,
+          action,
+          face,
+          spot,
+          destination_x: destination?.x,
+          destination_y: destination?.y,
+          interaction_phase: interactionPhase,
+        };
         sendState();
       },
       onCarry: (carry) => {

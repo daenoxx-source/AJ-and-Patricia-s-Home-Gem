@@ -91,6 +91,10 @@ export interface PlayerPresenceState {
   face?: Dir;
   /** furniture slot in use */
   spot?: string;
+  /** synchronized destination for interactions and tile movement */
+  destination_x?: number;
+  destination_y?: number;
+  interaction_phase?: 'moving' | 'arriving' | 'active' | 'cancelled';
 }
 
 export interface RoomZone {

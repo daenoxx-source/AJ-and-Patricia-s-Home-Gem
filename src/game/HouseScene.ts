@@ -51,7 +51,15 @@ export interface HouseSceneCallbacks {
   onBuildSelect?: (item: FurnitureItem | null) => void;
   onPetLucy: () => void;
   onCarry: (item: string) => void;
-  onMovePlayer: (x: number, y: number, action: PlayerAction, face: Dir, spot: string) => void;
+  onMovePlayer: (
+    x: number,
+    y: number,
+    action: PlayerAction,
+    face: Dir,
+    spot: string,
+    destination?: GridPoint,
+    interactionPhase?: 'moving' | 'arriving' | 'active' | 'cancelled',
+  ) => void;
   onCouple: (kind: PlayerAction, side: number) => void;
   onLucy: (lucy: LucyState) => void;
   onCinema: (open: boolean) => void;
@@ -162,6 +170,8 @@ export class HouseScene extends Phaser.Scene {
   private remotes: PlayerPresenceState[] = [];
 
   private standPos?: GridPoint;
+  private movementDestination?: GridPoint;
+  private interactionPhase: 'moving' | 'arriving' | 'active' | 'cancelled' = 'cancelled';
   private nearby = '';
   /** what to do when the current walk ends */
   private goal?: () => void;
@@ -908,7 +918,15 @@ export class HouseScene extends Phaser.Scene {
 
   /** tell the partner where we are and what we are doing */
   private report() {
-    this.callbacks?.onMovePlayer(this.localPos.x, this.localPos.y, this.localAction, this.face, this.spotId);
+    this.callbacks?.onMovePlayer(
+      this.localPos.x,
+      this.localPos.y,
+      this.localAction,
+      this.face,
+      this.spotId,
+      this.movementDestination,
+      this.interactionPhase,
+    );
   }
 
   private say(text: string) {
@@ -918,12 +936,16 @@ export class HouseScene extends Phaser.Scene {
   private cancelGoal() {
     this.goal = undefined;
     this.localPath = [];
+    this.movementDestination = undefined;
+    this.interactionPhase = 'cancelled';
   }
 
   /** walk somewhere, then run `then`. Cancelled by the arrows or another action */
   private walkTo(path: GridPoint[], then: () => void) {
     this.localPath = path.slice();
     this.goal = then;
+    this.movementDestination = path.length ? path[path.length - 1] : this.localPos;
+    this.interactionPhase = 'moving';
     if (path.length) {
       this.localAction = 'walk';
       this.moveTimer = 0;
@@ -933,6 +955,8 @@ export class HouseScene extends Phaser.Scene {
   private finishWalk() {
     const then = this.goal;
     this.goal = undefined;
+    this.interactionPhase = 'arriving';
+    this.report();
     then?.();
   }
 
@@ -943,6 +967,8 @@ export class HouseScene extends Phaser.Scene {
     this.localAction = kind;
     this.face = face;
     this.spotId = spot;
+    this.movementDestination = { x, y };
+    this.interactionPhase = 'active';
     this.actionSince = this.time.now;
     this.partnerJoined = false;
     this.playerContainer?.setData('since', this.time.now);
@@ -998,6 +1024,8 @@ export class HouseScene extends Phaser.Scene {
     this.standPos = undefined;
     this.localAction = 'idle';
     this.spotId = '';
+    this.movementDestination = undefined;
+    this.interactionPhase = 'cancelled';
     this.syncPlayerPosition();
     this.report();
   }
@@ -1533,6 +1561,7 @@ export class HouseScene extends Phaser.Scene {
       this.stand();
     }
     if (this.isReady) {
+      this.rebuildStaticMap();
       this.renderFurniture();
       this.layoutTheaterScreen();
     }
@@ -1999,7 +2028,10 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private isWalkable = (x: number, y: number): boolean =>
-    this.inWalkableBounds(x, y) && !this.isCellOccupied(x, y);
+    this.inWalkableBounds(x, y)
+    && !this.isCellOccupied(x, y)
+    && !this.remotes.some((p) => Math.round(p.grid_x) === x && Math.round(p.grid_y) === y)
+    && (Math.round(this.lucyPos.x) !== x || Math.round(this.lucyPos.y) !== y);
 
   private detectRoom(x: number, y: number): RoomId {
     for (const [id, z] of Object.entries(ROOM_ZONES) as [RoomId, (typeof ROOM_ZONES)[RoomId]][]) {
