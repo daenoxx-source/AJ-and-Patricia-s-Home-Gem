@@ -1334,23 +1334,6 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setBuildMode((v) => {
-                  if (v) setShowStorage(false);
-                  return !v;
-                });
-              }}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
-                buildMode
-                  ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
-                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
-              }`}
-            >
-              <Hammer className="w-3.5 h-3.5" />
-              {buildMode ? 'Build ON' : 'Build'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
                 if (!buildMode) setBuildMode(true);
                 setShowStorage((v) => !v);
               }}
@@ -1432,6 +1415,24 @@ export default function App() {
               </div>
             )}
           </div>
+          <button
+            type="button"
+            aria-pressed={buildMode}
+            onClick={() => {
+              setBuildMode((v) => {
+                if (v) setShowStorage(false);
+                return !v;
+              });
+            }}
+            className={`flex w-fit items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-mono border transition-colors ${
+              buildMode
+                ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
+                : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+            }`}
+          >
+            <Hammer className="w-3 h-3" />
+            {buildMode ? 'Build ON' : 'Build'}
+          </button>
         </div>
 
         {showChat && (
