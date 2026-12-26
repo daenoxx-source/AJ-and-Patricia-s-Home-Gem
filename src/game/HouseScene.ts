@@ -1447,8 +1447,7 @@ export class HouseScene extends Phaser.Scene {
     if (action === 'walk') {
       if (dx || dy) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
     } else if (action !== 'idle') dir = face ?? 'down';
-    const sleepFace = action === 'lie' ? this.sleepTogetherFace(c, x, y) : undefined;
-    if (sleepFace) dir = sleepFace;
+    if (action === 'lie') dir = 'up';
     // steps arriving close together mean running: lean into it
     const quick = action === 'walk' && !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
     if (dx || dy || before !== action) c.setData('movedAt', this.time.now);
@@ -1589,7 +1588,7 @@ export class HouseScene extends Phaser.Scene {
         }
       }
     }
-    const sleepFace = action === 'lie'
+    const sleepSide = action === 'lie'
       ? this.sleepTogetherFace(c, c.getData('gx') as number, c.getData('gy') as number)
       : undefined;
     animate(
@@ -1597,8 +1596,8 @@ export class HouseScene extends Phaser.Scene {
       body,
       action,
       this.time.now - (c.getData('since') ?? 0),
-      sleepFace ?? dir,
-      sleepFace !== undefined,
+      sleepSide ?? dir,
+      sleepSide !== undefined,
       action === 'eat' && !!this.diningMealTarget(c),
     );
     // sheet art sits with its hips on the cushion rather than standing on it

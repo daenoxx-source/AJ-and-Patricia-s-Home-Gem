@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
-import { sleepMotion } from '../src/game/animations';
+import { sleepMotion, sleepZSize } from '../src/game/animations';
 import { ACTIVITIES, spotsFor } from '../src/game/interactions';
 
 test('the bed offers sleep on two separate spots and no nap option', () => {
@@ -26,14 +26,22 @@ test('sleep animation rocks solo avatars and pairs them into a kissing pose', ()
 
   const leftCuddle = sleepMotion(0, 'right', true);
   const rightCuddle = sleepMotion(0, 'left', true);
-  assert.equal(leftCuddle.angle, 90);
-  assert.equal(rightCuddle.angle, -90);
+  assert.equal(Math.abs(leftCuddle.angle), 0);
+  assert.equal(Math.abs(rightCuddle.angle), 0);
   assert.equal(leftCuddle.kissing, false);
 
   const leftKiss = sleepMotion(4500, 'right', true);
   const rightKiss = sleepMotion(4500, 'left', true);
   assert.equal(leftKiss.kissing, true);
   assert.equal(rightKiss.kissing, true);
+  assert.ok(Math.abs(leftKiss.angle) < 15);
+  assert.ok(Math.abs(rightKiss.angle) < 15);
+  assert.ok(leftKiss.angle > 0);
+  assert.ok(rightKiss.angle < 0);
   assert.ok(leftKiss.x > 0);
   assert.ok(rightKiss.x < 0);
+});
+
+test('sleep Zs shrink as they rise', () => {
+  assert.ok(sleepZSize(0) > sleepZSize(1));
 });

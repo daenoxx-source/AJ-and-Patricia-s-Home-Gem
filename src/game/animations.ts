@@ -3,15 +3,19 @@ import Phaser from 'phaser';
 type G = Phaser.GameObjects.Graphics;
 
 export function sleepMotion(t: number, face: string, together: boolean) {
-  const side = face === 'left' ? -1 : 1;
+  const side = face === 'left' ? -1 : face === 'right' ? 1 : 0;
   const cycle = t % 6500;
   const kissing = together && cycle >= 4300 && cycle < 5200;
   const sway = Math.sin(t / 1300) * (together ? 3 : 11);
   return {
-    angle: side * (90 + (kissing ? -16 : sway)),
+    angle: together ? side * (kissing ? 10 : sway) : sway,
     x: together && kissing ? side * 3 : 0,
     kissing,
   };
+}
+
+export function sleepZSize(progress: number): number {
+  return 3 + Math.round((1 - progress) * 6);
 }
 
 /**
@@ -52,24 +56,26 @@ export function animate(
       px(c, xBase + ((i * 13) % spread) - spread / 2, y - p * height, size, size, 1 - p);
     }
   };
-  const hearts = (n = 3) => {
+  const hearts = (n = 3, xBase = 0, yBase = -40) => {
     for (let i = 0; i < n; i++) {
       const p = (t / 1200 + i / n) % 1;
-      const x = Math.sin(i * 3 + p * 4) * 9;
-      const y = -40 - p * 22;
+      const x = xBase + Math.sin(i * 3 + p * 4) * 5;
+      const y = yBase - p * 16;
       px(0xf0618f, x - 4, y, 4, 4, 1 - p);
       px(0xf0618f, x + 2, y, 4, 4, 1 - p);
       px(0xf0618f, x - 2, y + 2, 6, 6, 1 - p);
     }
   };
   const zzz = () => {
-    for (let i = 0; i < 2; i++) {
-      const p = (t / 1600 + i / 2) % 1;
-      const x = 10 + p * 8;
-      const y = -38 - p * 18;
-      px(0xffffff, x, y, 8, 2, 1 - p);
-      px(0xffffff, x + 3, y + 3, 2, 2, 1 - p);
-      px(0xffffff, x, y + 6, 8, 2, 1 - p);
+    for (let i = 0; i < 3; i++) {
+      const p = (t / 1900 + i / 3) % 1;
+      const size = sleepZSize(p);
+      const x = 13 + i * 5 + p * 5;
+      const y = -40 - p * 20;
+      const thickness = Math.max(1, Math.round(size / 4));
+      px(0xffffff, x, y, size, thickness, 1 - p);
+      px(0xffffff, x + size - thickness, y + thickness, thickness, size - thickness * 2, 1 - p);
+      px(0xffffff, x, y + size - thickness, size, thickness, 1 - p);
     }
   };
   const notes = (n = 2) => {
@@ -95,10 +101,10 @@ export function animate(
     }
     case 'lie': {
       const motion = sleepMotion(t, face, sleepingTogether);
-      body.setOrigin(0.5, 0.5).setPosition(motion.x, 4);
+      body.setOrigin(0.5, 0.5).setPosition(motion.x, 0);
       body.setAngle(motion.angle);
       if (sleepingTogether) {
-        if (motion.kissing) hearts(2);
+        hearts(3, (face === 'left' ? -1 : 1) * 21, -40);
       } else if (Math.sin(t / 1800) > 0.65) {
         zzz();
       }
