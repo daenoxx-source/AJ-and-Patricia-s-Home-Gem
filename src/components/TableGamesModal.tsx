@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, RotateCcw, Trophy, X } from 'lucide-react';
+import { applyCheckerMove, applyChessMove, checkerBotMove, checkersMoves, chessBotMove, chessMoves, connectBotColumn, connectWinner, dropConnect, newConnectBoard, nimBotTake } from '../game/tableGameLogic';
+import type { CheckerPiece, ChessPiece, ConnectBoard } from '../game/tableGameLogic';
 
-export type GameTab = 'ttt' | 'checkers' | 'snakes' | 'chess' | 'memory';
+export type GameTab = 'ttt' | 'checkers' | 'snakes' | 'chess' | 'memory' | 'connect' | 'nim';
 
 export interface TableGamePlayer {
   id: string;
   name: string;
 }
 
-type CheckerPiece = { c: 'r' | 'b'; k: boolean } | null;
-type ChessPiece = { c: 'w' | 'b'; t: 'k' | 'q' | 'r' | 'b' | 'n' | 'p' } | null;
 type MemoryCard = { id: number; icon: string; matched: boolean };
 
 export interface TableGamesSession {
@@ -41,6 +41,8 @@ export interface TableGamesSession {
       turn: 0 | 1;
       round: number;
     };
+    connect?: { board: ConnectBoard; turn: 0 | 1; round: number };
+    nim?: { remaining: number; turn: 0 | 1; winner: 0 | 1 | null; round: number };
   };
 }
 
@@ -66,6 +68,8 @@ const GAME_TABS: { id: GameTab; label: string; icon: string }[] = [
   { id: 'snakes', label: 'Snakes & Ladders', icon: '🎲' },
   { id: 'chess', label: 'Chess', icon: '♟️' },
   { id: 'memory', label: 'Memory', icon: '🃏' },
+  { id: 'connect', label: 'Four in a Row', icon: '🟡' },
+  { id: 'nim', label: 'Take Stones', icon: '🪨' },
 ];
 
 // ────────────────────────────────────────────────────────────────
@@ -251,29 +255,6 @@ function initCheckers(): CheckerPiece[][] {
   return g;
 }
 
-function checkersMoves(board: CheckerPiece[][], r: number, c: number) {
-  const p = board[r][c];
-  if (!p) return [];
-  const dirs = p.k ? [-1, 1] : p.c === 'r' ? [-1] : [1];
-  const out: { r: number; c: number; cap?: [number, number] }[] = [];
-  for (const dr of dirs) {
-    for (const dc of [-1, 1]) {
-      const nr = r + dr;
-      const nc = c + dc;
-      if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) continue;
-      if (!board[nr][nc]) out.push({ r: nr, c: nc });
-      else if (board[nr][nc]!.c !== p.c) {
-        const jr = nr + dr;
-        const jc = nc + dc;
-        if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && !board[jr][jc]) {
-          out.push({ r: jr, c: jc, cap: [nr, nc] });
-        }
-      }
-    }
-  }
-  return out;
-}
-
 function Checkers({
   playerId,
   session,
@@ -287,8 +268,11 @@ function Checkers({
   const { board, turn } = game;
   const seats = roundSeats(session.participants, game.round);
   const mySeat = seats.findIndex((player) => player.id === playerId);
-  const isMyTurn = session.participants.length < 2 || mySeat === (turn === 'r' ? 0 : 1);
+  const solo = session.participants.length === 1;
+  const isMyTurn = solo ? mySeat === 0 && turn === 'r' : mySeat === (turn === 'r' ? 0 : 1);
   const [sel, setSel] = useState<[number, number] | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   useEffect(() => setSel(null), [board, turn]);
   const moves = useMemo(() => (sel ? checkersMoves(board, sel[0], sel[1]) : []), [board, sel]);
@@ -298,20 +282,26 @@ function Checkers({
     return { r, b };
   }, [board]);
 
-  const winner = counts.r === 0 ? 'Dark' : counts.b === 0 ? 'Warm Red' : null;
+  const canMove = board.some((row, r) => row.some((piece, c) =>
+    piece?.c === turn && checkersMoves(board, r, c).length > 0));
+  const winner = counts.r === 0 ? 'Dark' : counts.b === 0 ? 'Warm Red'
+    : !canMove ? (turn === 'r' ? 'Dark' : 'Warm Red') : null;
   const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || !!winner;
+
+  useEffect(() => {
+    if (!solo || mySeat !== 0 || turn !== 'b' || winner) return;
+    const timer = window.setTimeout(() => {
+      const choice = checkerBotMove(board);
+      if (choice) onChangeRef.current({ ...game, board: applyCheckerMove(board, choice.from, choice.move), turn: 'r' });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [solo, mySeat, turn, winner, board, game]);
 
   const click = (r: number, c: number) => {
     if (winner || !isMyTurn) return;
     const mv = moves.find((m) => m.r === r && m.c === c);
     if (sel && mv) {
-      const next = board.map((row) => row.slice());
-      const piece = { ...next[sel[0]][sel[1]]! };
-      next[sel[0]][sel[1]] = null;
-      if (mv.cap) next[mv.cap[0]][mv.cap[1]] = null;
-      if (piece.c === 'r' && r === 0) piece.k = true;
-      if (piece.c === 'b' && r === 7) piece.k = true;
-      next[r][c] = piece;
+      const next = applyCheckerMove(board, sel, mv);
       onChange({ ...game, board: next, turn: turn === 'r' ? 'b' : 'r' });
       setSel(null);
       return;
@@ -329,7 +319,7 @@ function Checkers({
             ? `${winner} wins!`
             : isMyTurn
               ? 'Your turn'
-              : `Waiting for ${seats[turn === 'r' ? 0 : 1].name}`}
+              : solo ? 'Lucy Bot is thinking' : `Waiting for ${seats[turn === 'r' ? 0 : 1].name}`}
         </span>
         <span className="text-rose-300">● {counts.r}</span>
         <span className="text-stone-300">● {counts.b}</span>
@@ -576,54 +566,6 @@ function initChess(): ChessPiece[][] {
   ];
 }
 
-function chessMoves(board: ChessPiece[][], r: number, c: number): [number, number][] {
-  const p = board[r][c];
-  if (!p) return [];
-  const out: [number, number][] = [];
-  const ok = (nr: number, nc: number) => nr >= 0 && nr < 8 && nc >= 0 && nc < 8;
-  const slide = (dirs: [number, number][]) => {
-    for (const [dr, dc] of dirs) {
-      let nr = r + dr, nc = c + dc;
-      while (ok(nr, nc)) {
-        if (!board[nr][nc]) out.push([nr, nc]);
-        else {
-          if (board[nr][nc]!.c !== p.c) out.push([nr, nc]);
-          break;
-        }
-        nr += dr; nc += dc;
-      }
-    }
-  };
-  if (p.t === 'p') {
-    const dir = p.c === 'w' ? -1 : 1;
-    const start = p.c === 'w' ? 6 : 1;
-    if (ok(r + dir, c) && !board[r + dir][c]) {
-      out.push([r + dir, c]);
-      if (r === start && !board[r + dir * 2][c]) out.push([r + dir * 2, c]);
-    }
-    for (const dc of [-1, 1]) {
-      if (ok(r + dir, c + dc) && board[r + dir][c + dc]?.c === (p.c === 'w' ? 'b' : 'w')) {
-        out.push([r + dir, c + dc]);
-      }
-    }
-  } else if (p.t === 'r') slide([[1, 0], [-1, 0], [0, 1], [0, -1]]);
-  else if (p.t === 'b') slide([[1, 1], [1, -1], [-1, 1], [-1, -1]]);
-  else if (p.t === 'q') slide([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]);
-  else if (p.t === 'n') {
-    for (const [dr, dc] of [[2, 1], [2, -1], [-2, 1], [-2, -1], [1, 2], [1, -2], [-1, 2], [-1, -2]]) {
-      const nr = r + dr, nc = c + dc;
-      if (ok(nr, nc) && board[nr][nc]?.c !== p.c) out.push([nr, nc]);
-    }
-  } else if (p.t === 'k') {
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-      if (!dr && !dc) continue;
-      const nr = r + dr, nc = c + dc;
-      if (ok(nr, nc) && board[nr][nc]?.c !== p.c) out.push([nr, nc]);
-    }
-  }
-  return out;
-}
-
 function Chess({
   playerId,
   session,
@@ -637,22 +579,37 @@ function Chess({
   const { board, turn, winner } = game;
   const seats = roundSeats(session.participants, game.round);
   const mySeat = seats.findIndex((player) => player.id === playerId);
-  const isMyTurn = session.participants.length < 2 || mySeat === (turn === 'w' ? 0 : 1);
+  const solo = session.participants.length === 1;
+  const isMyTurn = solo ? mySeat === 0 && turn === 'w' : mySeat === (turn === 'w' ? 0 : 1);
   const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || !!winner;
   const [sel, setSel] = useState<[number, number] | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   useEffect(() => setSel(null), [board, turn]);
   const moves = useMemo(() => (sel ? chessMoves(board, sel[0], sel[1]) : []), [board, sel]);
+  const canMove = board.some((row, r) => row.some((piece, c) =>
+    piece?.c === turn && chessMoves(board, r, c).length > 0));
+
+  useEffect(() => {
+    if (!solo || mySeat !== 0 || turn !== 'b' || winner || !canMove) return;
+    const timer = window.setTimeout(() => {
+      const choice = chessBotMove(board);
+      if (!choice) return;
+      const captured = board[choice.to[0]][choice.to[1]];
+      onChangeRef.current({
+        ...game, board: applyChessMove(board, choice.from, choice.to),
+        turn: captured?.t === 'k' ? 'b' : 'w', winner: captured?.t === 'k' ? 'Lucy Bot' : null,
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [solo, mySeat, turn, winner, board, game, canMove]);
 
   const click = (r: number, c: number) => {
-    if (winner || !isMyTurn) return;
+    if (winner || !canMove || !isMyTurn) return;
     if (sel && moves.some(([mr, mc]) => mr === r && mc === c)) {
-      const next = board.map((row) => row.slice());
-      const piece = { ...next[sel[0]][sel[1]]! };
-      const captured = next[r][c];
-      next[sel[0]][sel[1]] = null;
-      if (piece.t === 'p' && (r === 0 || r === 7)) piece.t = 'q';
-      next[r][c] = piece;
+      const captured = board[r][c];
+      const next = applyChessMove(board, sel, [r, c]);
       setSel(null);
       if (captured?.t === 'k') {
         onChange({ ...game, board: next, winner: turn === 'w' ? seats[0].name : seats[1].name });
@@ -672,9 +629,10 @@ function Chess({
         <span>
           {winner
             ? `👑 ${winner} wins!`
+            : !canMove ? 'No moves available — draw'
             : isMyTurn
               ? `Your turn (${turn === 'w' ? 'White' : 'Black'})`
-              : `Waiting for ${seats[turn === 'w' ? 0 : 1].name}`}
+              : solo ? 'Lucy Bot is thinking' : `Waiting for ${seats[turn === 'w' ? 0 : 1].name}`}
         </span>
         <button
           type="button"
@@ -742,6 +700,8 @@ export function createTableGamesSession(participants: TableGamePlayer[]): TableG
       snakes: { pos: [1, 1], turn: 0, die: null, msg: 'Roll the die to start!', vsBot: participants.length < 2, round: 0 },
       chess: { board: initChess(), turn: 'w', winner: null, round: 0 },
       memory: { deck: shuffleDeck(), flipped: [], moves: 0, scores: [0, 0], turn: 0, round: 0 },
+      connect: { board: newConnectBoard(), turn: 0, round: 0 },
+      nim: { remaining: 15, turn: 0, winner: null, round: 0 },
     },
   };
 }
@@ -851,6 +811,106 @@ function MemoryMatch({
   );
 }
 
+const EMPTY_CONNECT: NonNullable<TableGamesSession['games']['connect']> = { board: newConnectBoard(), turn: 0, round: 0 };
+const EMPTY_NIM: NonNullable<TableGamesSession['games']['nim']> = { remaining: 15, turn: 0, winner: null, round: 0 };
+
+function FourInARow({ session, playerId, onChange }: {
+  session: TableGamesSession;
+  playerId: string;
+  onChange: (game: NonNullable<TableGamesSession['games']['connect']>) => void;
+}) {
+  const game = session.games.connect ?? EMPTY_CONNECT;
+  const { board, turn } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const solo = session.participants.length === 1;
+  const winner = connectWinner(board);
+  const draw = winner === null && board[0].every((cell) => cell !== null);
+  const isMyTurn = solo ? mySeat === 0 && turn === 0 : mySeat === turn;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    if (!solo || mySeat !== 0 || turn !== 1 || winner !== null || draw) return;
+    const timer = window.setTimeout(() => {
+      const column = connectBotColumn(board);
+      if (column !== undefined) onChangeRef.current({ ...game, board: dropConnect(board, column, 1)!, turn: 0 });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [solo, mySeat, turn, winner, draw, board, game]);
+
+  const play = (column: number) => {
+    if (!isMyTurn || winner !== null || draw) return;
+    const next = dropConnect(board, column, turn);
+    if (next) onChange({ ...game, board: next, turn: turn === 0 ? 1 : 0 });
+  };
+  const winnerName = winner === 1 && solo ? 'Lucy Bot' : winner !== null ? seats[winner].name : '';
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="text-xs font-mono text-amber-100">
+        {winner !== null ? `${winnerName} wins!` : draw ? 'Draw!' : isMyTurn ? 'Your turn' : solo ? 'Lucy Bot is thinking' : `Waiting for ${seats[turn].name}`}
+      </div>
+      <div className="grid grid-cols-7 gap-1 p-2 rounded-xl bg-[#5d3b24]">
+        {Array.from({ length: 7 }, (_, c) => (
+          <button key={c} type="button" onClick={() => play(c)} disabled={!isMyTurn || winner !== null || draw || board[0][c] !== null}
+            aria-label={`Drop in column ${c + 1}`} className="rounded bg-amber-500 text-[#1e1b18] disabled:opacity-40">↓</button>
+        ))}
+        {board.flatMap((row, r) => row.map((cell, c) => (
+          <span key={`${r}-${c}`} className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 border-[#3a2214] ${cell === 0 ? 'bg-rose-500' : cell === 1 ? 'bg-amber-300' : 'bg-[#241b15]'}`} />
+        )))}
+      </div>
+      <button type="button" disabled={session.participants.length >= 3 && mySeat < 0 && winner === null && !draw}
+        onClick={() => onChange({ board: newConnectBoard(), turn: 0, round: game.round + 1 })}
+        className="px-3 py-1 rounded-lg bg-amber-500 text-[#1e1b18] font-bold text-xs">New round</button>
+    </div>
+  );
+}
+
+function TakeStones({ session, playerId, onChange }: {
+  session: TableGamesSession;
+  playerId: string;
+  onChange: (game: NonNullable<TableGamesSession['games']['nim']>) => void;
+}) {
+  const game = session.games.nim ?? EMPTY_NIM;
+  const { remaining, turn, winner } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const solo = session.participants.length === 1;
+  const isMyTurn = solo ? mySeat === 0 && turn === 0 : mySeat === turn;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  useEffect(() => {
+    if (!solo || mySeat !== 0 || turn !== 1 || winner !== null) return;
+    const timer = window.setTimeout(() => {
+      const left = remaining - nimBotTake(remaining);
+      onChangeRef.current({ ...game, remaining: left, turn: left ? 0 : 1, winner: left ? null : 1 });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [solo, mySeat, turn, winner, remaining, game]);
+  const take = (count: number) => {
+    if (!isMyTurn || winner !== null || count > remaining) return;
+    const left = remaining - count;
+    onChange({ ...game, remaining: left, turn: left ? (turn === 0 ? 1 : 0) : turn, winner: left ? null : turn });
+  };
+  const winnerName = winner === 1 && solo ? 'Lucy Bot' : winner !== null ? seats[winner].name : '';
+  return (
+    <div className="flex flex-col items-center gap-4 text-amber-100">
+      <p className="text-xs font-mono text-center">Take 1–3 stones. Whoever takes the last one wins.</p>
+      <div className="text-3xl text-center max-w-[280px] leading-relaxed" aria-label={`${remaining} stones remaining`}>
+        {'🪨 '.repeat(remaining)}
+      </div>
+      <p className="text-xs font-mono">{winner !== null ? `${winnerName} wins!` : isMyTurn ? 'Your turn' : solo ? 'Lucy Bot is thinking' : `Waiting for ${seats[turn].name}`}</p>
+      <div className="flex gap-2">
+        {[1, 2, 3].map((n) => <button key={n} type="button" onClick={() => take(n)} disabled={!isMyTurn || winner !== null || remaining < n}
+          className="px-3 py-2 rounded-lg bg-amber-500 text-[#1e1b18] font-bold text-xs disabled:opacity-40">Take {n}</button>)}
+      </div>
+      <button type="button" disabled={session.participants.length >= 3 && mySeat < 0 && winner === null}
+        onClick={() => onChange({ remaining: 15, turn: 0, winner: null, round: game.round + 1 })}
+        className="px-3 py-1 rounded-lg bg-amber-500 text-[#1e1b18] font-bold text-xs">New round</button>
+    </div>
+  );
+}
+
 // ────────────────────────────────────────────────────────────────
 // MAIN MODAL
 // ────────────────────────────────────────────────────────────────
@@ -864,10 +924,11 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
   onClose,
 }) => {
   if (!open) return null;
-  const [firstSeat, secondSeat] = roundSeats(session.participants, session.games[session.tab].round);
+  const [firstSeat, secondSeat] = roundSeats(session.participants, session.games[session.tab]?.round ?? 0);
   const waitingPlayers = session.participants.filter((player) => player.id !== firstSeat.id && player.id !== secondSeat.id);
   const secondSeatName =
     (session.tab === 'ttt' && session.games.ttt.vsBot) || (session.tab === 'snakes' && session.games.snakes.vsBot)
+      || (session.participants.length === 1 && ['checkers', 'chess', 'connect', 'nim'].includes(session.tab))
       ? 'Lucy Bot'
       : secondSeat.name;
 
@@ -954,6 +1015,14 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
               session={session}
               onChange={(game) => onSessionChange({ ...session, games: { ...session.games, memory: game } })}
             />
+          )}
+          {session.tab === 'connect' && (
+            <FourInARow playerId={playerId} session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, connect: game } })} />
+          )}
+          {session.tab === 'nim' && (
+            <TakeStones playerId={playerId} session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, nim: game } })} />
           )}
         </div>
       </div>
