@@ -1,4 +1,5 @@
 import { SPRITE_ATLAS } from './spriteAtlas';
+import { webp } from '../data/houseAssets';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
 import { CUSTOM_FURNITURE_SPRITES, getCustomSpriteSpec, HOUSE_BG } from '../data/customFurnitureSprites';
@@ -334,34 +335,34 @@ export class HouseScene extends Phaser.Scene {
   // ─── Lifecycle ───────────────────────────────────────────────
 
   preload() {
-    this.load.image('sprites', 'sprites.png');
-    this.load.spritesheet('lucy_animated', 'avatars/lucy-sprites.png', {
+    this.load.image('sprites', webp('sprites.png'));
+    this.load.spritesheet('lucy_animated', webp('avatars/lucy-sprites.png'), {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
     for (const who of ['aj', 'patricia']) {
       for (const pose of ['standing', 'seated', 'walking']) {
-        this.load.spritesheet(`eight_${who}_${pose}`, `avatars/${who}-${pose}.png`, {
+        this.load.spritesheet(`eight_${who}_${pose}`, webp(`avatars/${who}-${pose}.png`), {
           frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
         });
       }
     }
-    this.load.image('house', HOUSE_BG.src);
+    this.load.image('house', webp(HOUSE_BG.src));
     this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
     const loaded = new Set<string>();
     for (const spec of Object.values(CUSTOM_FURNITURE_SPRITES)) {
       if (loaded.has(spec.key)) continue;
       loaded.add(spec.key);
-      this.load.image(spec.key, spec.src);
+      this.load.image(spec.key, webp(spec.src));
     }
     for (const spec of Object.values(STORAGE_FURNITURE_SPRITES)) {
       if (loaded.has(spec.key)) continue;
       loaded.add(spec.key);
-      this.load.image(spec.key, spec.src);
+      this.load.image(spec.key, webp(spec.src));
     }
     for (const d of ALL_DIRECTIONAL_TEXTURES) {
       if (loaded.has(d.texKey)) continue;
       loaded.add(d.texKey);
-      this.load.image(d.texKey, d.src);
+      this.load.image(d.texKey, webp(d.src));
     }
   }
 

@@ -516,6 +516,26 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inHouse]);
 
+  // Download the house while still in the lobby, so entering is quicker.
+  useEffect(() => {
+    if (inHouse) return;
+    const timer = window.setTimeout(() => {
+      const ignore = () => undefined; // a failed head start is retried on entry
+      void import('phaser').catch(ignore);
+      void import('./game/HouseScene').catch(ignore);
+      void import('./data/houseAssets').then(async ({ houseAssetUrls }) => {
+        const queue = houseAssetUrls();
+        const next = async () => {
+          for (let url = queue.pop(); url; url = queue.pop()) {
+            await fetch(url).then((response) => response.blob()).catch(ignore);
+          }
+        };
+        await Promise.all([next(), next(), next(), next()]);
+      }, ignore);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [inHouse]);
+
   // Phaser boot
   useEffect(() => {
     if (!inHouse || !phaserContainerRef.current) return;
