@@ -911,6 +911,8 @@ export default function App() {
     if (kind === 'getup') scene.getUp();
     else if (kind === 'close_fridge') scene.closeFridge();
     else if (kind === 'pet') scene.petLucy();
+    else if (kind === 'call_lucy') scene.callLucy();
+    else if (kind === 'play_lucy') scene.playLucy();
     else if (kind === 'pick' || kind === 'put') scene.carryItem();
     else if (kind === 'map') scene.toggleMap();
     else if (kind === 'feed') {

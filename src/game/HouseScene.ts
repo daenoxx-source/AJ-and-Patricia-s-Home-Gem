@@ -19,6 +19,7 @@ import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
 import { eightViewIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
+import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -28,6 +29,7 @@ export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 /** actions that end by themselves, in ms */
 const DURATION: Partial<Record<PlayerAction, number>> = {
   hug: 5000, kiss: 4000, pet: 3500, dance: 5200,
+  play: 6000,
   toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, toothbrush: 6500,
   mirror: 4000, bathe: 12000, shower: 12000, relax: 9000, laundry: 6500,
   open_fridge: FRIDGE_DURATION,
@@ -55,6 +57,16 @@ export interface LucyState {
   y: number;
   path: GridPoint[];
   pose: string;
+  arrivalPose?: LucyPose;
+  targetId?: string;
+  restingOn?: string;
+  socialTarget?: GridPoint;
+  facing?: number;
+  food?: { age: number; full: boolean } | null;
+  request?: 'wait' | 'call' | 'play' | 'food';
+  requester?: string;
+  notice?: string;
+  recipient?: string;
 }
 
 export interface HouseSceneCallbacks {
@@ -86,17 +98,6 @@ const T = 32;
 const THEATER_STREAM_KEY = 'theater_stream_tex';
 const THEATER_VIDEO_W = 1280;
 const THEATER_VIDEO_H = 720;
-
-type LucyPose =
-  | 'idle'
-  | 'walking'
-  | 'sitting'
-  | 'sleeping'
-  | 'stretching'
-  | 'playing'
-  | 'following'
-  | 'purring'
-  | 'eating';
 
 /** house plus beach, wider than the walkable grid */
 const VIEW_W = 1420;
@@ -136,6 +137,10 @@ export class HouseScene extends Phaser.Scene {
   private lucyFacing = 1;
   private lucyMoveTimer = 0;
   private readonly lucyStepMs = 220;
+  private lucyArrivalPose: LucyPose = 'sitting';
+  private lucyTargetId?: string;
+  private lucyRestingOn?: string;
+  private lucySocialTarget?: GridPoint;
   private petState: PetState = {
     id: 'lucy',
     grid_x: 23,
@@ -278,6 +283,9 @@ export class HouseScene extends Phaser.Scene {
 
   preload() {
     this.load.image('sprites', 'sprites.png');
+    this.load.spritesheet('lucy_animated', 'avatars/lucy-sprites.png', {
+      frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
+    });
     for (const who of ['aj', 'patricia']) {
       for (const pose of ['standing', 'seated']) {
         this.load.spritesheet(`eight_${who}_${pose}`, `avatars/${who}-${pose}.png`, {
@@ -927,7 +935,7 @@ export class HouseScene extends Phaser.Scene {
         && this.spots('eat').some((spot) => spot.id === this.spotId));
       context.partner = this.nearPartner();
       context.close = this.nearPartner(1);
-      if (this.nearLucy(1.5)) context.near.push('pet', 'feed');
+      if (this.nearLucy(1.5)) context.near.push('pet', 'play_lucy', 'feed');
       for (const [kind] of ACTIVITIES) {
         const spots = this.spots(kind).filter((s) => s.item.room === this.lastRoom);
         if (!spots.length) continue;
@@ -935,7 +943,8 @@ export class HouseScene extends Phaser.Scene {
         // the pop-up wants you right at the object: on its use spot, or touching it
         if (spots.some((s) => this.gap(s.item, here) <= 1 || s.approach.some((a) => a.x === here.x && a.y === here.y))) context.near.push(kind);
       }
-      if (this.lastRoom === 'living') context.room.push('pet', 'feed');
+      context.room.push('call_lucy', 'play_lucy', 'pet', 'feed');
+      context.room = [...new Set(context.room)];
       if (this.carry) context.near.push('put');
       else if (this.near(['basket', 'popcorn_stand', 'coffee_table', 'counter'])) context.near.push('pick');
     }
@@ -1211,21 +1220,8 @@ export class HouseScene extends Phaser.Scene {
     if (this.bowlStart !== undefined) return;
     this.bowlStart = this.time.now;
     this.bowlFull = false;
-    // Lucy comes to eat, on a free side of the bowl
-    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
-    if (!bowl || !this.lucyLeader) return;
-    const walkable = makeWalkable(this.furniture);
-    const taken = [this.here(), ...this.remotes.map((p) => ({ x: p.grid_x, y: p.grid_y }))];
-    for (const [dx, dy] of [[0, 1], [-1, 0], [0, -1], [1, 0]]) {
-      const t = { x: bowl.grid_x + dx, y: bowl.grid_y + dy };
-      if (!walkable(t.x, t.y) || taken.some((p) => p.x === t.x && p.y === t.y)) continue;
-      const path = findPathAStar(this.lucyPos, t, walkable, 2000);
-      if (!path.length) continue;
-      this.lucyPath = path;
-      this.lucyPose = 'walking';
-      this.shareLucy();
-      return;
-    }
+    if (this.lucyLeader) this.shareLucy();
+    else this.callbacks?.onLucy({ ...this.lucyPos, path: [], pose: 'idle', request: 'food' });
   }
 
   private updateBowl() {
@@ -1234,13 +1230,15 @@ export class HouseScene extends Phaser.Scene {
     const age = this.time.now - this.bowlStart;
     this.bowlGfx ??= this.add.graphics().setDepth(45);
     const g = this.bowlGfx.clear();
-    if (!bowl || age > 10000) {
-      this.bowlStart = undefined; // Lucy finished eating
+    if (!bowl) {
+      this.bowlStart = undefined;
+      this.bowlFull = false;
+      this.shareLucy();
       return;
     }
     const { x, y } = this.gridToScreen(bowl.grid_x, bowl.grid_y);
     const filled = Math.min(1, age / 4000);
-    const eaten = Math.max(0, (age - 5000) / 5000);
+    const eaten = this.lucyPose === 'eating' ? Math.min(1, this.lucyTimer / 5000) : 0;
     const food = filled * (1 - eaten);
     g.fillStyle(0x8a5530).fillEllipse(x + 24, y + 18, 14 * food, 8 * food);
     g.fillStyle(0x2a1810).fillRect(x, y - 12, 34, 7);
@@ -1251,8 +1249,52 @@ export class HouseScene extends Phaser.Scene {
         this.stand();
         this.say('Bowl is full!');
       }
-      this.showLucyLove();
+      this.shareLucy();
     }
+  }
+
+  public callLucy() {
+    if (this.cinema) return;
+    const target = this.here();
+    if (this.lucyLeader) {
+      if (!this.routeLucyToPerson(target, 'sitting')) this.say("Lucy can't get here");
+    } else {
+      this.callbacks?.onLucy({ ...target, path: [], pose: 'idle', request: 'call', requester: this.selfId });
+    }
+  }
+
+  public playLucy() {
+    if (this.cinema) return;
+    this.stand();
+    this.cancelGoal();
+    const goal = this.besideTiles(this.lucyPos)[0];
+    if (!goal) return this.say("I can't reach Lucy");
+    this.walkTo(goal.path, () => {
+      if (!this.nearLucy(2)) {
+        this.localAction = 'idle';
+        this.syncPlayerPosition();
+        this.report();
+        return this.say('She wandered off');
+      }
+      const from = this.localPos;
+      this.settle('play', from.x, from.y, toward(from, this.lucyPos), '', from);
+      if (this.lucyLeader) {
+        if (!this.beginLucyPlay(from)) this.say('She wandered off');
+      } else this.callbacks?.onLucy({ ...from, path: [], pose: 'idle', request: 'play', requester: this.selfId });
+    });
+  }
+
+  private beginLucyPlay(from: GridPoint) {
+    if (Math.abs(this.lucyPos.x - from.x) + Math.abs(this.lucyPos.y - from.y) > 2) return false;
+    this.lucyPath = [];
+    this.lucyRestingOn = undefined;
+    this.lucyTargetId = undefined;
+    this.lucyPose = 'playing';
+    this.lucyTimer = 0;
+    this.lucyHeld = this.time.now + 5000;
+    this.syncLucyPosition();
+    this.shareLucy();
+    return true;
   }
 
   /** walk up to Lucy, face her and pet her */
@@ -1266,7 +1308,10 @@ export class HouseScene extends Phaser.Scene {
     this.lucyHeld = this.time.now + 6000; // she waits for us
     if (this.lucyLeader) {
       this.lucyPath = [];
+      this.lucyRestingOn = undefined;
+      this.lucyTargetId = undefined;
       this.lucyPose = 'sitting';
+      this.syncLucyPosition();
       this.shareLucy();
     } else this.callbacks?.onLucy({ ...lucy, path: [], pose: 'wait' });
     this.walkTo(goal.path, () => {
@@ -1288,28 +1333,64 @@ export class HouseScene extends Phaser.Scene {
     this.lucyPose = 'purring';
     this.lucyTimer = 0;
     this.spawnHeartBurst(this.lucyContainer.x, this.lucyContainer.y - 20);
+    this.shareLucy();
   }
 
   /** one player runs Lucy so that both see the same cat */
   private shareLucy() {
-    if (!this.lucyLeader || !this.remotes.length) return;
-    this.callbacks?.onLucy({ ...this.lucyPos, path: this.lucyPath, pose: this.lucyPose });
+    if (!this.isReady || !this.lucyLeader || !this.remotes.length) return;
+    this.callbacks?.onLucy({
+      ...this.lucyPos, path: this.lucyPath, pose: this.lucyPose,
+      arrivalPose: this.lucyArrivalPose, targetId: this.lucyTargetId,
+      restingOn: this.lucyRestingOn, socialTarget: this.lucySocialTarget,
+      facing: this.lucyFacing,
+      food: this.bowlStart === undefined ? null : { age: this.time.now - this.bowlStart, full: this.bowlFull },
+    });
   }
 
   public applyLucy(lucy: LucyState) {
-    if (lucy.pose === 'wait') {
+    if (lucy.notice) {
+      if (lucy.recipient === this.selfId) this.say(lucy.notice);
+      return;
+    }
+    if (lucy.pose === 'wait' || lucy.request === 'wait') {
       // the partner is coming to pet her
       if (!this.lucyLeader) return;
       this.lucyHeld = this.time.now + 6000;
       this.lucyPath = [];
+      this.lucyRestingOn = undefined;
+      this.lucyTargetId = undefined;
       this.lucyPose = 'sitting';
+      this.syncLucyPosition();
       this.shareLucy();
+      return;
+    }
+    if (lucy.request) {
+      if (!this.lucyLeader) return;
+      if (lucy.request === 'food') this.startBowlFill();
+      const failed = lucy.request === 'call'
+        ? !this.routeLucyToPerson({ x: Math.round(lucy.x), y: Math.round(lucy.y) }, 'sitting')
+        : lucy.request === 'play' ? !this.beginLucyPlay({ x: lucy.x, y: lucy.y }) : false;
+      if (failed && lucy.requester) this.callbacks?.onLucy({
+        ...this.lucyPos, path: [], pose: this.lucyPose, recipient: lucy.requester,
+        notice: lucy.request === 'call' ? "Lucy can't get here" : 'She wandered off',
+      });
       return;
     }
     if (this.lucyLeader) return;
     this.lucyPos = { x: lucy.x, y: lucy.y };
     this.lucyPath = lucy.path.slice();
-    this.lucyPose = lucy.pose as LucyPose;
+    this.lucyPose = normalizeLucyPose(lucy.pose);
+    this.lucyArrivalPose = normalizeLucyPose(lucy.arrivalPose ?? 'sitting');
+    this.lucyTargetId = lucy.targetId;
+    this.lucyRestingOn = lucy.restingOn;
+    this.lucySocialTarget = lucy.socialTarget;
+    this.lucyFacing = lucy.facing ?? this.lucyFacing;
+    if (lucy.food !== undefined) {
+      this.bowlStart = lucy.food ? this.time.now - lucy.food.age : undefined;
+      this.bowlFull = lucy.food?.full ?? false;
+      if (!lucy.food) this.bowlGfx?.clear();
+    }
     this.lucyTimer = 0;
     this.syncLucyPosition();
   }
@@ -1863,6 +1944,13 @@ export class HouseScene extends Phaser.Scene {
     });
     this.furniture = items.map((f) => ({ ...f }));
     this.spotCache.clear();
+    if (layoutChanged) {
+      const target = this.lucyTargetId ?? this.lucyRestingOn;
+      const old = target ? previous.get(target) : undefined;
+      const updated = target ? this.furniture.find((f) => f.id === target) : undefined;
+      const targetChanged = !!target && (!old || !updated || changed(old, updated));
+      this.invalidateLucyLayout(targetChanged);
+    }
     // a walk planned around the old layout may now be wrong
     if (layoutChanged && this.goal) {
       this.cancelGoal();
@@ -1880,7 +1968,21 @@ export class HouseScene extends Phaser.Scene {
       this.rebuildStaticMap();
       this.renderFurniture();
       this.layoutTheaterScreen();
+      this.syncLucyPosition();
     }
+  }
+
+  private invalidateLucyLayout(targetChanged: boolean) {
+    if (targetChanged || this.lucyPath.length) {
+      this.lucyTargetId = undefined;
+      this.lucyRestingOn = undefined;
+      this.lucyPose = 'sitting';
+      this.lucyTimer = 0;
+    }
+    this.lucyPath = [];
+    if (!makeWalkable(this.furniture)(this.lucyPos.x, this.lucyPos.y)) this.lucyPos = this.freeTileNear(this.lucyPos);
+    this.syncLucyPosition();
+    this.shareLucy();
   }
 
   public setBuildMode(enabled: boolean) {
@@ -2950,6 +3052,8 @@ export class HouseScene extends Phaser.Scene {
       const latest = this.furniture.find((f) => f.id === item.id);
       this.resizingItemId = null;
       if (latest) {
+        this.invalidateLucyLayout((item.scale ?? 1) !== (latest.scale ?? 1)
+          && (this.lucyTargetId === item.id || this.lucyRestingOn === item.id));
         this.callbacks?.onFurnitureMoved(latest);
         this.callbacks?.onBuildSelect?.(latest);
       }
@@ -2992,6 +3096,8 @@ export class HouseScene extends Phaser.Scene {
         room,
       };
       this.furniture = this.furniture.map((f) => (f.id === item.id ? updated : f));
+      this.invalidateLucyLayout((gx !== item.grid_x || gy !== item.grid_y)
+        && (this.lucyTargetId === item.id || this.lucyRestingOn === item.id));
       this.dragItemId = null;
       this.callbacks?.onFurnitureMoved(updated);
       this.callbacks?.onBuildSelect?.(updated);
@@ -3129,13 +3235,40 @@ export class HouseScene extends Phaser.Scene {
 
   private syncLucyPosition() {
     if (!this.lucyContainer) return;
-    this.lucyContainer.setPosition((this.lucyPos.x + 0.5) * T, (this.lucyPos.y + 0.5) * T);
-    this.lucyContainer.setDepth(11.05 + this.lucyPos.y);
+    let x = (this.lucyPos.x + 0.5) * T;
+    let y = (this.lucyPos.y + 0.5) * T;
+    let depth = 11.05 + this.lucyPos.y;
+    const item = this.furniture.find((f) => f.id === this.lucyRestingOn);
+    const container = item && this.furnitureContainers.get(item.id);
+    const art = container?.getByName('art') as Phaser.GameObjects.Image | null | undefined;
+    if (item && container && art) {
+      const surface = seatSurfacePosition(item, {
+        x: container.x + art.x, y: container.y + art.y,
+        width: art.displayWidth, height: art.displayHeight,
+        angle: art.angle, flipX: art.flipX, directional: false,
+      }, 0, 1, seatFacing(item));
+      x = surface.x;
+      y = surface.y;
+      depth = container.depth + 0.2;
+    } else if (this.lucyPose === 'rubbing' && this.lucySocialTarget) {
+      x += Math.sign(this.lucySocialTarget.x - this.lucyPos.x) * 7;
+      y += Math.sign(this.lucySocialTarget.y - this.lucyPos.y) * 7;
+    }
+    this.lucyContainer.setPosition(x, y).setDepth(depth);
   }
 
   private drawLucyPose() {
     if (!this.lucyBody) return;
     this.lucyBody.clear();
+    if (this.textures.exists('lucy_animated')) {
+      this.lucyArt ??= this.add.image(0, 12, 'lucy_animated').setOrigin(0.5, 1);
+      if (!this.lucyArt.parentContainer) this.lucyContainer?.addAt(this.lucyArt, 1);
+      const bob = this.lucyPose === 'eating' ? Math.sin(this.lucyAnimT / 180) * 2 : 0;
+      const rub = this.lucyPose === 'rubbing' ? Math.sin(this.lucyAnimT / 220) * 3 : 0;
+      this.lucyArt.setTexture('lucy_animated', lucyFrame(this.lucyPose, this.lucyAnimT))
+        .setFlipX(this.lucyFacing < 0).setScale(0.32).setPosition(rub, 12 + bob);
+      return;
+    }
     if (!this.textures.exists('sprites')) return;
     const moving = this.lucyPath.length > 0;
     const asleep = this.lucyPose === 'sleeping';
@@ -3149,71 +3282,130 @@ export class HouseScene extends Phaser.Scene {
     this.lucyArt.setFrame(name).setScale(0.28, 0.28 + breath).setY(12 - step);
   }
 
+  private lucyPeople(): GridPoint[] {
+    return [this.here(), ...this.remotes.map((p) => ({ x: p.grid_x, y: p.grid_y }))]
+      .map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+
+  private routeLucy(candidates: GridPoint[], arrival: LucyPose, targetId?: string, socialTarget?: GridPoint, run = false): boolean {
+    const path = lucyRoute(this.lucyPos, candidates, makeWalkable(this.furniture), this.lucyPeople());
+    if (!path) return false;
+    this.lucyRestingOn = undefined;
+    this.lucyTargetId = targetId;
+    this.lucySocialTarget = socialTarget;
+    this.lucyArrivalPose = arrival;
+    this.lucyPath = path;
+    this.lucyMoveTimer = 0;
+    this.lucyTimer = 0;
+    if (path.length) this.lucyPose = run ? 'running' : 'walking';
+    else this.finishLucyRoute();
+    this.syncLucyPosition();
+    this.shareLucy();
+    return true;
+  }
+
+  private routeLucyToPerson(person: GridPoint, arrival: LucyPose): boolean {
+    const p = { x: Math.round(person.x), y: Math.round(person.y) };
+    return this.routeLucy([
+      { x: p.x - 1, y: p.y }, { x: p.x + 1, y: p.y },
+      { x: p.x, y: p.y - 1 }, { x: p.x, y: p.y + 1 },
+    ], arrival, undefined, p);
+  }
+
+  private finishLucyRoute() {
+    this.lucyPose = this.lucyArrivalPose;
+    this.lucyTimer = 0;
+    if (this.lucySocialTarget && this.lucySocialTarget.x !== this.lucyPos.x) {
+      this.lucyFacing = this.lucySocialTarget.x > this.lucyPos.x ? 1 : -1;
+    }
+    const item = this.furniture.find((f) => f.id === this.lucyTargetId);
+    if (item && this.lucyPose === 'sleeping' && ['sofa', 'bed', 'cat_bed'].includes(item.item_type)) {
+      this.lucyRestingOn = item.id;
+    }
+    if (this.lucyPose === 'eating' && (!item || !this.bowlFull)) this.lucyPose = 'sitting';
+    this.petState = { ...this.petState, grid_x: this.lucyPos.x, grid_y: this.lucyPos.y };
+    this.syncLucyPosition();
+  }
+
   private updateLucyAI(delta: number) {
     this.lucyAnimT += delta;
     this.lucyTimer += delta;
-
     if (!this.lucyLeader) return;
-    if (this.bowlStart !== undefined || this.time.now < this.lucyHeld) {
-      this.lucyTimer = 0; // stay by the bowl, or wait to be petted
+    if (this.lucyPath.length || this.time.now < this.lucyHeld) return;
+    if (this.lucyPose === 'eating') {
+      if (this.lucyTimer < 5000) return;
+      this.bowlStart = undefined;
+      this.bowlFull = false;
+      this.bowlGfx?.clear();
+      this.lucyPose = 'sitting';
+      this.lucyTargetId = undefined;
+      this.lucyTimer = 0;
+      this.shareLucy();
       return;
     }
-    if (this.lucyPath.length) return;
-    if (this.lucyPose === 'purring' && this.lucyTimer < 2500) return;
+    const duration = this.lucyPose === 'sleeping' ? 14000 : this.lucyPose === 'purring' ? 3000 : 5000;
+    if (this.lucyTimer < duration) return;
+    this.lucyTimer = 0;
 
-    // Follow player sometimes
-    const dist =
-      Math.abs(this.lucyPos.x - this.localPos.x) + Math.abs(this.lucyPos.y - this.localPos.y);
-
-    if (this.lucyTimer > 4000) {
-      this.lucyTimer = 0;
-      const roll = Math.random();
-
-      if (dist > 6 && roll < 0.45) {
-        this.lucyPose = 'following';
-        const path = findPathAStar(this.lucyPos, this.here(), this.isWalkable);
-        // stop beside the person, not on top of them
-        this.lucyPath = path.slice(0, Math.min(path.length - 1, 8));
-      } else if (roll < 0.6) {
-        this.lucyPose = 'walking';
-        const tx = Phaser.Math.Clamp(this.lucyPos.x + Phaser.Math.Between(-3, 3), 11, 26);
-        const ty = Phaser.Math.Clamp(this.lucyPos.y + Phaser.Math.Between(-3, 3), 13, 21);
-        this.lucyPath = findPathAStar(this.lucyPos, { x: tx, y: ty }, this.isWalkable);
-      } else if (roll < 0.75) {
-        this.lucyPose = 'sitting';
-      } else if (roll < 0.85) {
-        this.lucyPose = 'sleeping';
-      } else if (roll < 0.92) {
-        this.lucyPose = 'stretching';
-      } else {
-        this.lucyPose = 'playing';
-      }
-      // never end a walk on someone
-      const end = this.lucyPath[this.lucyPath.length - 1];
-      const people = [this.here(), ...this.remotes.map((p) => ({ x: Math.round(p.grid_x), y: Math.round(p.grid_y) }))];
-      if (end && people.some((p) => p.x === end.x && p.y === end.y)) this.lucyPath.pop();
-      this.shareLucy();
+    if (this.bowlFull) {
+      const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+      if (bowl && this.routeLucy(lucyFurnitureApproaches(bowl), 'eating', bowl.id)) return;
     }
+    const activity = chooseLucyActivity(Math.random());
+    if (activity === 'wander' || activity === 'explore' || activity === 'run') {
+      const zones = Object.values(ROOM_ZONES);
+      const zone = Phaser.Utils.Array.GetRandom(zones);
+      for (let i = 0; i < 12; i++) {
+        const destination = activity === 'wander'
+          ? { x: this.lucyPos.x + Phaser.Math.Between(-5, 5), y: this.lucyPos.y + Phaser.Math.Between(-5, 5) }
+          : { x: Phaser.Math.Between(zone.minX, zone.maxX), y: Phaser.Math.Between(zone.minY, zone.maxY) };
+        if (this.routeLucy([destination], 'sitting', undefined, undefined, activity === 'run')) return;
+      }
+    } else if (activity === 'rest' || activity === 'play') {
+      const types = activity === 'rest' ? ['sofa', 'bed', 'cat_bed'] : ['cat_tree', 'cat_bed'];
+      const occupied = [this.spotId, ...this.remotes.map((p) => p.spot ?? '')].map((s) => s.split(/[#@]/)[0]);
+      const choices = Phaser.Utils.Array.Shuffle(this.furniture.filter((f) =>
+        types.includes(f.item_type) && (activity !== 'rest' || !occupied.includes(f.id))));
+      for (const item of choices) {
+        if (this.routeLucy(lucyFurnitureApproaches(item), activity === 'rest' ? 'sleeping' : 'playing', item.id)) return;
+      }
+    } else if (activity === 'approach' || activity === 'rub') {
+      const person = Phaser.Utils.Array.GetRandom(this.lucyPeople());
+      if (this.routeLucyToPerson(person, activity === 'rub' ? 'rubbing' : 'sitting')) return;
+    }
+    this.lucyRestingOn = undefined;
+    this.lucyTargetId = undefined;
+    this.lucySocialTarget = undefined;
+    this.lucyPose = activity === 'sleep' ? 'sleeping'
+      : activity === 'stretch' ? 'stretching'
+      : activity === 'groom' ? 'grooming'
+      : activity === 'play' ? 'playing' : 'sitting';
+    this.syncLucyPosition();
+    this.shareLucy();
   }
 
   private stepLucyAlongPath(delta: number) {
     if (!this.lucyPath.length) return;
     this.lucyMoveTimer += delta;
-    if (this.lucyMoveTimer < this.lucyStepMs) return;
+    if (this.lucyMoveTimer < (this.lucyPose === 'running' ? 120 : this.lucyStepMs)) return;
     this.lucyMoveTimer = 0;
 
     const next = this.lucyPath.shift()!;
+    if (!makeWalkable(this.furniture)(next.x, next.y)
+      || this.lucyPeople().some((p) => p.x === next.x && p.y === next.y)) {
+      this.lucyPath = [];
+      this.lucyPose = 'sitting';
+      this.lucyTargetId = undefined;
+      this.lucyTimer = 0;
+      this.shareLucy();
+      return;
+    }
     if (next.x !== this.lucyPos.x) this.lucyFacing = next.x > this.lucyPos.x ? 1 : -1;
     this.lucyPos = next;
     this.syncLucyPosition();
 
     if (!this.lucyPath.length) {
-      this.lucyPose = this.lucyPose === 'following' ? 'idle' : 'sitting';
-      this.petState = {
-        ...this.petState,
-        grid_x: this.lucyPos.x,
-        grid_y: this.lucyPos.y,
-      };
+      this.finishLucyRoute();
       this.shareLucy();
     }
   }

@@ -6,6 +6,8 @@ const LABELS: Record<string, string> = {
   ...Object.fromEntries(ACTIVITIES.map(([kind, label]) => [kind, label])),
   pet: 'Pet Lucy',
   feed: 'Feed Lucy',
+  call_lucy: 'Call Lucy',
+  play_lucy: 'Play with Lucy',
   pick: 'Pick up',
   put: 'Put down',
   getup: 'Get up',
