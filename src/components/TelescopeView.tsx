@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-const views = [
+export const TELESCOPE_VIEWS = [
   { name: 'Orion', image: '/telescope/orion.webp' },
   { name: 'Scorpius', image: '/telescope/scorpius.webp' },
   { name: 'Libra', image: '/telescope/libra.webp' },
   { name: 'Cygnus', image: '/telescope/cygnus.webp' },
-  { name: 'Star field 1', image: '/telescope/field-1.webp' },
-  { name: 'Star field 2', image: '/telescope/field-2.webp' },
-  { name: 'Star field 3', image: '/telescope/field-3.webp' },
+  { name: 'Ursa Major', image: '/telescope/ursa-major.webp' },
+  { name: 'Cassiopeia', image: '/telescope/cassiopeia.webp' },
+  { name: 'Leo', image: '/telescope/leo.webp' },
+  { name: 'Lyra', image: '/telescope/lyra.webp' },
 ];
 
 const PAN_MS = 1600;
@@ -24,8 +25,8 @@ export function TelescopeView({ origin, onClose }: { origin: { x: number; y: num
   const [reducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const panelRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
-  const view = views[selected];
-  const images = [views[views.length - 1], ...views, views[0]];
+  const view = TELESCOPE_VIEWS[selected];
+  const images = [TELESCOPE_VIEWS[TELESCOPE_VIEWS.length - 1], ...TELESCOPE_VIEWS, TELESCOPE_VIEWS[0]];
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
@@ -68,7 +69,7 @@ export function TelescopeView({ origin, onClose }: { origin: { x: number; y: num
   const move = (direction: -1 | 1) => {
     if (phase !== 'idle') return;
     setTrackIndex(selected + 1 + direction);
-    setSelected(nextTelescopeIndex(selected, direction, views.length));
+    setSelected(nextTelescopeIndex(selected, direction, TELESCOPE_VIEWS.length));
     setPhase('panning');
   };
 

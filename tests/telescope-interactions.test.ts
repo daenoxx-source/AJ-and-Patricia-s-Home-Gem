@@ -1,15 +1,26 @@
 import { strict as assert } from 'node:assert';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
 import { getDirectionalOverride } from '../src/data/directionalSprites';
-import { nextTelescopeIndex } from '../src/components/TelescopeView';
+import { nextTelescopeIndex, TELESCOPE_VIEWS } from '../src/components/TelescopeView';
 
 test('telescope navigation loops in both directions', () => {
-  assert.equal(nextTelescopeIndex(0, -1, 7), 6);
-  assert.equal(nextTelescopeIndex(6, 1, 7), 0);
-  assert.equal(nextTelescopeIndex(2, 1, 7), 3);
-  assert.equal(nextTelescopeIndex(2, -1, 7), 1);
+  const count = TELESCOPE_VIEWS.length;
+  assert.equal(nextTelescopeIndex(0, -1, count), count - 1);
+  assert.equal(nextTelescopeIndex(count - 1, 1, count), 0);
+  assert.equal(nextTelescopeIndex(2, 1, count), 3);
+  assert.equal(nextTelescopeIndex(2, -1, count), 1);
+});
+
+test('new constellations have distinct telescope images', () => {
+  for (const name of ['Leo', 'Cassiopeia', 'Ursa Major', 'Lyra']) {
+    const view = TELESCOPE_VIEWS.find((item) => item.name === name);
+    assert.ok(view, `missing ${name}`);
+    assert.ok(existsSync(`public${view.image}`), `missing image for ${name}`);
+    assert.equal(TELESCOPE_VIEWS.filter((item) => item.image === view.image).length, 1);
+  }
 });
 
 test('telescope has one shared reservation and reachable approaches facing the instrument', () => {
