@@ -4,6 +4,7 @@ import { SPRITE_ATLAS } from './spriteAtlas';
 import { Dir, FurnitureItem, FurnitureType, PlayerAction } from '../types/game';
 
 export const WORLD_TILE_SIZE = 32;
+export const KITCHEN_DINING_SEAT_RISE = 0.3;
 
 export interface CharacterDimensions {
   originalWidth: number;
@@ -168,7 +169,9 @@ export function chairAnchors(
 ): InteractionAnchor[] {
   const g = furnitureGeometry(f);
   const { x, y, w, h } = g.footprint;
-  const anchorY = y + (h - 1) / 2 + 0.1;
+  const diningRise = f.room === 'kitchen' && f.item_type === 'chair' && tableType === 'dining_table'
+    ? KITCHEN_DINING_SEAT_RISE : 0;
+  const anchorY = y + (h - 1) / 2 + 0.1 - diningRise;
   const seatCount = f.item_type === 'bench' && w >= 2 ? Math.min(3, Math.max(2, Math.floor(w))) : 1;
   if (seatCount === 1) {
     return [addAnchor(f, 0, x + (w - 1) / 2, anchorY, face)];

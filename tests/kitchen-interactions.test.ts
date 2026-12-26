@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
 import { fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
+import { chairAnchors } from '../src/game/spatial';
 
 const kitchen = DEFAULT_FURNITURE.filter((item) => item.room === 'kitchen');
 const item = (type: string) => {
@@ -22,6 +23,9 @@ test('dining actions use the same chair slots and face the table', () => {
     assert.equal(eat.id, drink.id);
     assert.deepEqual([sit.x, sit.y], [eat.x, eat.y]);
     assert.deepEqual([sit.x, sit.y], [drink.x, drink.y]);
+    assert.ok(Math.abs(sit.y - (chair.grid_y - 0.2)) < 1e-9);
+    assert.ok(sit.approach.length && sit.approach.every((point) =>
+      point.x !== Math.round(sit.x) || point.y !== Math.round(sit.y)));
     assert.equal(sit.face, chair.grid_x < item('dining_table').grid_x ? 'right' : 'left');
     assert.equal(drink.face, sit.face);
     assert.ok(isTaken(drink, [{ spot: sit.id }]));
@@ -29,6 +33,15 @@ test('dining actions use the same chair slots and face the table', () => {
   }
   assert.equal(isAvailableForItem('sip', item('fridge')), false);
   assert.equal(spotsFor('sip', DEFAULT_FURNITURE).some((spot) => spot.item.id === item('fridge').id), false);
+});
+
+test('dining seat adjustment follows moved chairs without changing other seats', () => {
+  const chair = item('chair');
+  const moved = { ...chair, grid_y: chair.grid_y + 3 };
+  assert.ok(Math.abs(chairAnchors(moved, 'right', 'dining_table')[0].y - (moved.grid_y - 0.2)) < 1e-9);
+  assert.ok(Math.abs(chairAnchors(moved, 'right')[0].y - (moved.grid_y + 0.1)) < 1e-9);
+  const otherRoom = { ...moved, room: 'living' as const };
+  assert.ok(Math.abs(chairAnchors(otherRoom, 'right', 'dining_table')[0].y - (moved.grid_y + 0.1)) < 1e-9);
 });
 
 test('kitchen appliance actions approach from the front facing their furniture', () => {

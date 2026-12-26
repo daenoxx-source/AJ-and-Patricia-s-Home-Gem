@@ -17,6 +17,7 @@ import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate, type SleepCover } from './animations';
 import { drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
+import { KITCHEN_DINING_SEAT_RISE } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -1609,7 +1610,9 @@ export class HouseScene extends Phaser.Scene {
       const skin = Phaser.Display.Color.HexStringToColor(cfg.skinTone).color;
       const sleeve = Phaser.Display.Color.HexStringToColor(cfg.jacketColor ?? cfg.shirtColor).color;
       const x = c.x + dx * 17;
-      const y = c.y - 14 + dy * 4;
+      const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
+      const seat = this.furniture.find((f) => f.id === seatId);
+      const y = c.y - 14 + dy * 4 + (seat?.item_type === 'chair' ? KITCHEN_DINING_SEAT_RISE * T : 0);
       this.diningHands.lineStyle(4, sleeve);
       this.diningHands.lineBetween(c.x + dx * 5, c.y - 20, x, y);
       this.diningHands.lineBetween(c.x + dx * 5, c.y - 15, x + dy * 5, y + 4 + dx * 4);
