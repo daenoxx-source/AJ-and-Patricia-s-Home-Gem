@@ -288,6 +288,12 @@ export interface Occupant {
 /** two ids clash when they are the same slot of the same item */
 export const isTaken = (spot: Spot, others: Occupant[]) => others.some((o) => o.spot === spot.id);
 
+export function selectionOptionsForAction(kind: PlayerAction) {
+  if (kind === 'read' || kind === 'game') return { nearestAcrossRooms: true, ignoreRank: true };
+  if (kind === 'sit') return { ignoreRank: true };
+  return undefined;
+}
+
 /** best free, reachable spot: same room first, then preference, then walking distance */
 export function pickSpot(
   spots: Spot[],

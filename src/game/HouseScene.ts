@@ -26,7 +26,7 @@ import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEI
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, COUPLE, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, COUPLE, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, selectionOptionsForAction, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -1164,7 +1164,7 @@ export class HouseScene extends Phaser.Scene {
       ? [...this.remotes, { grid_x: this.lucyPos.x, grid_y: this.lucyPos.y }]
       : this.remotes;
     const choice = pickSpot(spots, this.localPos, this.lastRoom, this.furniture, occupants,
-      seatedActivity ? { nearestAcrossRooms: true, ignoreRank: true } : undefined);
+      selectionOptionsForAction(kind));
     if (typeof choice === 'string') {
       this.say(choice === 'taken' ? "That spot is taken" : choice === 'unreachable' ? "I can't get there" : "Nothing for that here");
       return false;

@@ -4,7 +4,7 @@ import { getCustomSpriteSpec } from '../src/data/customFurnitureSprites';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { eightViewIndex } from '../src/game/avatarViews';
-import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, Spot, spotsFor } from '../src/game/interactions';
+import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, selectionOptionsForAction, Spot, spotsFor } from '../src/game/interactions';
 import { furnitureGeometry, seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
@@ -122,6 +122,25 @@ test('swing seats are close together on its cushion and remain individually rese
   const choice = pickSpot(spots, { x: 30, y: 16 }, 'living', DEFAULT_FURNITURE, [{ spot: spots[0].id }]);
   assert.notEqual(typeof choice, 'string');
   if (typeof choice !== 'string') assert.equal(choice.spot.id, spots[1].id);
+});
+
+test('sit chooses a nearby available deck seat instead of a distant sofa', () => {
+  const spots = spotsFor('sit', DEFAULT_FURNITURE);
+  const swing = item('v6_living_16_deck_swing');
+  const swingSpots = spots.filter((spot) => spot.item.id === swing.id);
+  const choose = (occupied: { spot: string }[]) => pickSpot(
+    spots, { x: 30, y: 16 }, 'living', DEFAULT_FURNITURE, occupied, selectionOptionsForAction('sit'),
+  );
+  const first = choose([]);
+  assert.notEqual(typeof first, 'string');
+  if (typeof first === 'string') return;
+  assert.equal(first.spot.item.id, swing.id);
+  const second = choose([{ spot: first.spot.id }]);
+  assert.notEqual(typeof second, 'string');
+  if (typeof second !== 'string') assert.equal(second.spot.id, swingSpots.find((spot) => spot.id !== first.spot.id)?.id);
+  const fallback = choose(swingSpots.map((spot) => ({ spot: spot.id })));
+  assert.notEqual(typeof fallback, 'string');
+  if (typeof fallback !== 'string') assert.notEqual(fallback.spot.item.id, swing.id);
 });
 
 test('deck seats and their duplicates support click-to-sit without capturing other furniture', () => {
