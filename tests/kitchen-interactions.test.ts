@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
 import { fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
-import { chairAnchors } from '../src/game/spatial';
+import { chairAnchors, diningSeatDepth } from '../src/game/spatial';
 
 const kitchen = DEFAULT_FURNITURE.filter((item) => item.room === 'kitchen');
 const item = (type: string) => {
@@ -42,6 +42,13 @@ test('dining seat adjustment follows moved chairs without changing other seats',
   assert.ok(Math.abs(chairAnchors(moved, 'right')[0].y - (moved.grid_y + 0.1)) < 1e-9);
   const otherRoom = { ...moved, room: 'living' as const };
   assert.ok(Math.abs(chairAnchors(otherRoom, 'right', 'dining_table')[0].y - (moved.grid_y + 0.1)) < 1e-9);
+});
+
+test('dining players render in front of their chair while respecting table depth', () => {
+  assert.equal(diningSeatDepth(28, 30, true), 29.5);
+  assert.equal(diningSeatDepth(30, 29, true), 30.3);
+  assert.equal(diningSeatDepth(28, 30, false), 30.5);
+  assert.equal(diningSeatDepth(18, 19, true), 18.5);
 });
 
 test('kitchen appliance actions approach from the front facing their furniture', () => {

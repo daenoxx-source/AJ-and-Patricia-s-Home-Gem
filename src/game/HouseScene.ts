@@ -17,9 +17,9 @@ import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate, type SleepCover } from './animations';
 import { drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { KITCHEN_DINING_SEAT_RISE } from './spatial';
+import { diningSeatDepth, KITCHEN_DINING_SEAT_RISE } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -1407,6 +1407,16 @@ export class HouseScene extends Phaser.Scene {
           ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
         targetDepth = depth + 0.3;
+      } else if (dining && ['sit', 'eat', 'sip'].includes(action)) {
+        const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
+        const seat = this.furniture.find((f) => f.id === seatId);
+        const table = seat && this.furniture.find((f) => f.item_type === 'dining_table'
+          && f.room === seat.room && reach(f, { x: seat.grid_x, y: seat.grid_y }) <= 1);
+        const seatDepth = this.furnitureContainers.get(seatId)?.depth ?? 17;
+        const tableDepth = table ? this.furnitureContainers.get(table.id)?.depth : undefined;
+        targetDepth = table && tableDepth !== undefined
+          ? diningSeatDepth(seatDepth, tableDepth, y <= table.grid_y + 0.8)
+          : seatDepth + 0.3;
       } else if (action === 'eat' || seatedDrink) {
         const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
         const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
@@ -1600,8 +1610,10 @@ export class HouseScene extends Phaser.Scene {
     }
     this.diningHands ??= this.add.graphics();
     this.diningHands.clear();
-    const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === 'kitchen');
-    this.diningHands.setDepth(((table ? getCustomSpriteSpec(table)?.depth : undefined) ?? 19) + 0.5);
+    const tableDepths = this.furniture
+      .filter((f) => f.item_type === 'dining_table' && f.room === 'kitchen')
+      .map((f) => this.furnitureContainers.get(f.id)?.depth ?? 19);
+    this.diningHands.setDepth(Math.max(...players.map((c) => c.depth), ...tableDepths) + 0.5);
     for (const c of players) {
       const dir = c.getData('dir') as Dir;
       const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
@@ -1609,6 +1621,14 @@ export class HouseScene extends Phaser.Scene {
       const cfg = c.getData('cfg') as AvatarConfig;
       const skin = Phaser.Display.Color.HexStringToColor(cfg.skinTone).color;
       const sleeve = Phaser.Display.Color.HexStringToColor(cfg.jacketColor ?? cfg.shirtColor).color;
+      if (dir === 'down') {
+        this.diningHands.lineStyle(4, sleeve);
+        for (const side of [-1, 1]) {
+          this.diningHands.lineBetween(c.x + side * 9, c.y - 8, c.x + side * 10, c.y + 14);
+          this.diningHands.fillStyle(skin).fillRect(c.x + side * 10 - 3, c.y + 12, 6, 4);
+        }
+        continue;
+      }
       const x = c.x + dx * 17;
       const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
       const seat = this.furniture.find((f) => f.id === seatId);

@@ -6,6 +6,10 @@ import { Dir, FurnitureItem, FurnitureType, PlayerAction } from '../types/game';
 export const WORLD_TILE_SIZE = 32;
 export const KITCHEN_DINING_SEAT_RISE = 0.3;
 
+export function diningSeatDepth(seatDepth: number, tableDepth: number, behindTable: boolean): number {
+  return Math.max(seatDepth + 0.3, tableDepth + (behindTable ? -0.5 : 0.5));
+}
+
 export interface CharacterDimensions {
   originalWidth: number;
   originalHeight: number;
