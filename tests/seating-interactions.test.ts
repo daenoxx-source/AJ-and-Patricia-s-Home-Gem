@@ -1,0 +1,59 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
+import { seatFacing, spotsFor } from '../src/game/interactions';
+import { FurnitureItem, PlayerAction } from '../src/types/game';
+
+const item = (id: string): FurnitureItem => {
+  const found = DEFAULT_FURNITURE.find((f) => f.id === id);
+  assert.ok(found);
+  return found;
+};
+
+test('all furniture sitting actions follow the rendered direction at every rotation', () => {
+  const cases: [string, PlayerAction[]][] = [
+    ['v6_living_0_', ['sit', 'watch']],
+    ['v6_living_4_', ['sit', 'read']],
+    ['v6_living_16_deck_swing', ['sit']],
+    ['v6_kitchen_6_', ['sit', 'eat', 'sip']],
+    ['v6_bathroom_1_', ['toilet']],
+  ];
+  for (const [id, actions] of cases) {
+    const directions = id === 'v6_living_16_deck_swing' || id === 'v6_bathroom_1_'
+      ? ['down', 'left', 'up', 'right'] : ['down', 'right', 'up', 'left'];
+    for (const [index, rotation] of [0, 90, 180, 270].entries()) {
+      const furniture = DEFAULT_FURNITURE.map((f) => f.id === id ? { ...f, rotation } : f);
+      if (id === 'v6_living_0_') {
+        furniture.push({ ...item(id), id: 'test-tv', item_type: 'tv', grid_y: 11 });
+      }
+      for (const action of actions) {
+        const spots = spotsFor(action, furniture).filter((spot) => spot.item.id === id);
+        assert.ok(spots.length, `${id} ${action} at ${rotation}`);
+        assert.ok(spots.every((spot) => spot.face === directions[index]), `${id} ${action} at ${rotation}`);
+      }
+    }
+  }
+});
+
+test('seating follows artwork and horizontal flipping rather than nearby screens or tables', () => {
+  const sofa = item('v6_living_0_');
+  const tv: FurnitureItem = { ...sofa, id: 'tv', item_type: 'tv', grid_y: sofa.grid_y - 3 };
+  assert.ok(spotsFor('watch', [sofa, tv]).every((spot) => spot.face === 'down'));
+  const backSofa = { ...sofa, id: 'copy', spriteKey: 'storage_sofa_pink_back' };
+  assert.equal(seatFacing(backSofa), 'up');
+  assert.equal(seatFacing({ ...backSofa, rotation: 90 }), 'right');
+  assert.equal(seatFacing({ ...backSofa, rotation: 90, flipX: true }), 'left');
+});
+
+test('rotated swing keeps separate seats and rotated toilet approaches from the front', () => {
+  const swing = { ...item('v6_living_16_deck_swing'), rotation: 90 };
+  const spots = spotsFor('sit', [swing]);
+  assert.equal(spots.length, 3);
+  assert.equal(new Set(spots.map((spot) => spot.y)).size, 3);
+  assert.equal(new Set(spots.map((spot) => spot.id)).size, 3);
+  const toilet = { ...item('v6_bathroom_1_'), rotation: 90 };
+  const [spot] = spotsFor('toilet', [toilet]);
+  assert.equal(spot.x, toilet.grid_x - 0.35);
+  assert.equal(spot.y, toilet.grid_y);
+  assert.ok(spot.approach.every((p) => p.x < toilet.grid_x));
+});

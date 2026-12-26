@@ -176,12 +176,16 @@ export function chairAnchors(
   const diningRise = f.room === 'kitchen' && f.item_type === 'chair' && tableType === 'dining_table'
     ? KITCHEN_DINING_SEAT_RISE : 0;
   const anchorY = y + (h - 1) / 2 + 0.1 - diningRise;
-  const seatCount = f.item_type === 'bench' && w >= 2 ? Math.min(3, Math.max(2, Math.floor(w))) : 1;
+  const length = Math.max(w, h);
+  const seatCount = f.item_type === 'bench' && length >= 2 ? Math.min(3, Math.max(2, Math.floor(length))) : 1;
   if (seatCount === 1) {
     return [addAnchor(f, 0, x + (w - 1) / 2, anchorY, face)];
   }
-  const xs = seatCount === 2
-    ? [x + 0.25, x + w - 1.25]
-    : [x + 0.25, x + (w - 1) / 2, x + w - 1.25];
-  return xs.map((anchorX, slot) => addAnchor(f, slot, anchorX, anchorY, face, tableType === 'dining_table' ? 0 : 1));
+  const offsets = seatCount === 2
+    ? [0.25, length - 1.25]
+    : [0.25, (length - 1) / 2, length - 1.25];
+  return offsets.map((offset, slot) => addAnchor(f, slot,
+    w >= h ? x + offset : x + (w - 1) / 2,
+    w >= h ? anchorY : y + offset + 0.1,
+    face, tableType === 'dining_table' ? 0 : 1));
 }

@@ -29,6 +29,7 @@ export function animate(
   face: string,
   sleepingTogether = false,
   diningMealOnTable = false,
+  seatedReading = false,
 ) {
   const away = face === 'up';
   const towardViewer = face === 'down';
@@ -150,7 +151,7 @@ export function animate(
         hand(8, -10);
         break;
       }
-      if (towardViewer) break;
+      if (towardViewer && !seatedReading) break;
       const ox = dirX * 8;
       px(0x3f6b8a, ox - 9, -11, 18, 10);
       px(0xf4ead2, ox - 7, -9, 6, 7);

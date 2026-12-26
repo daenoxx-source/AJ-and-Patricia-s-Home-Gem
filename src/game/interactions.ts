@@ -4,7 +4,8 @@
  * No Phaser here, so it can be tested on its own.
  */
 import { DOORWAYS, ROOM_ZONES } from '../data/defaultHouse';
-import { rotationToFacing } from '../data/directionalSprites';
+import { getCustomSpriteSpec } from '../data/customFurnitureSprites';
+import { getDirectionalOverride, rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, PlayerAction, RoomId } from '../types/game';
 import { findPathAStar, GridPoint } from './pathfinding';
 import {
@@ -141,14 +142,30 @@ const centre = (f: FurnitureItem): GridPoint => {
   return { x: f.grid_x + (w - 1) / 2, y: f.grid_y + (h - 1) / 2 };
 };
 
+/** Match the rendered furniture view, including its original back-facing artwork. */
+export function seatFacing(f: FurnitureItem): Dir {
+  const spec = getCustomSpriteSpec(f);
+  const directional = spec && getDirectionalOverride(spec.key, f.rotation);
+  // Directional textures use named views; other sprites are rotated clockwise on screen.
+  const facing = directional?.facing ?? rotationToFacing(-f.rotation);
+  let dir: Dir = facing === 'back' ? 'up' : facing === 'front' ? 'down' : facing;
+  if (!directional && spec?.key.endsWith('_back')) {
+    dir = ({ down: 'up', right: 'left', up: 'down', left: 'right' } as const)[dir];
+  }
+  if (directional && Boolean(spec?.flipX) !== Boolean(f.flipX)) {
+    if (dir === 'left') dir = 'right';
+    else if (dir === 'right') dir = 'left';
+  }
+  return dir;
+}
+
 /** a TV or cinema screen further up the same room */
 export const screenFor = (seat: FurnitureItem, furniture: FurnitureItem[]) =>
   furniture.find(
     (f) =>
       (f.item_type === 'tv' || f.item_type === 'cinema_screen') &&
       f.room === seat.room &&
-      f.grid_y < seat.grid_y &&
-      sizeOf(seat)[0] >= sizeOf(seat)[1]
+      f.grid_y < seat.grid_y
   );
 
 /** closest ring of free tiles around an item, inside the same room */
@@ -189,35 +206,19 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       || (kind === 'sip' && f.item_type === 'chair');
     const rotFacing = rotationToFacing(f.rotation ?? 0);
     const rotDir: Dir = rotFacing === 'back' ? 'up' : rotFacing === 'front' ? 'down' : rotFacing;
-    const isBackSprite = f.id.includes('_back') || (f.spriteKey?.includes('_back') ?? false);
-
     if (f.item_type === 'bed') {
       for (const anchor of bedAnchors(f)) add(anchor.slot, anchor.x, anchor.y, rotDir, anchor.rank);
     } else if (seatUse && f.item_type === 'sofa') {
       const screen = screenFor(f, furniture);
       if (kind === 'watch' && !screen) continue;
-      const face: Dir = w >= h
-        ? (screen || isBackSprite || rotDir === 'up' ? 'up' : 'down')
-        : (rotDir === 'left' || f.flipX ? 'left' : 'right');
+      const face = seatFacing(f);
       for (const anchor of sofaAnchors(f, face)) add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
     } else if (seatUse && SEATS.includes(f.item_type)) {
       const table = tables
         .filter((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1)
         .sort((a, b) => Number(b.item_type === 'dining_table') - Number(a.item_type === 'dining_table'))[0];
       if ((kind === 'eat' || kind === 'sip') && table?.item_type !== 'dining_table') continue;
-      const c = table && centre(table);
-      let face: Dir = rotDir;
-      if (table && c) {
-        const [tw] = sizeOf(table);
-        if (f.grid_x < table.grid_x) face = 'right';
-        else if (f.grid_x > table.grid_x + tw - 1) face = 'left';
-        else face = c.y < f.grid_y ? 'up' : 'down';
-      } else if (f.item_type === 'bench' && f.grid_x >= 28) {
-        // Deck bench / swing: face the ocean or toward the deck table
-        face = f.grid_y >= 19 ? 'up' : 'down';
-      } else if (w > 1 && f.room === 'library') {
-        face = rotDir === 'down' ? 'right' : rotDir;
-      }
+      const face = seatFacing(f);
       for (const anchor of chairAnchors(f, face, table?.item_type ?? null)) {
         add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
       }
@@ -229,8 +230,13 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
       }
     } else if (kind === 'toilet') {
-      const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
-      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.35, 'down', 0,
+      const face = seatFacing(f);
+      const dx = face === 'right' ? 1 : face === 'left' ? -1 : 0;
+      const dy = face === 'down' ? 1 : face === 'up' ? -1 : 0;
+      const frontApproach = approach.filter((p) =>
+        dx > 0 ? p.x >= f.grid_x + w : dx < 0 ? p.x < f.grid_x
+          : dy > 0 ? p.y >= f.grid_y + h : p.y < f.grid_y);
+      add(0, f.grid_x + (w - 1) / 2 + dx * 0.35, f.grid_y + (h - 1) / 2 + dy * 0.35, face, 0,
         frontApproach.length ? frontApproach : approach);
     } else if (kind === 'pee') {
       const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);

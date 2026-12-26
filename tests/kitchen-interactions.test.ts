@@ -12,7 +12,7 @@ const item = (type: string) => {
   return found;
 };
 
-test('dining actions use the same chair slots and face the table', () => {
+test('dining actions use the same chair slots and face with the chair', () => {
   const chairs = kitchen.filter((furniture) => furniture.item_type === 'chair');
   for (const chair of chairs) {
     const sit = spotsFor('sit', DEFAULT_FURNITURE).find((spot) => spot.item.id === chair.id);
@@ -26,7 +26,7 @@ test('dining actions use the same chair slots and face the table', () => {
     assert.ok(Math.abs(sit.y - (chair.grid_y - 0.2)) < 1e-9);
     assert.ok(sit.approach.length && sit.approach.every((point) =>
       point.x !== Math.round(sit.x) || point.y !== Math.round(sit.y)));
-    assert.equal(sit.face, chair.grid_x < item('dining_table').grid_x ? 'right' : 'left');
+    assert.equal(sit.face, 'down');
     assert.equal(drink.face, sit.face);
     assert.ok(isTaken(drink, [{ spot: sit.id }]));
     assert.equal(typeof pickSpot([eat], { x: 4, y: 21 }, 'kitchen', DEFAULT_FURNITURE, []), 'object');

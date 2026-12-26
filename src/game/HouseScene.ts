@@ -19,7 +19,7 @@ import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -1423,11 +1423,13 @@ export class HouseScene extends Phaser.Scene {
         // Tuck legs cleanly behind the dining table if sitting above/behind it
         targetDepth = table && y <= table.grid_y + 0.8 ? tableDepth - 0.5 : tableDepth + 0.5;
       } else if (['sit', 'watch', 'read'].includes(action)) {
-        const seat = this.furniture.find((f) => ['sofa', 'reading_chair', 'chair', 'bench', 'stool', 'ottoman', 'theater_seat'].includes(f.item_type)
-          && x >= f.grid_x - 0.6 && x <= f.grid_x + (f.w ?? 2) + 0.6
-          && y >= f.grid_y - 0.6 && y <= f.grid_y + (f.h ?? 1) + 0.6);
-        const seatDepth = seat ? (getCustomSpriteSpec(seat)?.depth ?? 17) : 17;
-        targetDepth = seatDepth + 0.3;
+        const seatId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+        const seat = this.furniture.find((f) => f.id === seatId && SEATS.includes(f.item_type));
+        if (seat) {
+          const seatDepth = this.furnitureContainers.get(seat.id)?.depth
+            ?? getCustomSpriteSpec(seat)?.depth ?? 10 + seat.grid_y + this.size(seat)[1];
+          targetDepth = seatDepth + 0.3;
+        }
       } else {
         targetDepth = 12 + y;
       }
@@ -1460,7 +1462,8 @@ export class HouseScene extends Phaser.Scene {
     if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
     if (action !== 'lie') body.setOrigin(0.5, 1);
-    this.applyBodyTexture(body, c.getData('cfg'), seatedDrink ? 'sit' : action, dir, step);
+    const seatedRead = action === 'read' && this.isFurnitureSeat(c);
+    this.applyBodyTexture(body, c.getData('cfg'), seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
   }
@@ -1599,6 +1602,7 @@ export class HouseScene extends Phaser.Scene {
       sleepSide ?? dir,
       sleepSide !== undefined,
       action === 'eat' && !!this.diningMealTarget(c),
+      action === 'read' && this.isFurnitureSeat(c),
     );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_'))
@@ -1608,6 +1612,11 @@ export class HouseScene extends Phaser.Scene {
   private isDiningSeat(c: Phaser.GameObjects.Container): boolean {
     const id = (c.getData('spot') as string | undefined) ?? '';
     return !!id && this.spots('eat').some((spot) => spot.id === id);
+  }
+
+  private isFurnitureSeat(c: Phaser.GameObjects.Container): boolean {
+    const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+    return this.furniture.some((f) => f.id === id && SEATS.includes(f.item_type));
   }
 
   private diningMealTarget(c: Phaser.GameObjects.Container) {
