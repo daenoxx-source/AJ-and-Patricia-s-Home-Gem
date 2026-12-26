@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { eightViewIndex } from '../src/game/avatarViews';
-import { pickSpot, seatFacing, seatFacingAngle, Spot, spotsFor } from '../src/game/interactions';
+import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, Spot, spotsFor } from '../src/game/interactions';
 import { seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
@@ -120,6 +120,27 @@ test('swing seats are close together on its cushion and remain individually rese
   const choice = pickSpot(spots, { x: 30, y: 16 }, 'living', DEFAULT_FURNITURE, [{ spot: spots[0].id }]);
   assert.notEqual(typeof choice, 'string');
   if (typeof choice !== 'string') assert.equal(choice.spot.id, spots[1].id);
+});
+
+test('deck seats and their duplicates support click-to-sit without capturing other furniture', () => {
+  for (const id of ['v6_living_16_deck_swing', 'v6_living_13_deck']) {
+    const original = item(id);
+    const copy = { ...original, id: `${id}_copy`, spriteKey: id };
+    assert.ok(isDeckSeat(original));
+    assert.ok(isDeckSeat(copy));
+    assert.ok(!isDeckSeat({ ...original, spriteKey: 'v6_living_0_' }));
+    for (const seat of [original, copy]) {
+      const furniture = DEFAULT_FURNITURE.map((f) => f.id === id ? seat : f);
+      const spots = spotsFor('sit', furniture).filter((spot) => spot.item.id === seat.id);
+      assert.equal(spots.length, 2);
+      const choice = pickSpot(spots, { x: 22, y: 18 }, 'living', furniture, [{ spot: spots[0].id }]);
+      assert.notEqual(typeof choice, 'string');
+      if (typeof choice !== 'string') assert.equal(choice.spot.id, spots[1].id);
+      assert.equal(pickSpot(spots, { x: 22, y: 18 }, 'living', furniture,
+        spots.map((spot) => ({ spot: spot.id }))), 'taken');
+    }
+  }
+  assert.ok(!isDeckSeat(item('v6_living_0_')));
 });
 
 test('visual seats lie on the theater cushions and follow artwork transforms', () => {

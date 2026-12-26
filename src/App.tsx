@@ -34,7 +34,7 @@ import {
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES, COUPLE, isMusicPlayer } from './game/interactions';
+import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
 import { currentEmotion, isEmotion, MOODS } from './game/personality';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
@@ -570,7 +570,7 @@ export default function App() {
             scene.doAction('stargaze', item.id);
             return;
           }
-          if (item.id === 'v6_living_16_deck_swing' || item.spriteKey === 'furn_deck_swing') {
+          if (isDeckSeat(item)) {
             scene.doAction('sit', item.id);
             return;
           }

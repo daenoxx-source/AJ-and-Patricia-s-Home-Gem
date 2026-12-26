@@ -19,6 +19,11 @@ import {
 export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
 export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 
+export function isDeckSeat(item: FurnitureItem): boolean {
+  const key = getCustomSpriteSpec(item)?.key;
+  return SEATS.includes(item.item_type) && (key === 'furn_deck_swing' || key === 'furn_deck_bench');
+}
+
 export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boolean {
   if (item.room === 'bathroom') {
     if (item.item_type === 'bathtub') return kind === 'bathe' || kind === 'shower';
