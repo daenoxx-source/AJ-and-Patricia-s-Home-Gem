@@ -2,11 +2,16 @@ import Phaser from 'phaser';
 
 type G = Phaser.GameObjects.Graphics;
 
-export interface SleepCover {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+export function sleepMotion(t: number, face: string, together: boolean) {
+  const side = face === 'left' ? -1 : 1;
+  const cycle = t % 6500;
+  const kissing = together && cycle >= 4300 && cycle < 5200;
+  const sway = Math.sin(t / 1300) * (together ? 3 : 11);
+  return {
+    angle: side * (90 + (kissing ? -16 : sway)),
+    x: together && kissing ? side * 3 : 0,
+    kissing,
+  };
 }
 
 /**
@@ -18,7 +23,7 @@ export function animate(
   kind: string,
   t: number,
   face: string,
-  sleepCover?: SleepCover,
+  sleepingTogether = false,
   diningMealOnTable = false,
 ) {
   const away = face === 'up';
@@ -89,35 +94,14 @@ export function animate(
       break;
     }
     case 'lie': {
-      // Keep the sleeper visible above a quilt sized to the bed they are using.
-      const b = step(950);
-      body.y = 10 + b * scaleY;
-      const width = (sleepCover?.width ?? body.displayWidth * 1.5) / scaleX;
-      const height = (sleepCover?.height ?? body.displayHeight * 0.4) / scaleY;
-      const x = (sleepCover?.x ?? 0) / scaleX;
-      const y = (sleepCover?.y ?? body.y - body.displayHeight * 0.14) / scaleY;
-      const quilt = (color: number, insetX: number, insetY: number, w: number, h: number) =>
-        g.fillStyle(color).fillRect(
-          Math.round(x - width / 2 + insetX),
-          Math.round(y - height / 2 + insetY),
-          Math.max(1, Math.round(w)),
-          Math.max(1, Math.round(h)),
-        );
-      quilt(0x3a2016, 0, 2, width, height);
-      quilt(0x82382b, 1, 1, width - 2, height - 2);
-      quilt(0x9e4b3c, 2, 2, width - 4, height - 5);
-      quilt(0xeadbc2, 2, 3, width - 4, height * 0.15);
-      quilt(0xd6c2a5, 2, height * 0.15 + 3, width - 4, Math.max(1, height * 0.06));
-      quilt(0xb8664e, width * 0.24, height * 0.53, width * 0.12, Math.max(1, height * 0.06));
-      quilt(0xb8664e, width * 0.64, height * 0.53, width * 0.12, Math.max(1, height * 0.06));
-      if (t > 900) zzz();
-      break;
-    }
-    case 'nap': {
-      // Resting cleanly on the sofa/armchair with closed eyes — no floating blanket box!
-      body.y = 10 + step(1050) * scaleY;
-      body.setAngle((left ? -6 : right ? 6 : 4) * settle);
-      zzz();
+      const motion = sleepMotion(t, face, sleepingTogether);
+      body.setOrigin(0.5, 0.5).setPosition(motion.x, 4);
+      body.setAngle(motion.angle);
+      if (sleepingTogether) {
+        if (motion.kissing) hearts(2);
+      } else if (Math.sin(t / 1800) > 0.65) {
+        zzz();
+      }
       break;
     }
     case 'eat': {

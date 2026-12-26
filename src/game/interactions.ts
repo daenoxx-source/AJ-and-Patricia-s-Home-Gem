@@ -47,7 +47,6 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['watch', 'Watch movie', ['sofa']],
   ['sit', 'Sit', SEATS],
   ['lie', 'Sleep', ['bed']],
-  ['nap', 'Nap', ['bed', 'sofa', 'reading_chair']],
   ['cook', 'Cook', ['stove']],
   ['wash_dishes', 'Wash dishes', ['sink']],
   ['open_fridge', 'Open fridge', ['fridge']],
@@ -186,7 +185,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
       if (ap.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: ap, rank });
     };
-    const seatUse = kind === 'sit' || kind === 'nap' || kind === 'watch' || kind === 'read' || kind === 'eat'
+    const seatUse = kind === 'sit' || kind === 'watch' || kind === 'read' || kind === 'eat'
       || (kind === 'sip' && f.item_type === 'chair');
     const rotFacing = rotationToFacing(f.rotation ?? 0);
     const rotDir: Dir = rotFacing === 'back' ? 'up' : rotFacing === 'front' ? 'down' : rotFacing;
