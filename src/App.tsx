@@ -21,6 +21,8 @@ import {
   AvatarConfig,
   BookProgress,
   Dir,
+  Emotion,
+  EmotionState,
   FurnitureItem,
   PetState,
   PlayerAction,
@@ -34,6 +36,7 @@ import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, isMusicPlayer } from './game/interactions';
+import { currentEmotion, isEmotion, MOODS } from './game/personality';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
 import {
@@ -130,6 +133,7 @@ export default function App() {
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
   const [gait, setGait] = useState('walk');
+  const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>('auto');
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
@@ -167,6 +171,7 @@ export default function App() {
     grid_x: number;
     grid_y: number;
     action: PlayerAction;
+    emotion?: EmotionState;
     gait: string;
     carry: string;
     face: Dir;
@@ -357,6 +362,7 @@ export default function App() {
           destination_x,
           destination_y,
           interaction_phase,
+          emotion,
         } = payload;
         livesRef.current.set(peerId, {
           grid_x,
@@ -369,6 +375,7 @@ export default function App() {
           destination_x,
           destination_y,
           interaction_phase,
+          emotion,
         });
         // repeated with every heartbeat, in case a call update was lost
         if (payload.media) {
@@ -563,6 +570,9 @@ export default function App() {
         const to = rosterRef.current[0]?.peerId;
         void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
       },
+      onAutonomousEmote: (kind) => {
+        void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
+      },
       onLucy: (lucy) => void channelRef.current?.send({ type: 'broadcast', event: 'lucy', payload: { lucy } }),
       onJump: () => move('jump'),
       onPetLucy: () => {
@@ -582,12 +592,13 @@ export default function App() {
           payload: { pet: updated },
         });
       },
-      onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase) => {
+      onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase, emotion) => {
         selfRef.current = {
           ...selfRef.current,
           grid_x: gx,
           grid_y: gy,
           action,
+          emotion,
           face,
           spot,
           destination_x: destination?.x,
@@ -669,6 +680,15 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setAvatarConfig(avatar);
   }, [avatar]);
+
+  useEffect(() => {
+    if (sceneReady) sceneRef.current?.setMood(selectedMood === 'auto' ? undefined : selectedMood);
+  }, [selectedMood, sceneReady]);
+
+  useEffect(() => {
+    sceneRef.current?.setAutonomyPaused(buildMode || showStorage || cinemaOpen || showTheater
+      || bookOpen || gamesOpen || spotifyOpen || bookQuoteIndex !== null || (sceneReady && !askedToJoin && !inCall));
+  }, [buildMode, showStorage, cinemaOpen, showTheater, bookOpen, gamesOpen, spotifyOpen, bookQuoteIndex, sceneReady, askedToJoin, inCall]);
 
   useEffect(() => {
     sceneRef.current?.setSpotifyPlaying(spotifyOpen);
@@ -1458,6 +1478,26 @@ export default function App() {
               <MessageSquare className="w-3.5 h-3.5" />
               Chat
             </button>
+            <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
+              Mood
+              <select
+                aria-label="Your mood"
+                value={selectedMood}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === 'auto' || isEmotion(value)) setSelectedMood(value);
+                }}
+                className="max-w-28 bg-[#1e1b18] text-amber-100 capitalize"
+              >
+                <option value="auto">Automatic</option>
+                {MOODS.map((mood) => <option key={mood} value={mood}>{mood}</option>)}
+              </select>
+            </label>
+            {remotePlayers.slice(0, MAX_PLAYERS - 1).map((player) => (
+              <span key={player.peerId} className="px-2 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
+                {player.config.name}: {currentEmotion(player.emotion, Date.now())}
+              </span>
+            ))}
             {buildMode && (
               <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#1e1b18]/55 hover:bg-[#1e1b18]/85 transition-colors border border-amber-400/25 backdrop-blur-sm text-[11px] font-mono text-amber-100">
                 {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (

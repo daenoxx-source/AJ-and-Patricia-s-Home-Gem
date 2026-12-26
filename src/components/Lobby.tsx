@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { HeaderWallClock } from './HeaderWallClock';
 import { DEFAULT_LOOKS, renderStyledSprite, whoFromConfig } from '../game/avatarRenderer';
 import { SPRITE_ATLAS } from '../game/spriteAtlas';
+import { isPersonality, personalityFor } from '../game/personality';
 
 interface LobbyProps {
   avatar: AvatarConfig;
@@ -341,6 +342,29 @@ export const Lobby: React.FC<LobbyProps> = ({
               </div>
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs font-mono text-amber-200">
+            Personality
+            <select
+              aria-label="Personality"
+              value={personalityFor(avatar)}
+              onChange={(event) => {
+                if (isPersonality(event.target.value)) onChangeAvatar({ ...avatar, personality: event.target.value });
+              }}
+              className="rounded-lg border border-amber-300/30 bg-[#2a1c13] px-2 py-1 text-amber-100"
+            >
+              <option value="playful">Playful</option>
+              <option value="calm">Calm</option>
+              <option value="affectionate">Affectionate</option>
+              <option value="curious">Curious</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs font-mono text-amber-200">
+            <input type="checkbox" checked={avatar.autonomous !== false}
+              onChange={(event) => onChangeAvatar({ ...avatar, autonomous: event.target.checked })}
+              className="accent-amber-500" />
+            Allow independent idle activities
+          </label>
 
           <div className="space-y-1.5 text-[11px] font-mono">
             {(

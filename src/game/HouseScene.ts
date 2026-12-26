@@ -7,6 +7,8 @@ import { ALL_DIRECTIONAL_TEXTURES, getDirectionalOverride } from '../data/direct
 import {
   AvatarConfig,
   Dir,
+  Emotion,
+  EmotionState,
   FurnitureItem,
   PetState,
   PlayerAction,
@@ -20,6 +22,7 @@ import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } 
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
 import { eightViewIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
+import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -82,8 +85,10 @@ export interface HouseSceneCallbacks {
     spot: string,
     destination?: GridPoint,
     interactionPhase?: 'moving' | 'arriving' | 'active' | 'cancelled',
+    emotion?: EmotionState,
   ) => void;
   onCouple: (kind: PlayerAction, side: number) => void;
+  onAutonomousEmote?: (kind: string) => void;
   onLucy: (lucy: LucyState) => void;
   onCinema: (open: boolean) => void;
   onFurnitureMoved: (item: FurnitureItem) => void;
@@ -208,6 +213,45 @@ export class HouseScene extends Phaser.Scene {
   private sofaBacks: (Phaser.GameObjects.Graphics | Phaser.GameObjects.Image)[] = [];
   private gait = 'walk';
   private carry = '';
+  private emotion?: EmotionState;
+  private lastHumanInput = 0;
+  private nextIdleAt = 60000;
+  private autoSitting = false;
+  private autoSitUntil = 0;
+  private startingAuto = false;
+  private autonomyPaused = false;
+
+  private onHumanInput = () => {
+    this.lastHumanInput = this.time.now;
+    this.nextIdleAt = this.time.now + 60000;
+    this.stopAutonomousAction();
+  };
+
+  private stopAutonomousAction() {
+    if (!this.autoSitting) return;
+    this.autoSitting = false;
+    this.autoSitUntil = 0;
+    this.cancelGoal();
+    if (this.standPos && this.localAction === 'sit') this.stand();
+    else if (this.localAction === 'walk') {
+      this.localAction = 'idle';
+      this.syncPlayerPosition();
+      this.report();
+    }
+  }
+
+  public setAutonomyPaused(paused: boolean) {
+    if (paused === this.autonomyPaused) return;
+    this.autonomyPaused = paused;
+    if (paused) this.stopAutonomousAction();
+    else if (this.isReady) this.nextIdleAt = this.time.now + 60000;
+  }
+
+  public setMood(mood: Emotion | undefined) {
+    this.emotion = mood ? { emotion: mood, since: Date.now(), manual: true } : undefined;
+    this.playerContainer?.setData('emotion', this.emotion);
+    this.report();
+  }
 
   public setGait(gait: string) {
     this.gait = gait;
@@ -243,6 +287,12 @@ export class HouseScene extends Phaser.Scene {
       const color: Record<string, number> = { basket: 0xb9804a, popcorn_stand: 0xc0392b, coffee_table: 0xf4ead2, counter: 0x57794a };
       g.fillStyle(0x2a1810).fillRect(-8, -12, 16, 11).fillStyle(color[carry] ?? 0xb9804a).fillRect(-6, -10, 12, 7);
     }
+    const mood = currentEmotion(c.getData('emotion') as EmotionState | undefined, Date.now());
+    const symbols: Partial<Record<typeof mood, string>> = { happy: ' ♪', affectionate: ' ♥', playful: ' ♪', relaxed: ' ♫', sleepy: ' z', curious: ' ?' };
+    const label = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
+    const name = (c.getData('cfg') as AvatarConfig).name;
+    const text = `${name}${symbols[mood] ?? ''}`;
+    if (label && label.text !== text) label.setText(text);
     if (c.getData('action') !== 'idle' || this.tweens.isTweening(body)) return;
     const other = c === this.playerContainer ? this.remoteContainers.values().next().value : this.playerContainer;
     if (other && Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) < T * 2.2) {
@@ -339,6 +389,14 @@ export class HouseScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this.closeCinema());
     this.events.once('shutdown', () => document.body.classList.remove('cinema'));
     this.events.once('destroy', () => document.body.classList.remove('cinema'));
+    this.lastHumanInput = this.time.now;
+    this.nextIdleAt = this.time.now + 60000;
+    document.addEventListener('pointerdown', this.onHumanInput, true);
+    document.addEventListener('keydown', this.onHumanInput, true);
+    this.events.once('shutdown', () => {
+      document.removeEventListener('pointerdown', this.onHumanInput, true);
+      document.removeEventListener('keydown', this.onHumanInput, true);
+    });
     this.layoutTheaterScreen();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -376,6 +434,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.cinema) this.handleWasd(delta);
     this.stepPlayerAlongPath(delta);
     this.updateInteraction();
+    this.updateAutonomousBehavior();
     this.updateLucyAI(delta);
     this.stepLucyAlongPath(delta);
     this.followPlayer();
@@ -967,6 +1026,7 @@ export class HouseScene extends Phaser.Scene {
       this.spotId,
       this.movementDestination,
       this.interactionPhase,
+      this.emotion,
     );
   }
 
@@ -1014,6 +1074,9 @@ export class HouseScene extends Phaser.Scene {
     this.standPos = from;
     this.localPos = { x, y };
     this.localAction = kind;
+    const mood = emotionForAction(kind);
+    if (mood) this.emotion = contextualEmotion(this.emotion, mood, Date.now());
+    this.playerContainer?.setData('emotion', this.emotion);
     this.face = face;
     this.spotId = spot;
     this.movementDestination = { x, y };
@@ -1037,6 +1100,8 @@ export class HouseScene extends Phaser.Scene {
 
   /** walk to the right piece of furniture and use it */
   public doAction(kind: PlayerAction, furnitureId?: string, onSeated?: () => void, onCancel?: () => void): boolean {
+    if (!this.startingAuto) this.stopAutonomousAction();
+    const autonomous = this.startingAuto;
     if (this.cinema) return false;
     if (kind === 'floor') {
       this.stand();
@@ -1064,10 +1129,11 @@ export class HouseScene extends Phaser.Scene {
     this.stand();
     this.cancelGoal();
     const seatedActivity = kind === 'read' || kind === 'game';
-    const spots = seatedActivity
+    let spots = seatedActivity
       ? this.spots('sit').filter((spot) => kind !== 'read' || spot.item.item_type === 'sofa')
       : this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
-    const occupants = seatedActivity
+    if (autonomous && this.lucyRestingOn) spots = spots.filter((spot) => spot.item.id !== this.lucyRestingOn);
+    const occupants = seatedActivity || autonomous
       ? [...this.remotes, { grid_x: this.lucyPos.x, grid_y: this.lucyPos.y }]
       : this.remotes;
     const choice = pickSpot(spots, this.localPos, this.lastRoom, this.furniture, occupants,
@@ -1079,8 +1145,17 @@ export class HouseScene extends Phaser.Scene {
     const { spot, stand, path } = choice;
     this.walkTo(path, () => {
       // the partner may have taken it, or it may have moved, while we walked
-      if (isTaken(spot, this.remotes)) {
+      const autoSeatUnavailable = autonomous && (this.lucyRestingOn === spot.item.id
+        || !this.spots('sit').some((current) => current.id === spot.id && current.x === spot.x && current.y === spot.y));
+      if (isTaken(spot, this.remotes) || autoSeatUnavailable) {
         this.localAction = 'idle';
+        if (autonomous) {
+          this.autoSitting = false;
+          this.autoSitUntil = 0;
+          this.syncPlayerPosition();
+          this.report();
+          return;
+        }
         if (!this.doAction(kind, furnitureId, onSeated, onCancel)) {
           onCancel?.();
           this.report();
@@ -1110,6 +1185,56 @@ export class HouseScene extends Phaser.Scene {
     const arrival = this.seatArrival;
     this.seatArrival = undefined;
     arrival?.onCancel?.();
+  }
+
+  private updateAutonomousBehavior() {
+    if (this.autoSitting) {
+      if (this.autonomyPaused || this.buildMode || this.cinema || document.hidden || this.localConfig.autonomous === false) {
+        this.stopAutonomousAction();
+      } else if (this.standPos && this.localAction === 'sit') {
+        if (!this.autoSitUntil) this.autoSitUntil = this.time.now + 12000;
+        if (this.time.now >= this.autoSitUntil) this.stopAutonomousAction();
+      } else if (!this.goal && !this.localPath.length) {
+        this.autoSitting = false;
+        this.autoSitUntil = 0;
+      }
+      return;
+    }
+    if (this.autonomyPaused || this.buildMode || this.cinema || document.hidden || this.localConfig.autonomous === false
+      || this.typing() || this.goal || this.localPath.length || this.standPos || this.localAction !== 'idle'
+      || this.time.now < this.nextIdleAt || this.time.now - this.lastHumanInput < 60000) return;
+    this.nextIdleAt = this.time.now + 30000 + Math.random() * 20000;
+    const now = Date.now();
+    const here = this.here();
+    const nearby = this.remotes
+      .map((player) => ({ player, distance: Math.abs(player.grid_x - here.x) + Math.abs(player.grid_y - here.y) }))
+      .filter(({ distance }) => distance <= 3)
+      .sort((a, b) => a.distance - b.distance)[0]?.player;
+    const partnerMood = nearby ? currentEmotion(nearby.emotion, now) : undefined;
+    const choice = chooseIdle(personalityFor(this.localConfig), currentEmotion(this.emotion, now), partnerMood, Math.random());
+    if (choice !== 'sit') {
+      this.startingAuto = true;
+      try {
+        this.emote(choice);
+      } finally {
+        this.startingAuto = false;
+      }
+      this.callbacks?.onAutonomousEmote?.(choice);
+      return;
+    }
+    const occupants = [...this.remotes, { grid_x: this.lucyPos.x, grid_y: this.lucyPos.y }];
+    const seat = pickSpot(this.spots('sit').filter((spot) => spot.item.id !== this.lucyRestingOn), this.localPos, this.lastRoom, this.furniture, occupants);
+    if (typeof seat === 'string') return;
+    this.autoSitting = true;
+    this.startingAuto = true;
+    try {
+      if (!this.doAction('sit', seat.spot.item.id, undefined, () => {
+        this.autoSitting = false;
+        this.autoSitUntil = 0;
+      })) this.autoSitting = false;
+    } finally {
+      this.startingAuto = false;
+    }
   }
 
   /** stand up from whatever we are doing */
@@ -1973,6 +2098,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setAvatarConfig(cfg: AvatarConfig) {
     this.localConfig = cfg;
+    if (cfg.autonomous === false) this.stopAutonomousAction();
     if (this.isReady && this.playerContainer) {
       this.playerContainer.destroy(true);
       this.createLocalPlayer();
@@ -2037,6 +2163,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setBuildMode(enabled: boolean) {
     this.buildMode = enabled;
+    if (enabled) this.stopAutonomousAction();
     if (!enabled) {
       this.selectedBuildId = null;
       this.callbacks?.onBuildSelect?.(null);
@@ -2129,6 +2256,7 @@ export class HouseScene extends Phaser.Scene {
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
       c.setData('spot', p.spot ?? '');
+      c.setData('emotion', p.emotion);
       this.pose(c, p.action, p.grid_x, p.grid_y, p.face);
       if (p.action === 'walk') {
         const posedAt = c.getData('posedAt');
@@ -2190,7 +2318,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private typing() {
-    return ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName ?? '');
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName ?? '');
   }
 
   /** on-screen arrows */
@@ -2286,12 +2414,23 @@ export class HouseScene extends Phaser.Scene {
   public emote(kind: string, peerId?: string) {
     const c = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
     if (!c || this.cinema) return;
+    if (!peerId && !this.startingAuto) {
+      const mood = kind === 'love' ? 'affectionate'
+        : ['dance', 'cheer', 'laugh'].includes(kind) ? 'playful'
+        : kind === 'stretch' ? 'relaxed' : kind === 'wow' ? 'curious' : undefined;
+      if (mood) {
+        this.emotion = contextualEmotion(this.emotion, mood, Date.now());
+        c.setData('emotion', this.emotion);
+        this.report();
+      }
+    }
     const moves = kind === 'jump' || kind === 'dance';
     if (!peerId && moves) this.getUp();
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(c.getData('action') ?? 'idle');
     const body = c.list[0] as Phaser.GameObjects.Image;
     // turn to the other person when they are close
-    const other = peerId ? this.playerContainer : this.remoteContainers.values().next().value;
+    const other = peerId ? this.playerContainer : [...this.remoteContainers.values()]
+      .sort((a, b) => Phaser.Math.Distance.Between(c.x, c.y, a.x, a.y) - Phaser.Math.Distance.Between(c.x, c.y, b.x, b.y))[0];
     if (!posed && c.getData('action') !== 'walk' && other && Phaser.Math.Distance.Between(c.x, c.y, other.x, other.y) < T * 5)
       this.turn(c, toward(c, other));
     if (!posed) {
@@ -3165,6 +3304,7 @@ export class HouseScene extends Phaser.Scene {
 
   private createLocalPlayer() {
     this.playerContainer = this.buildAvatarContainer(this.localConfig, false);
+    this.playerContainer.setData('emotion', this.emotion);
     this.syncPlayerPosition();
   }
 

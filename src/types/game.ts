@@ -6,6 +6,14 @@ export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
+export type Personality = 'playful' | 'calm' | 'affectionate' | 'curious';
+export type Emotion = 'content' | 'happy' | 'affectionate' | 'playful' | 'relaxed' | 'sleepy' | 'curious';
+export interface EmotionState {
+  emotion: Emotion;
+  since: number;
+  manual?: boolean;
+}
+
 export type FurnitureType =
   | 'sofa'
   | 'coffee_table'
@@ -32,6 +40,8 @@ export type FurnitureType =
 
 export interface AvatarConfig {
   name: string;
+  personality?: Personality;
+  autonomous?: boolean;
   skinTone: string;
   hairColor: string;
   shirtColor: string;
@@ -88,6 +98,7 @@ export interface PlayerPresenceState {
   grid_x: number;
   grid_y: number;
   action: PlayerAction;
+  emotion?: EmotionState;
   face?: Dir;
   /** furniture slot in use */
   spot?: string;
