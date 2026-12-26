@@ -20,7 +20,7 @@ import { avatarRenderKey, isDefaultLook, renderSeatedFront, renderStyledSprite, 
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
-import { eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
+import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
@@ -1775,13 +1775,21 @@ export class HouseScene extends Phaser.Scene {
     if (action !== 'lie') body.setOrigin(0.5, 1);
     const cfg = c.getData('cfg') as AvatarConfig;
     const usesEightView = seat && seatAngle !== undefined && this.applyEightView(body, cfg, 'seated', seatAngle);
+    const usesSeatedFront = !usesEightView && !!seat && dir === 'down' && this.textures.exists('sprites');
     if (!usesEightView) {
-      if (seat && dir === 'down' && this.textures.exists('sprites')) {
+      if (usesSeatedFront) {
         this.applySeatedFrontTexture(body, cfg);
       } else {
         const seatedRead = action === 'read' && this.isFurnitureSeat(c);
         this.applyBodyTexture(body, cfg, seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
       }
+    }
+    if (seat && dining && ['sit', 'eat', 'sip', 'game'].includes(action)) {
+      const sprite = usesEightView ? 'eight' : usesSeatedFront ? 'front'
+        : body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
+      body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, sprite));
+    } else {
+      body.setCrop();
     }
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);

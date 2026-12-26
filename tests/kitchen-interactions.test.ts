@@ -4,6 +4,7 @@ import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
 import { drawDiningMeal, fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
 import { chairAnchors, diningSeatDepth } from '../src/game/spatial';
+import { diningSeatCropHeight, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y } from '../src/game/avatarViews';
 
 const kitchen = DEFAULT_FURNITURE.filter((item) => item.room === 'kitchen');
 const item = (type: string) => {
@@ -49,6 +50,13 @@ test('dining players render in front of their chair while respecting table depth
   assert.equal(diningSeatDepth(30, 29, true), 30.3);
   assert.equal(diningSeatDepth(28, 30, false), 30.5);
   assert.equal(diningSeatDepth(18, 19, true), 18.5);
+});
+
+test('dining sitters are cropped just below the hips for each seated sprite style', () => {
+  assert.equal(diningSeatCropHeight(EIGHT_VIEW_HEIGHT, 'eight'), EIGHT_VIEW_SEATED_HIP_Y + 4);
+  assert.equal(diningSeatCropHeight(151 + 18, 'front'), Math.round(151 * 0.69) + 4);
+  assert.equal(diningSeatCropHeight(150, 'atlas'), 108);
+  assert.equal(diningSeatCropHeight(128, 'fallback'), 112);
 });
 
 test('meals are placed on the table near each diner', () => {
