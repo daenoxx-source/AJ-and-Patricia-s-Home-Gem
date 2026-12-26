@@ -97,7 +97,7 @@ export default function App() {
   const [playerCode, setPlayerCode] = useState<string>(() => getSessionPlayerCode());
   const [initialProgress] = useState(() => createDefaultProgress(playerCode, DEFAULT_SPOTIFY_URL));
   const [furniture, setFurniture] = useState<FurnitureItem[]>(() => initialProgress.furniture);
-  const [readyPlayerCode, setReadyPlayerCode] = useState('');
+  const [readyPlayerCode, setReadyPlayerCode] = useState(() => playerCode);
   const loadedHomeRef = useRef('');
   const progressLoadRequestRef = useRef(0);
   const autoLoadTimerRef = useRef<number | undefined>(undefined);

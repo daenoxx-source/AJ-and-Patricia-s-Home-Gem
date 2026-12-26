@@ -40,7 +40,14 @@ export function createDefaultProgress(
 
 export function getSessionPlayerCode(): string {
   if (sessionPlayerCode) return sessionPlayerCode;
-  sessionPlayerCode = `PLAYER-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  const randomBytes = new Uint8Array(8);
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(randomBytes);
+  } else {
+    randomBytes.forEach((_, index) => { randomBytes[index] = Math.floor(Math.random() * 256); });
+  }
+  const suffix = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+  sessionPlayerCode = `PLAYER-${suffix}`;
   try {
     localStorage.removeItem(LAST_CODE_KEY);
   } catch {
