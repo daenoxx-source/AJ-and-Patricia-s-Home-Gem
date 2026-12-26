@@ -30,6 +30,7 @@ export function animate(
   sleepingTogether = false,
   diningMealOnTable = false,
   seatedReading = false,
+  bathingSkinColor = 0xe8b088,
 ) {
   const away = face === 'up';
   const towardViewer = face === 'down';
@@ -90,7 +91,8 @@ export function animate(
       px(col, x, y, 5, 2, 1 - p);
     }
   };
-  const hand = (x: number, y: number) => px(0xe8b088, x, y, 4, 4);
+  const hand = (x: number, y: number) =>
+    px(kind === 'bathe' || kind === 'shower' ? bathingSkinColor : 0xe8b088, x, y, 4, 4);
 
   const settle = Math.min(1, t / 350);
   body.setPosition(0, 10).setAngle(0);

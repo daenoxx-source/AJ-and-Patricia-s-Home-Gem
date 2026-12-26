@@ -1,4 +1,4 @@
-import { AvatarConfig } from '../types/game';
+import { AvatarConfig, PlayerAction } from '../types/game';
 import { SPRITE_ATLAS } from './spriteAtlas';
 
 export type RGB = [number, number, number];
@@ -31,6 +31,10 @@ export const DEFAULT_LOOKS: Record<'aj' | 'pat', {
 
 export function whoFromConfig(cfg: AvatarConfig): 'aj' | 'pat' {
   return cfg.name.trim().toLowerCase().startsWith('p') ? 'pat' : 'aj';
+}
+
+export function usesBathingAppearance(action: PlayerAction): boolean {
+  return action === 'bathe' || action === 'shower';
 }
 
 function hexToRgb(hex?: string): RGB | null {
@@ -277,6 +281,57 @@ export function renderStyledSprite(
     ctx.fillRect(Math.round(sw * 0.34), Math.round(sh * 0.39), Math.round(sw * 0.32), 6);
     ctx.fillRect(Math.round(sw * 0.39), Math.round(sh * 0.42), Math.round(sw * 0.22), 4);
   }
+}
+
+/** Keep the styled head while replacing the outfit with a covered bathing pose. */
+export function renderBathingSprite(
+  ctx: CanvasRenderingContext2D,
+  sheetImg: HTMLImageElement | HTMLCanvasElement,
+  cfg: AvatarConfig,
+  onAsyncReady?: () => void,
+): void {
+  const frame = `${whoFromConfig(cfg)}_down`;
+  const [, , width, height] = SPRITE_ATLAS[frame];
+  renderStyledSprite(ctx, sheetImg, frame, cfg, onAsyncReady);
+  const neckY = Math.round(height * 0.4);
+  if (whoFromConfig(cfg) === 'pat') {
+    ctx.clearRect(Math.round(width * 0.22), neckY, Math.round(width * 0.56), height);
+    ctx.clearRect(0, Math.round(height * 0.5), width, height);
+  } else {
+    ctx.clearRect(0, neckY, width, height);
+  }
+
+  ctx.save();
+  ctx.scale(width / 67, height / 151);
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const outline = '#49322d';
+  const shadow = '#b4c6c6';
+  rect(outline, 27, 59, 13, 13);
+  rect(cfg.skinTone, 29, 59, 9, 12);
+  rect(outline, 17, 66, 33, 5);
+  rect(outline, 13, 70, 41, 6);
+  rect(outline, 10, 75, 47, 31);
+  rect(outline, 12, 104, 7, 7);
+  rect(outline, 48, 104, 7, 7);
+  rect(cfg.skinTone, 19, 68, 29, 5);
+  rect(cfg.skinTone, 15, 72, 37, 5);
+  rect(cfg.skinTone, 12, 77, 43, 26);
+  rect(cfg.skinTone, 14, 102, 5, 6);
+  rect(cfg.skinTone, 48, 102, 5, 6);
+  rect(outline, 18, 123, 13, 21);
+  rect(outline, 36, 123, 13, 21);
+  rect(cfg.skinTone, 20, 124, 9, 17);
+  rect(cfg.skinTone, 38, 124, 9, 17);
+  rect(outline, 17, 77, 33, 51);
+  rect(outline, 19, 75, 29, 55);
+  rect(shadow, 19, 77, 29, 51);
+  rect('#f1f5ee', 20, 77, 26, 48);
+  rect('#ffffff', 20, 77, 26, 3);
+  rect('#dce7e2', 41, 81, 4, 42);
+  ctx.restore();
 }
 
 /** Reuse the styled standing artwork to give front-facing sitters visible bent legs. */

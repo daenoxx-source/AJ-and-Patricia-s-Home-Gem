@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { ACTIVITIES, isAvailableForItem, isTaken, makeWalkable, pickSpot, spotsFor } from '../src/game/interactions';
+import { usesBathingAppearance } from '../src/game/avatarRenderer';
 
 const bathroom = DEFAULT_FURNITURE.filter((item) => item.room === 'bathroom');
 const item = (type: string) => {
@@ -12,6 +13,14 @@ const item = (type: string) => {
 const actions = (type: string) => ACTIVITIES
   .filter(([kind, , types]) => types.includes(type) && isAvailableForItem(kind, item(type)))
   .map(([kind]) => kind);
+
+test('the bathing appearance applies only while bathing or showering', () => {
+  assert.equal(usesBathingAppearance('bathe'), true);
+  assert.equal(usesBathingAppearance('shower'), true);
+  for (const action of ['idle', 'walk', 'relax', 'toilet', 'wash_face'] as const) {
+    assert.equal(usesBathingAppearance(action), false);
+  }
+});
 
 test('bathroom furniture exposes only its requested actions', () => {
   assert.deepEqual(actions('bathtub'), ['shower', 'bathe']);

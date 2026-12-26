@@ -16,7 +16,7 @@ import {
   RoomId,
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
-import { avatarRenderKey, isDefaultLook, renderSeatedFront, renderStyledSprite, whoFromConfig } from './avatarRenderer';
+import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
@@ -1584,6 +1584,27 @@ export class HouseScene extends Phaser.Scene {
 
   /** Applies the exact styled sprites.png texture (or cached customized canvas texture) matching the Lobby preview */
   private applyBodyTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): boolean {
+    if (usesBathingAppearance(action)) {
+      if (!this.textures.exists('sprites')) {
+        body.setTexture(sprite(this, cfg, 0, 'bath')).setFlipX(false).setScale(0.5);
+        return false;
+      }
+      const frame = `${whoFromConfig(cfg)}_down`;
+      const key = avatarRenderKey(cfg, `${frame}_bath`);
+      if (!this.textures.exists(key)) {
+        const sheet = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+        const [, , width, height] = SPRITE_ATLAS[frame];
+        const texture = this.textures.createCanvas(key, width, height);
+        if (!texture) throw new Error('Unable to create bathing avatar texture');
+        const draw = () => {
+          renderBathingSprite(texture.getContext(), sheet, cfg, draw);
+          texture.refresh();
+        };
+        draw();
+      }
+      body.setTexture(key).setFlipX(false).setScale(0.43);
+      return true;
+    }
     const walkingFrame = action === 'walk' ? walkingFrameIndex(dir, step) : undefined;
     if (walkingFrame !== undefined && this.canUseEightView(cfg, 'standing')) {
       const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
@@ -1930,6 +1951,7 @@ export class HouseScene extends Phaser.Scene {
       sleepSide !== undefined,
       action === 'eat' && !!this.diningMealTarget(c),
       action === 'read' && this.isFurnitureSeat(c),
+      Phaser.Display.Color.HexStringToColor((c.getData('cfg') as AvatarConfig).skinTone).color,
     );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('eight_'))

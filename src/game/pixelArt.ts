@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { AvatarConfig } from '../types/game';
 
 type Ctx = CanvasRenderingContext2D;
-export type View = 'front' | 'back' | 'side' | 'sit' | 'sleep' | 'sitback' | 'sitside';
+export type View = 'front' | 'back' | 'side' | 'sit' | 'sleep' | 'sitback' | 'sitside' | 'bath';
 const box = (c: Ctx, col: string, x: number, y: number, w: number, h: number) => {
   c.fillStyle = col;
   c.fillRect(x, y, w, h);
@@ -59,7 +59,7 @@ export function drawAvatar(c: Ctx, a: AvatarConfig, frame = 0, view: View = 'fro
   c.scale(4, 4);
   drawCharacter(c, a, frame, view);
   c.restore();
-  if (a.faceDataUrl && (view === 'front' || view === 'sit' || view === 'sleep')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
+  if (a.faceDataUrl && (view === 'front' || view === 'sit' || view === 'sleep' || view === 'bath')) paintFace(c, a.faceDataUrl, 32, 66, 17, 19, done);
   if (a.faceDataUrl && (view === 'side' || view === 'sitside')) paintFace(c, a.faceDataUrl, 39, 66, 11, 18, done);
 }
 
@@ -122,6 +122,16 @@ export function drawCharacter(c: Ctx, a: AvatarConfig, frame = 0, view: View = '
       for (const x of [5, 8]) { box(c, INK, x, 15, 3, 1); box(c, INK, x, 18, 3, 1); }
       for (const x of [5, 7, 8, 10]) box(c, INK, x, 16, 1, 2);
     }
+  }
+  if (view === 'bath') {
+    box(c, INK, 2, 21, 12, 8);
+    box(c, a.skinTone, 3, 21, 10, 7);
+    box(c, '#f1f5ee', 4, 23, 8, 6);
+    box(c, '#b4c6c6', 11, 23, 1, 6);
+    for (const x of [5, 9]) box(c, a.skinTone, x, 29, 2, 3);
+    if (style === 'long') { hair(3, 14, 2, 11); hair(11, 14, 2, 11); }
+    if (style === 'ponytail') { hair(12, 13, 2, 3); hair(13, 15, 2, 8); }
+    return;
   }
   box(c, INK, 3, 21, 10, 7); box(c, a.shirtColor, 4, 21, 8, 6); dither(c, SHADE, 9, 22, 3, 5);
   // arms with sleeves, collar and a soft highlight
