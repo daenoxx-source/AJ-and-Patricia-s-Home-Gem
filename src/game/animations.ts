@@ -19,6 +19,7 @@ export function animate(
   t: number,
   face: string,
   sleepCover?: SleepCover,
+  diningMealOnTable = false,
 ) {
   const away = face === 'up';
   const towardViewer = face === 'down';
@@ -126,11 +127,12 @@ export function animate(
       }
       const ox = dirX * 10;
       const oy = dirY * 2;
-      // Outlined ceramic plate with cozy meal
-      px(0x2e1a12, ox - 8, oy - 1, 16, 6);
-      px(0xf4ead2, ox - 7, oy, 14, 4);
-      px(0x5d824b, ox - 4, oy - 1, 4, 3);
-      px(0xc26a32, ox + 1, oy - 1, 4, 3);
+      if (!diningMealOnTable) {
+        px(0x2e1a12, ox - 8, oy - 1, 16, 6);
+        px(0xf4ead2, ox - 7, oy, 14, 4);
+        px(0x5d824b, ox - 4, oy - 1, 4, 3);
+        px(0xc26a32, ox + 1, oy - 1, 4, 3);
+      }
       const up = step(520);
       hand(ox + 4, up ? -17 : -3 + oy);
       px(0xc4c8cc, ox + 5, up ? -21 : -7 + oy, 2, 5);

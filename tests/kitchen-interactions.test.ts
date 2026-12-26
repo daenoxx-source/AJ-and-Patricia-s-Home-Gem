@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
-import { fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
+import { drawDiningMeal, fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
 import { chairAnchors, diningSeatDepth } from '../src/game/spatial';
 
 const kitchen = DEFAULT_FURNITURE.filter((item) => item.room === 'kitchen');
@@ -49,6 +49,24 @@ test('dining players render in front of their chair while respecting table depth
   assert.equal(diningSeatDepth(30, 29, true), 30.3);
   assert.equal(diningSeatDepth(28, 30, false), 30.5);
   assert.equal(diningSeatDepth(18, 19, true), 18.5);
+});
+
+test('meals are placed on the table near each diner', () => {
+  const ellipses: { x: number; y: number; width: number; height: number }[] = [];
+  const graphics = {
+    fillStyle: () => ({
+      fillEllipse: (x: number, y: number, width: number, height: number) => {
+        ellipses.push({ x, y, width, height });
+      },
+    }),
+  };
+  const table = { x: 100, y: 200, width: 100, height: 80 };
+  drawDiningMeal(graphics, table, { x: 110, y: 180 });
+  drawDiningMeal(graphics, table, { x: 190, y: 300 });
+  assert.equal(ellipses.length, 8);
+  assert.deepEqual([ellipses[1].x, ellipses[1].y], [115, 216]);
+  assert.deepEqual([ellipses[5].x, ellipses[5].y], [185, 236]);
+  assert.ok(ellipses.every((ellipse) => ellipse.width > 0 && ellipse.height > 0));
 });
 
 test('kitchen appliance actions approach from the front facing their furniture', () => {

@@ -16,8 +16,8 @@ import {
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate, type SleepCover } from './animations';
-import { drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { diningSeatDepth, KITCHEN_DINING_SEAT_RISE } from './spatial';
+import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
+import { diningSeatDepth } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -1558,6 +1558,7 @@ export class HouseScene extends Phaser.Scene {
       this.time.now - (c.getData('since') ?? 0),
       dir,
       action === 'lie' ? this.sleepCoverFor(c) : undefined,
+      action === 'eat' && !!this.diningMealTarget(c),
     );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_'))
@@ -1567,6 +1568,15 @@ export class HouseScene extends Phaser.Scene {
   private isDiningSeat(c: Phaser.GameObjects.Container): boolean {
     const id = (c.getData('spot') as string | undefined) ?? '';
     return !!id && this.spots('eat').some((spot) => spot.id === id);
+  }
+
+  private diningMealTarget(c: Phaser.GameObjects.Container) {
+    const spot = this.spots('eat').find((candidate) => candidate.id === c.getData('spot'));
+    if (!spot || spot.item.room !== 'kitchen') return;
+    const table = this.furniture.find((f) => f.item_type === 'dining_table'
+      && f.room === spot.item.room && reach(f, { x: spot.item.grid_x, y: spot.item.grid_y }) <= 1);
+    const art = table && this.furnitureContainers.get(table.id)?.getByName('art');
+    if (art instanceof Phaser.GameObjects.Image) return { spot, art };
   }
 
   private drawKitchenEffects() {
@@ -1615,6 +1625,14 @@ export class HouseScene extends Phaser.Scene {
       .map((f) => this.furnitureContainers.get(f.id)?.depth ?? 19);
     this.diningHands.setDepth(Math.max(...players.map((c) => c.depth), ...tableDepths) + 0.5);
     for (const c of players) {
+      if (c.getData('action') !== 'eat') continue;
+      const target = this.diningMealTarget(c);
+      if (target) {
+        const { spot, art } = target;
+        drawDiningMeal(this.diningHands, art.getBounds(), { x: (spot.x + 0.5) * T, y: (spot.y + 0.5) * T });
+      }
+    }
+    for (const c of players) {
       const dir = c.getData('dir') as Dir;
       const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
       const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
@@ -1624,18 +1642,16 @@ export class HouseScene extends Phaser.Scene {
       if (dir === 'down') {
         this.diningHands.lineStyle(4, sleeve);
         for (const side of [-1, 1]) {
-          this.diningHands.lineBetween(c.x + side * 9, c.y - 8, c.x + side * 10, c.y + 14);
-          this.diningHands.fillStyle(skin).fillRect(c.x + side * 10 - 3, c.y + 12, 6, 4);
+          this.diningHands.lineBetween(c.x + side * 9, c.y - 1, c.x + side * 10, c.y + 8);
+          this.diningHands.fillStyle(skin).fillRect(c.x + side * 10 - 3, c.y + 6, 6, 4);
         }
         continue;
       }
-      const x = c.x + dx * 17;
-      const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
-      const seat = this.furniture.find((f) => f.id === seatId);
-      const y = c.y - 14 + dy * 4 + (seat?.item_type === 'chair' ? KITCHEN_DINING_SEAT_RISE * T : 0);
+      const x = c.x + dx * 12;
+      const y = c.y - 8 + dy * 3;
       this.diningHands.lineStyle(4, sleeve);
-      this.diningHands.lineBetween(c.x + dx * 5, c.y - 20, x, y);
-      this.diningHands.lineBetween(c.x + dx * 5, c.y - 15, x + dy * 5, y + 4 + dx * 4);
+      this.diningHands.lineBetween(c.x + dx * 6, c.y - 12, x, y);
+      this.diningHands.lineBetween(c.x + dx * 6, c.y - 8, x + dy * 5, y + 4 + dx * 4);
       this.diningHands.fillStyle(skin).fillRect(x - 3, y - 2, 6, 4);
       this.diningHands.fillRect(x - 3 + dy * 5, y + 4 + dx * 4, 6, 4);
     }

@@ -6,6 +6,23 @@ export function fridgeOpenAmount(elapsed: number): number {
   return Math.max(0, Math.min(1, elapsed / 700, (FRIDGE_DURATION - elapsed) / 900));
 }
 
+export function drawDiningMeal(
+  g: { fillStyle(color: number): { fillEllipse(x: number, y: number, width: number, height: number): unknown } },
+  bounds: { x: number; y: number; width: number; height: number },
+  seat: { x: number; y: number },
+) {
+  const { x, y, width, height } = bounds;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  const cx = clamp(seat.x, x + width * 0.15, x + width * 0.85);
+  const cy = clamp(seat.y, y + height * 0.2, y + height * 0.45);
+  const w = Math.min(18, width * 0.25);
+  const h = Math.min(10, height * 0.15);
+  g.fillStyle(0x503329).fillEllipse(cx, cy + 1, w + 2, h + 2);
+  g.fillStyle(0xf4ead2).fillEllipse(cx, cy, w, h);
+  g.fillStyle(0xb35b2d).fillEllipse(cx + w * 0.13, cy, w * 0.38, h * 0.55);
+  g.fillStyle(0x6a913f).fillEllipse(cx - w * 0.2, cy, w * 0.28, h * 0.45);
+}
+
 export function drawKitchenEffect(
   g: Phaser.GameObjects.Graphics,
   kind: 'open_fridge' | 'cook' | 'wash_dishes',
