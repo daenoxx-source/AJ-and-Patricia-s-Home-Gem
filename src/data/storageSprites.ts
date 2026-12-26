@@ -11,7 +11,18 @@ export interface StorageSpriteEntry {
   h: number;
   drawW: number;
   drawH: number;
+  sprite?: CustomSpriteSpec;
 }
+
+export const DECK_SWING_SPRITE: CustomSpriteSpec = {
+  key: 'furn_deck_swing',
+  src: 'furniture/deck/deck_swing.png',
+  offsetX: 4,
+  offsetY: 20,
+  drawW: 106,
+  drawH: 86,
+  depth: 15,
+};
 
 export const STORAGE_CATALOG: StorageSpriteEntry[] = [
   { id: 'storage_armchair', name: 'armchair', label: 'Armchair', src: 'furniture/storage/armchair.png', item_type: 'reading_chair', w: 2, h: 1, drawW: 70, drawH: 78 },
@@ -29,6 +40,7 @@ export const STORAGE_CATALOG: StorageSpriteEntry[] = [
   { id: 'storage_chair', name: 'chair', label: 'Chair', src: 'furniture/storage/chair.png', item_type: 'chair', w: 1, h: 1, drawW: 30, drawH: 58 },
   { id: 'storage_coffee_table', name: 'coffee_table', label: 'Coffee Table', src: 'furniture/storage/coffee_table.png', item_type: 'coffee_table', w: 2, h: 1, drawW: 78, drawH: 55 },
   { id: 'storage_counter', name: 'counter', label: 'Counter', src: 'furniture/storage/counter.png', item_type: 'counter', w: 2, h: 1, drawW: 78, drawH: 64 },
+  { id: 'storage_deck_swing', name: 'deck_swing', label: 'Deck Swing', src: DECK_SWING_SPRITE.src, item_type: 'bench', w: 3, h: 1, drawW: DECK_SWING_SPRITE.drawW, drawH: DECK_SWING_SPRITE.drawH, sprite: { ...DECK_SWING_SPRITE, depth: undefined } },
   { id: 'storage_dining_table', name: 'dining_table', label: 'Dining Table', src: 'furniture/storage/dining_table.png', item_type: 'dining_table', w: 3, h: 2, drawW: 96, drawH: 74 },
   { id: 'storage_fireplace', name: 'fireplace', label: 'Fireplace', src: 'furniture/storage/fireplace.png', item_type: 'fireplace', w: 3, h: 1, drawW: 79, drawH: 96 },
   { id: 'storage_fridge', name: 'fridge', label: 'Fridge', src: 'furniture/storage/fridge.png', item_type: 'fridge', w: 1, h: 2, drawW: 37, drawH: 78 },
@@ -71,7 +83,7 @@ export const STORAGE_CATALOG: StorageSpriteEntry[] = [
 export const STORAGE_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = Object.fromEntries(
   STORAGE_CATALOG.map((entry) => [
     entry.id,
-    {
+    entry.sprite ?? {
       key: entry.id,
       src: entry.src,
       offsetX: 0,

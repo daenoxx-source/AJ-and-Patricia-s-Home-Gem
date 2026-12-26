@@ -1,9 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { getCustomSpriteSpec } from '../src/data/customFurnitureSprites';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
+import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { eightViewIndex } from '../src/game/avatarViews';
 import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, Spot, spotsFor } from '../src/game/interactions';
-import { seatSurfacePosition } from '../src/game/spatial';
+import { furnitureGeometry, seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
 const item = (id: string): FurnitureItem => {
@@ -141,6 +143,43 @@ test('deck seats and their duplicates support click-to-sit without capturing oth
     }
   }
   assert.ok(!isDeckSeat(item('v6_living_0_')));
+});
+
+test('a swing placed or swapped from storage has the original two-seat geometry', () => {
+  const entry = STORAGE_CATALOG.find((e) => e.id === 'storage_deck_swing');
+  assert.ok(entry);
+  const original = item('v6_living_16_deck_swing');
+  const stored: FurnitureItem = {
+    ...original, id: 'placed-swing', spriteKey: entry.id, item_type: entry.item_type, w: entry.w, h: entry.h,
+  };
+  const originalSpec = getCustomSpriteSpec(original);
+  const storedSpec = getCustomSpriteSpec(stored);
+  assert.ok(originalSpec && storedSpec);
+  assert.deepEqual(
+    [storedSpec.key, storedSpec.src, storedSpec.drawW, storedSpec.drawH, storedSpec.offsetX, storedSpec.offsetY],
+    [originalSpec.key, originalSpec.src, originalSpec.drawW, originalSpec.drawH, originalSpec.offsetX, originalSpec.offsetY],
+  );
+  assert.deepEqual(furnitureGeometry(stored).footprint, furnitureGeometry(original).footprint);
+  assert.ok(isDeckSeat(stored));
+
+  const art = { x: 200, y: 100, width: 98.6, height: 86, angle: 0, flipX: false, directional: false };
+  for (const rotation of [0, 90, 180, 270]) {
+    const swing = { ...stored, rotation };
+    const spots = spotsFor('sit', [swing]);
+    assert.equal(spots.length, 2);
+    assert.notEqual(spots[0].id, spots[1].id);
+    const choice = pickSpot(spots, { x: 30, y: 17 }, 'living', [swing], [{ spot: spots[0].id }]);
+    assert.notEqual(typeof choice, 'string');
+    if (typeof choice !== 'string') assert.equal(choice.spot.id, spots[1].id);
+    assert.equal(pickSpot(spots, { x: 30, y: 17 }, 'living', [swing],
+      spots.map((spot) => ({ spot: spot.id }))), 'taken');
+    for (const slot of [0, 1]) {
+      assert.deepEqual(
+        seatSurfacePosition(swing, { ...art, angle: rotation }, slot, 2, spots[slot].face),
+        seatSurfacePosition({ ...original, rotation }, { ...art, angle: rotation }, slot, 2, spots[slot].face),
+      );
+    }
+  }
 });
 
 test('visual seats lie on the theater cushions and follow artwork transforms', () => {

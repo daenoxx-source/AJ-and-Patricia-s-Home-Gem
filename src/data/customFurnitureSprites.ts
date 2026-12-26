@@ -1,3 +1,5 @@
+import { DECK_SWING_SPRITE, STORAGE_FURNITURE_SPRITES } from './storageSprites';
+
 /**
  * Configuration for the new empty house background (public/house.png)
  * and per-item custom furniture sprites added room by room under public/furniture/.
@@ -435,15 +437,7 @@ export const CUSTOM_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = {
     drawH: 50,
     depth: 21,
   },
-  v6_living_16_deck_swing: {
-    key: 'furn_deck_swing',
-    src: 'furniture/deck/deck_swing.png',
-    offsetX: 4,
-    offsetY: 20,
-    drawW: 106,
-    drawH: 86,
-    depth: 15,
-  },
+  v6_living_16_deck_swing: DECK_SWING_SPRITE,
   v6_living_17_deck_plant_tl: {
     key: 'furn_deck_plant_tl',
     src: 'furniture/deck/deck_plant_tl.png',
@@ -472,8 +466,6 @@ export const CUSTOM_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = {
     depth: 20,
   },
 };
-
-import { STORAGE_FURNITURE_SPRITES } from './storageSprites';
 
 /** Resolve custom sprite spec for an item or its duplicated/swapped source spriteKey */
 export function getCustomSpriteSpec(item: { id: string; spriteKey?: string }): CustomSpriteSpec | undefined {
