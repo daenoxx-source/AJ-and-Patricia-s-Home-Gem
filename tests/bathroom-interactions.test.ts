@@ -31,6 +31,18 @@ test('bath and shower share an exclusive reachable tub slot', () => {
   assert.equal(typeof pickSpot([shower], { x: 28, y: 6 }, 'bathroom', DEFAULT_FURNITURE, []), 'object');
 });
 
+test('toilet use approaches from the front and faces the toilet', () => {
+  const toilet = item('toilet');
+  const spots = spotsFor('toilet', DEFAULT_FURNITURE).filter((spot) => spot.item.id === toilet.id);
+  assert.ok(spots.length);
+  assert.ok(spots.every((spot) => spot.y >= toilet.grid_y + (toilet.h ?? 1)));
+  assert.ok(spots.every((spot) => spot.face === 'up'));
+  assert.ok(spots.every((spot) => spot.approach.length === 1
+    && spot.approach[0].x === spot.x
+    && spot.approach[0].y === spot.y));
+  assert.equal(new Set(spots.map((spot) => spot.id)).size, 1);
+});
+
 test('sink actions share a single occupied slot regardless of approach', () => {
   const brushing = spotsFor('toothbrush', DEFAULT_FURNITURE).filter((s) => s.item.id === item('basin').id);
   const washing = spotsFor('wash_face', DEFAULT_FURNITURE).filter((s) => s.item.id === item('basin').id);

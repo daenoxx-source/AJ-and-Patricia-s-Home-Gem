@@ -33,7 +33,7 @@ import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defau
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES, isAvailableForItem, isMusicPlayer } from './game/interactions';
+import { ACTIVITIES, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, loadLocalBookProgress, Rect, saveLocalBookProgress } from './components/BookReader';
 import {
@@ -181,11 +181,6 @@ export default function App() {
   const [gamesOpen, setGamesOpen] = useState(false);
   const [tableGamesSession, setTableGamesSession] = useState<TableGamesSession | null>(null);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
-  const [actionMenu, setActionMenu] = useState<{
-    item: FurnitureItem;
-    x: number;
-    y: number;
-  } | null>(null);
   const [remotePlayers, setRemotePlayers] = useState<PlayerPresenceState[]>([]);
 
   const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 9)}`, []);
@@ -568,7 +563,7 @@ export default function App() {
     gameRef.current = game;
 
     scene.setCallbacks({
-      onSelectFurniture: (item, x, y) => {
+      onSelectFurniture: (item) => {
         if (isMusicPlayer(item)) {
           setSpotifyOpen(true);
           setSpotifyMinimized(false);
@@ -600,7 +595,6 @@ export default function App() {
           window.dispatchEvent(new Event('theater-share'));
           return;
         }
-        setActionMenu({ item, x, y });
       },
       onBookOpen: (open, bounds) => {
         setBookOpen(open);
@@ -1078,13 +1072,6 @@ export default function App() {
 
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
-  const menuActivities = actionMenu
-    ? ACTIVITIES.filter(([kind, , types]) =>
-        types.includes(actionMenu.item.item_type)
-        && isAvailableForItem(kind, actionMenu.item)
-        && (kind !== 'game' || canUseGamesAndCalls)
-      )
-    : [];
   const actionContext = canUseGamesAndCalls
     ? context
     : {
@@ -1195,39 +1182,6 @@ export default function App() {
           </button>
         ))}
       </div>
-
-      {actionMenu && (
-        <div
-          className="absolute z-30 bg-[#1e1b18]/95 border border-amber-400/40 rounded-xl p-2 shadow-xl min-w-[140px]"
-          style={{
-            left: Math.min(actionMenu.x, window.innerWidth - 160),
-            top: Math.min(actionMenu.y, window.innerHeight - 120),
-          }}
-        >
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[11px] font-mono text-amber-100">
-              {actionMenu.item.label || actionMenu.item.item_type.replace(/_/g, ' ')}
-            </span>
-            <button type="button" onClick={() => setActionMenu(null)} className="text-amber-200/70">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {menuActivities.map(([kind, label]) => (
-            <button
-              key={kind}
-              type="button"
-              className="w-full text-left text-xs font-mono px-2 py-1.5 rounded-lg text-amber-100 hover:bg-amber-400/20"
-              onClick={() => {
-                act(kind, actionMenu.item.id);
-                setActionMenu(null);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-          {!menuActivities.length && <p className="px-2 py-1 text-xs text-amber-200/70">No actions available</p>}
-        </div>
-      )}
 
       {/* Book quote toast */}
       {currentQuote && (
