@@ -1,4 +1,5 @@
 import { SPRITE_ATLAS } from './spriteAtlas';
+import { outfitFrame, outfitTexture } from './outfitRenderer';
 import { webp } from '../data/houseAssets';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
@@ -95,6 +96,7 @@ export interface HouseSceneCallbacks {
   onRoomChange: (room: RoomId) => void;
   onContext: (context: Context) => void;
   onReady: () => void;
+  onWardrobe?: () => void;
   onJump: () => void;
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
 }
@@ -1163,6 +1165,7 @@ export class HouseScene extends Phaser.Scene {
         return;
       }
       this.settle(kind, spot.x, spot.y, spot.face, spot.id, stand);
+      if (kind === 'dress' && !autonomous) this.callbacks?.onWardrobe?.();
       if (seatedActivity) this.afterSeated(kind, spot.id, onSeated, onCancel);
     }, onCancel);
     return true;
@@ -1606,6 +1609,15 @@ export class HouseScene extends Phaser.Scene {
       body.setTexture(key).setFlipX(false).setScale(0.43);
       return true;
     }
+    if (cfg.wardrobe) {
+      const who = whoFromConfig(cfg) === 'aj' ? 'man' : 'woman';
+      const frame = outfitFrame(dir === 'up', action === 'walk', step);
+      const key = outfitTexture(this, who, cfg.wardrobe, frame, SEATED.includes(action), () => this.redrawOutfits());
+      if (key) {
+        body.setTexture(key).setFlipX(false).setScale(0.43);
+        return true;
+      }
+    }
     const walkingFrame = action === 'walk' ? walkingFrameIndex(dir, step) : undefined;
     if (walkingFrame !== undefined && this.canUseEightView(cfg, 'standing')) {
       const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
@@ -1656,7 +1668,17 @@ export class HouseScene extends Phaser.Scene {
     return true;
   }
 
+  /** Draw characters again once their clothes have finished loading. */
+  private redrawOutfits() {
+    for (const c of [this.playerContainer, ...this.remoteContainers.values()]) {
+      if (!c?.active || !c.getData('cfg')?.wardrobe) continue;
+      const action = (c.getData('action') ?? 'idle') as PlayerAction;
+      this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, c.getData('cfg'), action, (c.getData('dir') ?? 'down') as Dir, 0);
+    }
+  }
+
   private canUseEightView(cfg: AvatarConfig, pose: 'standing' | 'seated'): boolean {
+    if (cfg.wardrobe) return false;
     const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
     return isDefaultLook(cfg) && !cfg.dress && !cfg.hairStyle && !cfg.eyeColor
       && (!cfg.outfitStyle || cfg.outfitStyle === 'default')
@@ -1797,7 +1819,7 @@ export class HouseScene extends Phaser.Scene {
     if (action !== 'lie') body.setOrigin(0.5, 1);
     const cfg = c.getData('cfg') as AvatarConfig;
     const usesEightView = seat && seatAngle !== undefined && this.applyEightView(body, cfg, 'seated', seatAngle);
-    const usesSeatedFront = !usesEightView && !!seat && dir === 'down' && this.textures.exists('sprites');
+    const usesSeatedFront = !usesEightView && !cfg.wardrobe && !!seat && dir === 'down' && this.textures.exists('sprites');
     if (!usesEightView) {
       if (usesSeatedFront) {
         this.applySeatedFrontTexture(body, cfg);
@@ -2136,12 +2158,25 @@ export class HouseScene extends Phaser.Scene {
   }
 
   public setAvatarConfig(cfg: AvatarConfig) {
+    const previous = this.localConfig;
     this.localConfig = cfg;
+    // Changing only clothes keeps the character where and how they are.
+    const clothesOnly = previous && JSON.stringify({ ...previous, wardrobe: 0 }) === JSON.stringify({ ...cfg, wardrobe: 0 });
+    if (clothesOnly && this.isReady && this.playerContainer) {
+      this.redress(this.playerContainer, cfg);
+      return;
+    }
     if (cfg.autonomous === false) this.stopAutonomousAction();
     if (this.isReady && this.playerContainer) {
       this.playerContainer.destroy(true);
       this.createLocalPlayer();
     }
+  }
+
+  private redress(c: Phaser.GameObjects.Container, cfg: AvatarConfig) {
+    c.setData('cfg', cfg);
+    const action = (c.getData('action') ?? 'idle') as PlayerAction;
+    this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, cfg, action, (c.getData('dir') ?? 'down') as Dir, 0);
   }
 
   public setFurniture(items: FurnitureItem[]) {
@@ -2292,6 +2327,10 @@ export class HouseScene extends Phaser.Scene {
         c = this.buildAvatarContainer(p.config ?? this.localConfig, true);
         c.setData('peerId', id);
         this.remoteContainers.set(id, c);
+      }
+      // the partner may have changed clothes
+      if (p.config && JSON.stringify(c.getData('cfg')?.wardrobe) !== JSON.stringify(p.config.wardrobe)) {
+        this.redress(c, p.config);
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
       c.setData('spot', p.spot ?? '');

@@ -54,6 +54,7 @@ export interface AvatarConfig {
   glasses?: boolean;
   beard?: boolean;
   dress?: boolean;
+  wardrobe?: { top: string; bottom: string };
   faceDataUrl?: string;
   facePublicUrl?: string;
 }

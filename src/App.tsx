@@ -44,6 +44,8 @@ import {
   TableGamesModal,
   TableGamesSession,
 } from './components/TableGamesModal';
+import { WardrobeModal } from './components/WardrobeModal';
+import { whoFromConfig } from './game/avatarRenderer';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
@@ -76,6 +78,7 @@ function isAjOrPatriciaName(name: string | undefined): boolean {
 
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
+  const [showWardrobe, setShowWardrobe] = useState(false);
   const [roomCode, setRoomCode] = useState('COZY-2P');
   const [avatar, setAvatar] = useState<AvatarConfig>(() => {
     const base: AvatarConfig = {
@@ -597,6 +600,7 @@ export default function App() {
           setBookBounds(open ? bounds : null);
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
+        onWardrobe: () => setShowWardrobe(true),
         onReady: () => {
           if (cancelled) return;
           sceneReadyRef.current = true;
@@ -748,6 +752,12 @@ export default function App() {
   useEffect(() => {
     sceneRef.current?.setAvatarConfig(avatar);
   }, [avatar]);
+
+  // let the partner see new clothes
+  useEffect(() => {
+    if (inHouse && subscribedRef.current) enterPresence();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avatar.wardrobe]);
 
   useEffect(() => {
     if (sceneReady) sceneRef.current?.setMood(selectedMood === 'auto' ? undefined : selectedMood);
@@ -1288,6 +1298,14 @@ export default function App() {
         </div>
       </header>
 
+      {showWardrobe && (
+        <WardrobeModal
+          who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
+          outfit={avatar.wardrobe}
+          onChange={(wardrobe) => setAvatar((a) => ({ ...a, wardrobe }))}
+          onClose={() => setShowWardrobe(false)}
+        />
+      )}
       <ActionBubble context={actionContext} onAction={act} />
       <ActionPanel context={actionContext} gait={gait} onAction={act} />
 
