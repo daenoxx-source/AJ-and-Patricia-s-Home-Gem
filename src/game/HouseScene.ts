@@ -15,7 +15,7 @@ import {
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
-import { animate } from './animations';
+import { animate, type SleepCover } from './animations';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, screenFor, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -1403,12 +1403,12 @@ export class HouseScene extends Phaser.Scene {
       const step = 1 + (Math.floor(this.time.now / 140) % 2);
       this.applyBodyTexture(body, c.getData('cfg'), 'walk', dir, step);
       // Subtle walking bounce
-      body.setY(10 - (step === 2 ? 1.5 : 0));
+      body.setY(10 - (step === 2 ? 1.5 * body.displayHeight / 66 : 0));
       return;
     }
     if (this.tweens.isTweening(body)) return;
     if (action === 'idle') {
-      body.setAngle(0).setPosition(0, 10 + (Math.floor(this.time.now / 700) % 2));
+      body.setAngle(0).setPosition(0, 10 + (Math.floor(this.time.now / 700) % 2) * body.displayHeight / 66);
       return;
     }
     // Always keep facing Lucy while petting her, or the bowl while feeding her
@@ -1433,9 +1433,74 @@ export class HouseScene extends Phaser.Scene {
         }
       }
     }
-    animate(g, body, action, this.time.now - (c.getData('since') ?? 0), dir);
+    animate(
+      g,
+      body,
+      action,
+      this.time.now - (c.getData('since') ?? 0),
+      dir,
+      action === 'lie' ? this.sleepCoverFor(c) : undefined,
+    );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_')) && SEATED.includes(action)) body.y += 8;
+  }
+
+  private sleepCoverFor(c: Phaser.GameObjects.Container): SleepCover | undefined {
+    const beds = this.furniture.filter((item) => item.item_type === 'bed');
+    if (!beds.length) return undefined;
+
+    const spotBedId = c === this.playerContainer ? this.spotId.split(/[#@]/)[0] : '';
+    const bed = beds.find((item) => item.id === spotBedId) ?? beds.reduce((closest, item) => {
+      const [w, h] = this.size(item);
+      const distance = (item.grid_x + w / 2 - (c.getData('gx') as number)) ** 2
+        + (item.grid_y + h / 2 - (c.getData('gy') as number)) ** 2;
+      const [closestW, closestH] = this.size(closest);
+      const closestDistance = (closest.grid_x + closestW / 2 - (c.getData('gx') as number)) ** 2
+        + (closest.grid_y + closestH / 2 - (c.getData('gy') as number)) ** 2;
+      return distance < closestDistance ? item : closest;
+    });
+
+    const spec = getCustomSpriteSpec(bed);
+    const [w, h] = this.size({ ...bed, scale: 1, rotation: 0 });
+    const footprintW = w * T;
+    const footprintH = h * T;
+    let displayW: number;
+    let displayH: number;
+    const offsetX = spec?.offsetX ?? 0;
+    const offsetY = spec?.offsetY ?? 0;
+
+    if (spec && this.textures.exists(spec.key)) {
+      const directional = getDirectionalOverride(spec.key, bed.rotation ?? 0);
+      const textureKey = directional && this.textures.exists(directional.texKey) ? directional.texKey : spec.key;
+      const texture = this.textures.get(textureKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+      const scale = bed.scale ?? 1;
+      if (spec.mode === 'stretch') {
+        displayW = spec.drawW * scale;
+        displayH = spec.drawH * scale;
+      } else {
+        const boxW = textureKey !== spec.key ? Math.max(spec.drawW, spec.drawH) : spec.drawW;
+        const fit = Math.min(boxW / texture.width, spec.drawH / texture.height) * scale;
+        displayW = texture.width * fit;
+        displayH = texture.height * fit;
+      }
+    } else {
+      const [, , spriteW, spriteH] = SPRITE_ATLAS.bed;
+      const fit = Math.min(footprintW / spriteW, (footprintH + T * 1.2) / spriteH);
+      displayW = spriteW * fit;
+      displayH = spriteH * fit;
+    }
+
+    const p = this.gridToScreen(bed.grid_x, bed.grid_y);
+    const centerX = p.x + footprintW / 2 + offsetX;
+    const bottomY = p.y + footprintH + offsetY;
+    const bodyX = c.x;
+    const bodyY = c.y;
+    return {
+      x: centerX - bodyX,
+      y: bottomY - displayH * 0.4 - bodyY,
+      width: displayW * 0.94,
+      height: displayH * 0.32,
+    };
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {

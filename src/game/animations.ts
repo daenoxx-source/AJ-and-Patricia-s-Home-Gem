@@ -2,24 +2,43 @@ import Phaser from 'phaser';
 
 type G = Phaser.GameObjects.Graphics;
 
+export interface SleepCover {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Draws tasteful, direction-aware pixel props and particles for character actions.
- * Legacy blocky body/blanket overlays have been removed so the custom character sprites
- * remain crisp and clearly visible.
+ * Draws pixel props and particles in units relative to the current avatar size.
  */
-export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: number, face: string) {
+export function animate(
+  g: G,
+  body: Phaser.GameObjects.Image,
+  kind: string,
+  t: number,
+  face: string,
+  sleepCover?: SleepCover,
+) {
   const away = face === 'up';
   const towardViewer = face === 'down';
   const left = face === 'left';
   const right = face === 'right';
   const dirX = left ? -1 : right ? 1 : 0;
   const dirY = away ? -1 : towardViewer ? 1 : 0;
+  const scaleX = body.displayWidth / 44;
+  const scaleY = body.displayHeight / 66;
   // For couple actions, the partner on the left faces right
   const pairSide = right ? 1 : -1;
 
   g.setPosition(0, 0);
   const px = (c: number, x: number, y: number, w: number, h: number, a = 1) =>
-    g.fillStyle(c, a).fillRect(Math.round(x), Math.round(y), w, h);
+    g.fillStyle(c, a).fillRect(
+      Math.round(x * scaleX),
+      Math.round(y * scaleY),
+      Math.max(1, Math.round(w * scaleX)),
+      Math.max(1, Math.round(h * scaleY)),
+    );
   const step = (ms: number, n = 2) => Math.floor(t / ms) % n;
   const rise = (c: number, n: number, xBase: number, y: number, size: number, spread = 20, height = 22) => {
     for (let i = 0; i < n; i++) {
@@ -65,29 +84,37 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
 
   switch (kind) {
     case 'sit': {
-      body.y = 6 + 4 * settle;
+      body.y = 10 + (-4 + 4 * settle) * scaleY;
       break;
     }
     case 'lie': {
-      // Gentle breathing tucked under a matching cream-and-terracotta bed quilt
+      // Keep the sleeper visible above a quilt sized to the bed they are using.
       const b = step(950);
-      body.y = 10 + b;
-      // Soft dark outline + warm terracotta quilt matching bedroom_bed.png + cream folded sheet
-      px(0x3a2016, -17, -11 + b, 34, 24);
-      px(0x9e4b3c, -15, -6 + b, 30, 17);
-      px(0x82382b, -15, 7 + b, 30, 4);
-      px(0xeadbc2, -15, -9 + b, 30, 5);
-      px(0xd6c2a5, -15, -5 + b, 30, 2);
-      // Subtle stitched quilt pattern
-      px(0xb8664e, -9, -1 + b, 4, 2);
-      px(0xb8664e, 3, -1 + b, 4, 2);
-      px(0xb8664e, -3, 4 + b, 4, 2);
+      body.y = 10 + b * scaleY;
+      const width = (sleepCover?.width ?? body.displayWidth * 1.5) / scaleX;
+      const height = (sleepCover?.height ?? body.displayHeight * 0.4) / scaleY;
+      const x = (sleepCover?.x ?? 0) / scaleX;
+      const y = (sleepCover?.y ?? body.y - body.displayHeight * 0.14) / scaleY;
+      const quilt = (color: number, insetX: number, insetY: number, w: number, h: number) =>
+        g.fillStyle(color).fillRect(
+          Math.round(x - width / 2 + insetX),
+          Math.round(y - height / 2 + insetY),
+          Math.max(1, Math.round(w)),
+          Math.max(1, Math.round(h)),
+        );
+      quilt(0x3a2016, 0, 2, width, height);
+      quilt(0x82382b, 1, 1, width - 2, height - 2);
+      quilt(0x9e4b3c, 2, 2, width - 4, height - 5);
+      quilt(0xeadbc2, 2, 3, width - 4, height * 0.15);
+      quilt(0xd6c2a5, 2, height * 0.15 + 3, width - 4, Math.max(1, height * 0.06));
+      quilt(0xb8664e, width * 0.24, height * 0.53, width * 0.12, Math.max(1, height * 0.06));
+      quilt(0xb8664e, width * 0.64, height * 0.53, width * 0.12, Math.max(1, height * 0.06));
       if (t > 900) zzz();
       break;
     }
     case 'nap': {
       // Resting cleanly on the sofa/armchair with closed eyes — no floating blanket box!
-      body.y = 10 + step(1050) * 1;
+      body.y = 10 + step(1050) * scaleY;
       body.setAngle((left ? -6 : right ? 6 : 4) * settle);
       zzz();
       break;
@@ -119,7 +146,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
         hand(ox + stir - 2, oy + 2);
         px(0x8a5530, ox + stir, oy - 4, 2, 7);
       }
-      body.y = 10 - (step(260) ? 1 : 0);
+      body.y = 10 - (step(260) ? scaleY : 0);
       break;
     }
     case 'read': {
@@ -140,7 +167,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     }
     case 'watch': {
       // Occasional excited hop while watching the screen
-      if (t % 6500 < 900) body.y = 10 - step(120) * 2;
+      if (t % 6500 < 900) body.y = 10 - step(120) * 2 * scaleY;
       if (!away) {
         px(0xc0392b, 5, -6, 10, 9);
         rise(0xfff3c4, 2, 10, -8, 3, 8, 8);
@@ -193,7 +220,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     }
     case 'toilet':
     case 'poop': {
-      body.y = 8 + (step(700) ? 0.5 : 0);
+      body.y = 10 - 2 * scaleY + (step(700) ? 0.5 * scaleY : 0);
       if (t % 4200 > 3400) rise(0x8cc7d8, 4, 0, -8, 2, 14, 16);
       if (kind === 'poop' && t % 2800 < 900) rise(0xd6d3d1, 2, 0, -26, 2, 10, 12);
       break;
@@ -220,7 +247,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
         px(0xf4ead2, ox - 6, oy + 1, 12, 4);
         px(0xfacc15, ox + scrub - 2, oy - 1, 5, 4);
       }
-      body.y = 10 - (step(200) ? 1 : 0);
+      body.y = 10 - (step(200) ? scaleY : 0);
       break;
     }
     case 'wash_face': {
@@ -231,7 +258,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
         hand(ox - 5 + scrub, -20);
         hand(ox + 3 - scrub, -20);
       }
-      body.y = 10 - (step(240) ? 1 : 0);
+      body.y = 10 - (step(240) ? scaleY : 0);
       break;
     }
     case 'toothbrush': {
@@ -243,7 +270,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
         px(0xffffff, ox + scrub - 6, -19, 3, 2);
         rise(0xffffff, 3, ox, -18, 2, 10, 10);
       }
-      body.y = 10 - (step(260) ? 1 : 0);
+      body.y = 10 - (step(260) ? scaleY : 0);
       break;
     }
     case 'stargaze': {
@@ -264,7 +291,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     }
     case 'sweep': {
       const swing = Math.sin(t / 220) * 10;
-      body.x = swing / 8;
+      body.x = (swing / 8) * scaleX;
       px(0x8a5530, swing / 2 + dirX * 6, -12, 2, 20);
       px(0xd1a13a, swing - 4 + dirX * 6, 6, 10, 4);
       rise(0xcbb89a, 3, dirX * 6, 10, 2, 24, 8);
@@ -309,7 +336,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     }
     case 'dress': {
       rise(0xffffff, 7, 0, 2, 3, 28, 36);
-      body.x = step(280) ? 1 : -1;
+      body.x = (step(280) ? 1 : -1) * scaleX;
       break;
     }
     case 'game': {
@@ -317,7 +344,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       px(0x2a1810, ox - 7, -6, 14, 6);
       px(0xc0392b, ox - 4, -4, 2, 2);
       px(0x8cc7d8, ox + 2, -4, 2, 2);
-      body.y = 10 - (step(180) ? 1 : 0);
+      body.y = 10 - (step(180) ? scaleY : 0);
       break;
     }
     case 'sip': {
@@ -342,7 +369,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     case 'listen': {
       // Vibing to Spotify music player
       const beat = Math.floor(t / 380) % 2;
-      body.y = 10 - beat * 2;
+      body.y = 10 - beat * 2 * scaleY;
       body.setAngle(beat ? 3 : -3);
       notes(3);
       break;
@@ -351,7 +378,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
     case 'feed': {
       // Crouch & reach directly toward Lucy / the bowl in the facing direction
       const stroke = Math.sin(t / 160);
-      body.y = 10 + Math.max(0, stroke);
+      body.y = 10 + Math.max(0, stroke) * scaleY;
       if (left || right) {
         const to = left ? -1 : 1;
         hand(to * (14 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
@@ -375,7 +402,7 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       break;
     }
     case 'hold': {
-      body.x = pairSide * 2 * settle;
+      body.x = pairSide * 2 * settle * scaleX;
       hand(pairSide > 0 ? 8 : -12, -8);
       if (t > 600) hearts(1);
       break;
@@ -386,8 +413,8 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       const groove = Math.sin(phase);
       const bounce = Math.abs(Math.sin(phase));
       const beat = Math.floor(t / 380) % 4;
-      body.x = groove * 5.5;
-      body.y = 10 - bounce * 5.5;
+      body.x = groove * 5.5 * scaleX;
+      body.y = 10 - bounce * 5.5 * scaleY;
       body.setAngle(groove * 9);
       body.setFlipX(beat === 2);
       if (!away) {
@@ -415,8 +442,8 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       const twirl = (t % 3800) > 3150;
       const twirlTilt = twirl ? Math.sin(((t % 3800) - 3150) / 650 * Math.PI) * 18 : 0;
 
-      body.x = pairSide * 2 * settle + sway;
-      body.y = 10 - stepBounce * 4.5;
+      body.x = (pairSide * 2 * settle + sway) * scaleX;
+      body.y = 10 - stepBounce * 4.5 * scaleY;
       body.setAngle(Math.sin(phase) * 7 + pairSide * twirlTilt * 0.6);
 
       // Joined hand reaching toward partner + graceful raised outer arm
@@ -438,19 +465,19 @@ export function animate(g: G, body: Phaser.GameObjects.Image, kind: string, t: n
       break;
     }
     case 'hug': {
-      body.x = pairSide * 3 * settle;
+      body.x = pairSide * 3 * settle * scaleX;
       if (t > 450) hearts(3);
       break;
     }
     case 'kiss': {
       body.setAngle(pairSide * 14 * Math.min(1, t / 700));
-      body.x = pairSide * 2 * settle;
+      body.x = pairSide * 2 * settle * scaleX;
       if (t > 650) hearts(4);
       break;
     }
     case 'cuddle': {
       body.setAngle(pairSide * 8 * settle);
-      body.y = 10 + step(900);
+      body.y = 10 + step(900) * scaleY;
       if (t > 700) hearts(2);
       break;
     }
