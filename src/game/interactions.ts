@@ -223,7 +223,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
       const positions = frontApproach.length ? frontApproach : approach;
       for (const p of positions) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: 'up', approach: [p], rank: 0 });
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: kind === 'toilet' ? 'down' : 'up', approach: [p], rank: 0 });
       }
     } else if (f.item_type === 'basin' && (kind === 'toothbrush' || kind === 'wash_face')) {
       for (const p of approach) {

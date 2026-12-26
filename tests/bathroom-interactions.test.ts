@@ -31,12 +31,12 @@ test('bath and shower share an exclusive reachable tub slot', () => {
   assert.equal(typeof pickSpot([shower], { x: 28, y: 6 }, 'bathroom', DEFAULT_FURNITURE, []), 'object');
 });
 
-test('toilet use approaches from the front and faces the toilet', () => {
+test('toilet use approaches from the front and faces away from the toilet', () => {
   const toilet = item('toilet');
   const spots = spotsFor('toilet', DEFAULT_FURNITURE).filter((spot) => spot.item.id === toilet.id);
   assert.ok(spots.length);
   assert.ok(spots.every((spot) => spot.y >= toilet.grid_y + (toilet.h ?? 1)));
-  assert.ok(spots.every((spot) => spot.face === 'up'));
+  assert.ok(spots.every((spot) => spot.face === 'down'));
   assert.ok(spots.every((spot) => spot.approach.length === 1
     && spot.approach[0].x === spot.x
     && spot.approach[0].y === spot.y));
