@@ -9,7 +9,7 @@ import { isPersonality, personalityFor } from '../game/personality';
 
 interface LobbyProps {
   avatar: AvatarConfig;
-  onChangeAvatar: (cfg: AvatarConfig) => void;
+  onChangeAvatar: React.Dispatch<React.SetStateAction<AvatarConfig>>;
   roomCode: string;
   onChangeRoomCode: (code: string) => void;
   playerCode: string;
@@ -118,13 +118,13 @@ export const Lobby: React.FC<LobbyProps> = ({
       });
       setRawFaceSrc(dataUrl);
       const res = await pixelateFaceFromSrc(dataUrl, pixelSize);
-      onChangeAvatar({
-        ...avatar,
+      onChangeAvatar((current) => ({
+        ...current,
         faceDataUrl: res.url,
         facePublicUrl: undefined,
         hairColor: res.hair,
         skinTone: res.skin,
-      });
+      }));
     } finally {
       setUploading(false);
     }
@@ -134,11 +134,11 @@ export const Lobby: React.FC<LobbyProps> = ({
     setPixelSize(size);
     if (!rawFaceSrc) return;
     const res = await pixelateFaceFromSrc(rawFaceSrc, size);
-    onChangeAvatar({
-      ...avatar,
+    onChangeAvatar((current) => ({
+      ...current,
       faceDataUrl: res.url,
       facePublicUrl: undefined,
-    });
+    }));
   };
 
   const applyPreset = (preset: 'aj' | 'pat') => {
@@ -404,7 +404,7 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono text-amber-300/90">Personal Home Code (Saves Progress)</span>
               {progressStatus && (
-                <span className="text-[10px] font-mono text-emerald-300">{progressStatus}</span>
+                <span role="status" className="text-[10px] font-mono text-emerald-300">{progressStatus}</span>
               )}
             </div>
             <p className="text-[10px] font-mono text-amber-200/70">

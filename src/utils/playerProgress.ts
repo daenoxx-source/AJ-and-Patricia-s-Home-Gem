@@ -4,6 +4,7 @@ import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
 const PROGRESS_PREFIX = 'cozy-progress:';
+const REMOTE_LOAD_TIMEOUT_MS = 8000;
 let sessionPlayerCode: string | null = null;
 
 export const DEFAULT_STATS: PlayerStats = {
@@ -78,7 +79,10 @@ function readSnapshot(value: unknown, code: string): PlayerProgress | null {
   };
 }
 
-export function saveLocalProgress(progress: PlayerProgress): boolean {
+export function saveLocalProgress(
+  progress: PlayerProgress,
+  options?: { syncRemote?: boolean; onRemoteError?: (error: unknown) => void },
+): boolean {
   const code = normalizePlayerCode(progress.code);
   if (!code) return false;
   const payload: PlayerProgress = {
@@ -95,7 +99,11 @@ export function saveLocalProgress(progress: PlayerProgress): boolean {
   } catch {
     return false;
   }
-  if (isSupabaseConfigured) {
+  if (isSupabaseConfigured && options?.syncRemote !== false) {
+    const reportError = (error: unknown) => {
+      if (options?.onRemoteError) options.onRemoteError(error);
+      else console.warn('Cloud progress save failed; progress was saved locally.', error);
+    };
     void supabase
       .from('player_progress')
       .upsert({
@@ -103,7 +111,7 @@ export function saveLocalProgress(progress: PlayerProgress): boolean {
         data: payload,
         updated_at: payload.stats.lastSavedAt,
       })
-      .then(() => undefined, () => undefined);
+      .then(({ error }) => { if (error) reportError(error); }, reportError);
   }
   return true;
 }
@@ -120,17 +128,30 @@ export function loadLocalProgress(rawCode: string): PlayerProgress | null {
   }
 }
 
-export async function loadProgress(rawCode: string): Promise<PlayerProgress | null> {
+export async function loadProgress(
+  rawCode: string,
+  onRemoteUnavailable?: (error: unknown) => void,
+): Promise<PlayerProgress | null> {
   const code = normalizePlayerCode(rawCode);
   if (!code) return null;
   const local = loadLocalProgress(code);
   if (isSupabaseConfigured) {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const { data, error } = await supabase
+      const request = supabase
         .from('player_progress')
         .select('data')
         .eq('code', code)
+        .abortSignal(controller.signal)
         .maybeSingle();
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error('Loading cloud progress timed out'));
+        }, REMOTE_LOAD_TIMEOUT_MS);
+      });
+      const { data, error } = await Promise.race([request, timeout]);
       if (error) throw error;
       if (data?.data) {
         const remote = readSnapshot(data.data, code);
@@ -150,6 +171,10 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
       }
     } catch (error) {
       if (!local) throw error;
+      if (onRemoteUnavailable) onRemoteUnavailable(error);
+      else console.warn('Cloud progress unavailable; using local progress.', error);
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (local) setSessionPlayerCode(code);

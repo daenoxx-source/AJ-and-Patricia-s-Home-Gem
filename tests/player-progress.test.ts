@@ -32,7 +32,9 @@ test('shared saves replace the snapshot without sharing either device avatar', a
       remote = structuredClone(data);
       return Promise.resolve({ error: null });
     },
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { data: remote }, error: null }) }) }),
+    select: () => ({ eq: () => ({ abortSignal: () => ({
+      maybeSingle: async () => ({ data: { data: remote }, error: null }),
+    }) }) }),
   }) as never);
   try {
     const first = new MemoryStorage();
@@ -81,7 +83,9 @@ test('legacy snapshots load their progress without importing their avatar', asyn
   assert.equal('avatar' in loadLocalProgress('shared')!, false);
 
   const from = mock.method(supabase, 'from', () => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { data: legacy }, error: null }) }) }),
+    select: () => ({ eq: () => ({ abortSignal: () => ({
+      maybeSingle: async () => ({ data: { data: legacy }, error: null }),
+    }) }) }),
   }) as never);
   try {
     const loaded = await loadProgress('shared');
@@ -119,9 +123,9 @@ test('different home codes retain separate snapshots and an unavailable remote c
       remote.set(code, structuredClone(data));
       return Promise.resolve({ error: null });
     },
-    select: () => ({ eq: (_field: string, code: string) => ({
+    select: () => ({ eq: (_field: string, code: string) => ({ abortSignal: () => ({
       maybeSingle: async () => ({ data: remote.has(code) ? { data: remote.get(code) } : null, error: null }),
-    }) }),
+    }) }) }),
   }) as never);
   try {
     assert.equal(saveLocalProgress({ ...snapshot('kitchen'), code: 'home-a' }), true);
@@ -133,14 +137,70 @@ test('different home codes retain separate snapshots and an unavailable remote c
     from.mock.restore();
   }
   const failure = mock.method(supabase, 'from', () => ({
-    select: () => ({ eq: () => ({
+    select: () => ({ eq: () => ({ abortSignal: () => ({
       maybeSingle: async () => ({ data: null, error: new Error('offline') }),
-    }) }),
+    }) }) }),
   }) as never);
   try {
     await assert.rejects(loadProgress('not-cached'), /offline/);
-    assert.equal((await loadProgress('home-a'))?.lastRoom, 'kitchen');
+    let remoteError: unknown;
+    assert.equal((await loadProgress('home-a', (error) => { remoteError = error; }))?.lastRoom, 'kitchen');
+    assert.match(String(remoteError), /offline/);
   } finally {
     failure.mock.restore();
+  }
+});
+
+test('a stalled cloud load falls back to local progress or fails without creating a home', async (t) => {
+  const storage = new MemoryStorage();
+  storage.setItem('cozy-progress:SHARED', JSON.stringify(snapshot('library')));
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  const signals: AbortSignal[] = [];
+  const from = mock.method(supabase, 'from', () => ({
+    select: () => ({ eq: () => ({ abortSignal: (signal: AbortSignal) => {
+      signals.push(signal);
+      return { maybeSingle: () => new Promise(() => {}) };
+    } }) }),
+  }) as never);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    let remoteError: unknown;
+    const cached = loadProgress('shared', (error) => { remoteError = error; });
+    t.mock.timers.tick(8000);
+    assert.equal((await cached)?.lastRoom, 'library');
+    assert.match(String(remoteError), /timed out/);
+    assert.equal(signals[0].aborted, true);
+
+    const missing = loadProgress('missing');
+    t.mock.timers.tick(8000);
+    await assert.rejects(missing, /timed out/);
+    assert.equal(signals[1].aborted, true);
+    assert.equal(storage.getItem('cozy-progress:MISSING'), null);
+  } finally {
+    from.mock.restore();
+  }
+});
+
+test('local-only saves do not overwrite the cloud, and cloud errors are reported', async () => {
+  const storage = new MemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  let writes = 0;
+  const from = mock.method(supabase, 'from', () => ({
+    upsert: () => {
+      writes++;
+      return Promise.resolve({ error: new Error('cloud unavailable') });
+    },
+  }) as never);
+  try {
+    assert.equal(saveLocalProgress(snapshot('library'), { syncRemote: false }), true);
+    assert.equal(writes, 0);
+    let remoteError: unknown;
+    assert.equal(saveLocalProgress(snapshot('kitchen'), { onRemoteError: (error) => { remoteError = error; } }), true);
+    await Promise.resolve();
+    assert.equal(writes, 1);
+    assert.match(String(remoteError), /cloud unavailable/);
+    assert.equal(loadLocalProgress('shared')?.lastRoom, 'kitchen');
+  } finally {
+    from.mock.restore();
   }
 });

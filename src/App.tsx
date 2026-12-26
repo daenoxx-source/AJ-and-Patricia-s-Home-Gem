@@ -84,7 +84,7 @@ export default function App() {
       shoeColor: '#70452e',
     };
     try {
-      return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}'), name: base.name };
+      return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}') };
     } catch {
       return base;
     }
@@ -104,6 +104,11 @@ export default function App() {
   const loadedHomeRef = useRef('');
   const progressLoadRequestRef = useRef(0);
   const autoLoadTimerRef = useRef<number | undefined>(undefined);
+  const progressStatusTimerRef = useRef<number | undefined>(undefined);
+  const cloudWritesAllowedRef = useRef(true);
+  const unchangedFallbackRef = useRef<string | null>(null);
+  const readyPlayerCodeRef = useRef(readyPlayerCode);
+  readyPlayerCodeRef.current = readyPlayerCode;
   const [progressStatus, setProgressStatus] = useState('');
   const [stats, setStats] = useState<PlayerStats>(() => initialProgress.stats);
   const savedPosRef = useRef<{ x: number; y: number; face: Dir } | undefined>(undefined);
@@ -710,6 +715,33 @@ export default function App() {
     stats,
   });
 
+  const progressFingerprint = (progress: PlayerProgress) => JSON.stringify({
+    ...progress,
+    stats: { ...progress.stats, lastSavedAt: '' },
+  });
+
+  const showProgressStatus = (message: string, duration?: number) => {
+    window.clearTimeout(progressStatusTimerRef.current);
+    setProgressStatus(message);
+    if (duration) {
+      progressStatusTimerRef.current = window.setTimeout(() => setProgressStatus(''), duration);
+    }
+  };
+
+  const persistProgress = (progress: PlayerProgress) => {
+    const saved = saveLocalProgress(progress, {
+      syncRemote: cloudWritesAllowedRef.current,
+      onRemoteError: (error) => {
+        console.warn('Cloud progress save failed; progress was saved locally.', error);
+        if (readyPlayerCodeRef.current === progress.code) {
+          showProgressStatus('Saved locally; cloud save failed');
+        }
+      },
+    });
+    if (saved) unchangedFallbackRef.current = null;
+    return saved;
+  };
+
   // Keep the reader aligned with the library when reading there.
   useEffect(() => {
     if (!bookOpen) return;
@@ -728,35 +760,38 @@ export default function App() {
   useEffect(() => {
     const code = normalizePlayerCode(playerCode);
     if (!code || readyPlayerCode !== code) return;
+    if (progressFingerprint(buildProgressSnapshot()) === unchangedFallbackRef.current) return;
     const timer = window.setTimeout(() => {
-      saveLocalProgress(buildProgressSnapshot());
+      if (!persistProgress(buildProgressSnapshot())) showProgressStatus('Could not save progress on this device');
     }, 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
 
   const handlePlayerCodeChange = (code: string) => {
+    const snapshot = buildProgressSnapshot();
     const saveFailed = readyPlayerCode !== '' && normalizePlayerCode(code) !== readyPlayerCode
-      && !saveLocalProgress(buildProgressSnapshot());
+      && progressFingerprint(snapshot) !== unchangedFallbackRef.current && !persistProgress(snapshot);
     progressLoadRequestRef.current += 1;
     setReadyPlayerCode('');
-    setProgressStatus(saveFailed ? 'Could not save the previous home' : '');
+    showProgressStatus(saveFailed ? 'Could not save the previous home' : '');
     setPlayerCode(code);
   };
 
   const handleSaveProgress = () => {
     const code = normalizePlayerCode(playerCode);
     if (!code) {
-      setProgressStatus('Enter a code first');
+      showProgressStatus('Enter a code first');
       return;
     }
     if (readyPlayerCode !== code) {
-      setProgressStatus('Load this code before saving');
+      showProgressStatus('Load this code before saving');
       return;
     }
-    const ok = saveLocalProgress(buildProgressSnapshot());
-    setProgressStatus(ok ? `Saved (${code})` : 'Save failed');
-    window.setTimeout(() => setProgressStatus(''), 3000);
+    const ok = persistProgress(buildProgressSnapshot());
+    showProgressStatus(ok
+      ? cloudWritesAllowedRef.current ? `Saved on this device (${code})` : 'Saved locally; cloud unavailable'
+      : 'Save failed', ok && cloudWritesAllowedRef.current ? 3000 : undefined);
   };
 
   const handleLoadProgress = async (rawCode = playerCode) => {
@@ -766,24 +801,42 @@ export default function App() {
     }
     const code = normalizePlayerCode(rawCode);
     if (!code) {
-      setProgressStatus('Enter a code first');
+      showProgressStatus('Enter a code first');
       return;
     }
     const requestId = ++progressLoadRequestRef.current;
     setReadyPlayerCode('');
-    setProgressStatus('Loading…');
+    showProgressStatus('Loading…');
     let loaded: PlayerProgress | null;
+    let loadedLocally = false;
     try {
-      loaded = await loadProgress(code);
+      loaded = await loadProgress(code, () => { loadedLocally = true; });
     } catch {
       if (requestId === progressLoadRequestRef.current) {
-        setProgressStatus('Could not load progress. Try again.');
+        showProgressStatus('Could not load progress. Try again.');
       }
       return;
     }
     if (requestId !== progressLoadRequestRef.current) return;
+    cloudWritesAllowedRef.current = !loadedLocally;
     const defaults = createDefaultProgress(code, DEFAULT_SPOTIFY_URL);
     const home = loaded ?? defaults;
+    const position = {
+      x: Math.round(home.position?.x ?? 22),
+      y: Math.round(home.position?.y ?? 20),
+      face: home.position?.face ?? 'down',
+    } satisfies NonNullable<PlayerProgress['position']>;
+    unchangedFallbackRef.current = loadedLocally ? progressFingerprint({
+      code,
+      lastRoom: home.lastRoom,
+      position,
+      gait: home.gait ?? defaults.gait,
+      petState: home.petState ?? defaults.petState,
+      furniture: home.furniture ?? defaults.furniture,
+      spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
+      bookProgress: home.bookProgress ?? defaults.bookProgress,
+      stats: home.stats,
+    }) : null;
     if (loadedHomeRef.current !== code) {
       gamesOpenRef.current = false;
       setGamesOpen(false);
@@ -811,8 +864,10 @@ export default function App() {
     setStats(home.stats);
     setSelectedBuildItem(null);
     setReadyPlayerCode(code);
-    setProgressStatus(loaded ? `Loaded (${home.stats.timesPetted} pets, ${home.stats.timesFed} feeds)` : 'New home');
-    window.setTimeout(() => setProgressStatus(''), 4000);
+    showProgressStatus(loadedLocally
+      ? 'Loaded locally; reload when cloud is available'
+      : loaded ? `Loaded (${home.stats.timesPetted} pets, ${home.stats.timesFed} feeds)` : 'New home',
+    loadedLocally ? undefined : 4000);
   };
 
   useEffect(() => {
