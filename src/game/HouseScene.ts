@@ -24,11 +24,10 @@ import { eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, COUPLE, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
-export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 /** actions that end by themselves, in ms */
 const DURATION: Partial<Record<PlayerAction, number>> = {
   hug: 5000, kiss: 4000, pet: 3500, dance: 5200,

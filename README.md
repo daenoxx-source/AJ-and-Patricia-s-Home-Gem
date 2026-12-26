@@ -18,3 +18,5 @@ A lightweight, mobile-friendly 2-player 2D isometric pixel-art social simulation
 - **Build Command**: `npm install && npm run build`
 - **Publish Directory**: `dist`
 - **Environment Variables**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+
+The lobby loads without the game engine; Phaser is downloaded when entering the house. Phaser's standalone chunk still exceeds Vite's 500 kB warning threshold.

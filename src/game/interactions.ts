@@ -17,6 +17,7 @@ import {
 } from './spatial';
 
 export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
+export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
 
 export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boolean {
   if (item.room === 'bathroom') {

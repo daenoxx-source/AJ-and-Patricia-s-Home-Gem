@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import {
   BookOpen,
   Copy,
@@ -33,9 +33,8 @@ import {
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
-import { createGameConfig } from './game/phaserConfig';
-import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES, isMusicPlayer } from './game/interactions';
+import type { Context, HouseScene, SnapMode } from './game/HouseScene';
+import { ACTIVITIES, COUPLE, isMusicPlayer } from './game/interactions';
 import { currentEmotion, isEmotion, MOODS } from './game/personality';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
@@ -134,6 +133,8 @@ export default function App() {
   const [theater, setTheater] = useState<'local' | 'remote' | null>(null);
   const [askedToJoin, setAskedToJoin] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [gameLoadError, setGameLoadError] = useState(false);
+  const [gameLoadAttempt, setGameLoadAttempt] = useState(0);
   const [partnerMedia, setPartnerMedia] = useState<(MediaState & { peerId: string }) | null>(null);
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
@@ -161,8 +162,14 @@ export default function App() {
   const incomingGamePending = useRef(false);
   const sceneReadyRef = useRef(false);
   const joinIncomingGameRef = useRef<() => void>(() => undefined);
-  const latestRef = useRef({ avatar, petState, currentRoom, furniture });
-  latestRef.current = { avatar, petState, currentRoom, furniture };
+  const latestRef = useRef({
+    avatar, petState, currentRoom, furniture, gait, snapMode, showGrid,
+    remotePlayers, spotifyOpen, spotifyUrl,
+  });
+  latestRef.current = {
+    avatar, petState, currentRoom, furniture, gait, snapMode, showGrid,
+    remotePlayers, spotifyOpen, spotifyUrl,
+  };
 
   const theaterStreamRef = useRef<MediaStream | null>(null);
   const theaterSource = useRef<'local' | 'remote' | null>(null);
@@ -505,152 +512,180 @@ export default function App() {
   useEffect(() => {
     if (!inHouse || !phaserContainerRef.current) return;
 
-    const scene = new HouseScene();
-    sceneRef.current = scene;
+    let cancelled = false;
+    let game: Phaser.Game | undefined;
+    let clockInterval: number | undefined;
+    setGameLoadError(false);
 
-    const config = createGameConfig('phaser-house-root', [scene]);
-    const game = new Phaser.Game(config);
-    gameRef.current = game;
+    const boot = async () => {
+      const [{ default: Phaser }, { HouseScene }, { createGameConfig }] = await Promise.all([
+        import('phaser'),
+        import('./game/HouseScene'),
+        import('./game/phaserConfig'),
+      ]);
+      if (cancelled || !phaserContainerRef.current) return;
+      const scene = new HouseScene();
+      sceneRef.current = scene;
 
-    scene.setCallbacks({
-      onSelectFurniture: (item) => {
-        if (isMusicPlayer(item)) {
-          setSpotifyOpen(true);
-          setSpotifyMinimized(false);
-          scene.doAction('listen', item.id);
-          void channelRef.current?.send({
+      const config = createGameConfig('phaser-house-root', [scene]);
+      game = new Phaser.Game(config);
+      gameRef.current = game;
+
+      scene.setCallbacks({
+        onSelectFurniture: (item) => {
+          if (isMusicPlayer(item)) {
+            setSpotifyOpen(true);
+            setSpotifyMinimized(false);
+            scene.doAction('listen', item.id);
+            void channelRef.current?.send({
+              type: 'broadcast',
+              event: 'spotify',
+              payload: { url: latestRef.current.spotifyUrl, open: true },
+            });
+            return;
+          }
+          if (item.item_type === 'coffee_table' && item.room === 'living') {
+            if (canUseGamesAndCallsRef.current) {
+              scene.doAction('game', item.id, () => openTableGamesRef.current());
+            }
+            return;
+          }
+          if (item.item_type === 'bookshelf_classics') {
+            if (item.room === 'library') {
+              scene.doAction('read', item.id);
+            } else {
+              setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
+            }
+            return;
+          }
+          if (item.item_type === 'cinema_screen') {
+            setShowTheater(true);
+            window.dispatchEvent(new Event('theater-share'));
+            return;
+          }
+        },
+        onBookOpen: (open, bounds) => {
+          setBookOpen(open);
+          setBookBounds(open ? bounds : null);
+        },
+        onBuildSelect: (item) => setSelectedBuildItem(item),
+        onReady: () => {
+          if (cancelled) return;
+          sceneReadyRef.current = true;
+          setSceneReady(true);
+          if (savedPosRef.current) {
+            scene.setInitialPosition(
+              savedPosRef.current.x,
+              savedPosRef.current.y,
+              savedPosRef.current.face
+            );
+          }
+          scene.setSpotifyPlaying(latestRef.current.spotifyOpen);
+          joinIncomingGameRef.current();
+        },
+        onContext: setContext,
+        onCinema: (open) => {
+          setCinemaOpen(open);
+          if (!open) return;
+          // fold the controls away so they don't sit over the picture
+          setShowTheater(false);
+          (document.activeElement as HTMLElement | null)?.blur();
+        },
+        onCouple: (kind, side) => {
+          const to = rosterRef.current[0]?.peerId;
+          void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
+        },
+        onAutonomousEmote: (kind) => {
+          void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
+        },
+        onLucy: (lucy) => void channelRef.current?.send({ type: 'broadcast', event: 'lucy', payload: { lucy } }),
+        onJump: () => move('jump'),
+        onPetLucy: () => {
+          playPurrSound();
+          playMeowSound();
+          setStats((s) => ({ ...s, timesPetted: s.timesPetted + 1 }));
+          const updated: PetState = {
+            ...latestRef.current.petState,
+            mood: 'purring',
+            last_petted_at: new Date().toISOString(),
+          };
+          setPetState(updated);
+          scene.setPetState(updated);
+          channelRef.current?.send({
             type: 'broadcast',
-            event: 'spotify',
-            payload: { url: spotifyUrl, open: true },
+            event: 'pet',
+            payload: { pet: updated },
           });
-          return;
-        }
-        if (item.item_type === 'coffee_table' && item.room === 'living') {
-          if (canUseGamesAndCalls) {
-            scene.doAction('game', item.id, () => openTableGamesRef.current());
-          }
-          return;
-        }
-        if (item.item_type === 'bookshelf_classics') {
-          if (item.room === 'library') {
-            scene.doAction('read', item.id);
-          } else {
-            setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
-          }
-          return;
-        }
-        if (item.item_type === 'cinema_screen') {
-          setShowTheater(true);
-          window.dispatchEvent(new Event('theater-share'));
-          return;
-        }
-      },
-      onBookOpen: (open, bounds) => {
-        setBookOpen(open);
-        setBookBounds(open ? bounds : null);
-      },
-      onBuildSelect: (item) => setSelectedBuildItem(item),
-      onReady: () => {
-        sceneReadyRef.current = true;
-        setSceneReady(true);
-        if (savedPosRef.current) {
-          scene.setInitialPosition(
-            savedPosRef.current.x,
-            savedPosRef.current.y,
-            savedPosRef.current.face
+        },
+        onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase, emotion) => {
+          selfRef.current = {
+            ...selfRef.current,
+            grid_x: gx,
+            grid_y: gy,
+            action,
+            emotion,
+            face,
+            spot,
+            destination_x: destination?.x,
+            destination_y: destination?.y,
+            interaction_phase: interactionPhase,
+          };
+          sendState();
+        },
+        onCarry: (carry) => {
+          selfRef.current = { ...selfRef.current, carry };
+          sendState();
+        },
+        onFurnitureMoved: (updatedItem) => {
+          setFurniture((prev) =>
+            prev.some((f) => f.id === updatedItem.id)
+              ? prev.map((f) => (f.id === updatedItem.id ? updatedItem : f))
+              : [...prev, updatedItem]
           );
-        }
-        scene.setSpotifyPlaying(spotifyOpen);
-        joinIncomingGameRef.current();
-      },
-      onContext: setContext,
-      onCinema: (open) => {
-        setCinemaOpen(open);
-        if (!open) return;
-        // fold the controls away so they don't sit over the picture
-        setShowTheater(false);
-        (document.activeElement as HTMLElement | null)?.blur();
-      },
-      onCouple: (kind, side) => {
-        const to = rosterRef.current[0]?.peerId;
-        void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
-      },
-      onAutonomousEmote: (kind) => {
-        void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
-      },
-      onLucy: (lucy) => void channelRef.current?.send({ type: 'broadcast', event: 'lucy', payload: { lucy } }),
-      onJump: () => move('jump'),
-      onPetLucy: () => {
-        playPurrSound();
-        playMeowSound();
-        setStats((s) => ({ ...s, timesPetted: s.timesPetted + 1 }));
-        const updated: PetState = {
-          ...latestRef.current.petState,
-          mood: 'purring',
-          last_petted_at: new Date().toISOString(),
-        };
-        setPetState(updated);
-        scene.setPetState(updated);
-        channelRef.current?.send({
-          type: 'broadcast',
-          event: 'pet',
-          payload: { pet: updated },
-        });
-      },
-      onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase, emotion) => {
-        selfRef.current = {
-          ...selfRef.current,
-          grid_x: gx,
-          grid_y: gy,
-          action,
-          emotion,
-          face,
-          spot,
-          destination_x: destination?.x,
-          destination_y: destination?.y,
-          interaction_phase: interactionPhase,
-        };
-        sendState();
-      },
-      onCarry: (carry) => {
-        selfRef.current = { ...selfRef.current, carry };
-        sendState();
-      },
-      onFurnitureMoved: (updatedItem) => {
-        setFurniture((prev) =>
-          prev.some((f) => f.id === updatedItem.id)
-            ? prev.map((f) => (f.id === updatedItem.id ? updatedItem : f))
-            : [...prev, updatedItem]
-        );
-        channelRef.current?.send({
-          type: 'broadcast',
-          event: 'furniture',
-          payload: { item: updatedItem },
-        });
-      },
-      onRoomChange: (room) => setCurrentRoom(room),
+          channelRef.current?.send({
+            type: 'broadcast',
+            event: 'furniture',
+            payload: { item: updatedItem },
+          });
+        },
+        onRoomChange: (room) => setCurrentRoom(room),
+      });
+
+      scene.setSelfId(myPeerId);
+      scene.setAvatarConfig(latestRef.current.avatar);
+      scene.setGait(latestRef.current.gait);
+      scene.setFurniture(latestRef.current.furniture);
+      scene.setPetState(latestRef.current.petState);
+      scene.setSnapMode(latestRef.current.snapMode);
+      scene.setShowGrid(latestRef.current.showGrid);
+      scene.updateRemotePlayers(latestRef.current.remotePlayers.slice(0, MAX_PLAYERS - 1));
+      scene.setDaytime(getWorldTimeState().isDaytime);
+      if (theaterStreamRef.current) {
+        scene.setTheaterStream(theaterStreamRef.current);
+      }
+
+      clockInterval = window.setInterval(() => {
+        scene.setDaytime(getWorldTimeState().isDaytime);
+      }, 30000);
+    };
+
+    void boot().catch((error: unknown) => {
+      if (cancelled) return;
+      console.error('Unable to load the house.', error);
+      window.clearInterval(clockInterval);
+      game?.destroy(true);
+      game = undefined;
+      gameRef.current = null;
+      sceneRef.current = null;
+      sceneReadyRef.current = false;
+      setSceneReady(false);
+      setGameLoadError(true);
     });
 
-    scene.setSelfId(myPeerId);
-    scene.setAvatarConfig(avatar);
-    scene.setGait(gait);
-    scene.setFurniture(furniture);
-    scene.setPetState(petState);
-    scene.setSnapMode(snapMode);
-    scene.setShowGrid(showGrid);
-    scene.updateRemotePlayers(remotePlayers.slice(0, MAX_PLAYERS - 1));
-    scene.setDaytime(getWorldTimeState().isDaytime);
-    if (theaterStreamRef.current) {
-      scene.setTheaterStream(theaterStreamRef.current);
-    }
-
-    const clockInterval = window.setInterval(() => {
-      scene.setDaytime(getWorldTimeState().isDaytime);
-    }, 30000);
-
     return () => {
+      cancelled = true;
       window.clearInterval(clockInterval);
-      game.destroy(true);
+      game?.destroy(true);
       sceneReadyRef.current = false;
       incomingGamePending.current = false;
       setSceneReady(false);
@@ -660,7 +695,7 @@ export default function App() {
     };
     // Only boot once per enter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inHouse]);
+  }, [inHouse, gameLoadAttempt]);
 
   useEffect(() => {
     sceneRef.current?.setFurniture(furniture);
@@ -1674,6 +1709,25 @@ export default function App() {
           setSpotifyMinimized(false);
         }}
       />
+      {!sceneReady && (
+        <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1e1b18]/90 p-6">
+          <div className="space-y-4 rounded-2xl border border-amber-300/30 bg-[#1e1b18] p-6 text-center text-amber-100">
+            <p role="status">{gameLoadError ? 'Could not load the house. Please try again.' : 'Loading house…'}</p>
+            <div className="flex justify-center gap-3">
+              {gameLoadError && (
+                <button type="button" className="rounded-xl bg-amber-500 px-4 py-2 text-[#1e1b18]"
+                  onClick={() => setGameLoadAttempt((attempt) => attempt + 1)}>
+                  Retry
+                </button>
+              )}
+              <button type="button" className="rounded-xl border border-amber-300/30 px-4 py-2"
+                onClick={() => setInHouse(false)}>
+                Back to lobby
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
