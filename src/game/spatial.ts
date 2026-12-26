@@ -72,6 +72,7 @@ export function seatSurfacePosition(
   const fraction = count > 1 ? Math.max(0, Math.min(1, slot / (count - 1))) : 0.5;
   const sideView = art.directional && (face === 'left' || face === 'right');
   let nx = count === 1 || sideView ? 0.5
+    : key === 'furn_deck_swing' ? 0.39 + fraction * 0.22
     : key === 'furn_theater_sectional_sofa' && !art.directional ? 0.38 + fraction * 0.4
       : 0.28 + fraction * 0.44;
   const ny = sideView && count > 1 ? 0.45 + fraction * 0.25 : seatY;
@@ -216,7 +217,8 @@ export function chairAnchors(
     ? KITCHEN_DINING_SEAT_RISE : 0;
   const anchorY = y + (h - 1) / 2 + 0.1 - diningRise;
   const length = Math.max(w, h);
-  const seatCount = f.item_type === 'bench' && length >= 2 ? Math.min(3, Math.max(2, Math.floor(length))) : 1;
+  const seatCount = getCustomSpriteSpec(f)?.key === 'furn_deck_swing' ? 2
+    : f.item_type === 'bench' && length >= 2 ? Math.min(3, Math.max(2, Math.floor(length))) : 1;
   if (seatCount === 1) {
     return [addAnchor(f, 0, x + (w - 1) / 2, anchorY, face)];
   }

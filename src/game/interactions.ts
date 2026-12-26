@@ -67,7 +67,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['wash', 'Wash hands', ['basin']],
   ['wash_face', 'Wash face', ['basin']],
   ['mirror', 'Check appearance', ['basin']],
-  ['stargaze', 'Look at sky', ['telescope']],
+  ['stargaze', 'Look through telescope', ['telescope']],
   ['sweep', 'Sweep', ['rug']],
   ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
   ['popcorn', 'Get popcorn', ['popcorn_stand']],
@@ -98,10 +98,11 @@ export interface Spot {
 export { sizeOf } from './spatial';
 
 export const roomAt = (x: number, y: number): RoomId | undefined =>
-  (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
-    const z = ROOM_ZONES[id];
-    return x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY;
-  });
+  (x >= 28 && x <= 32 && y >= 14 && y <= 20) ? 'living'
+    : (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
+      const z = ROOM_ZONES[id];
+      return x >= z.minX && x <= z.maxX && y >= z.minY && y <= z.maxY;
+    });
 
 export function makeWalkable(
   furniture: FurnitureItem[],
@@ -250,10 +251,8 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
       }
     } else if (kind === 'stargaze') {
-      const leftTiles = approach.filter((p) => p.x < f.grid_x);
-      const list = leftTiles.length ? leftTiles : approach;
-      for (const p of list) {
-        out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: 'right', approach: [p], rank: 0 });
+      for (const p of approach) {
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: p.x < f.grid_x ? 0 : 1 });
       }
     } else {
       // standing beside it, one spot per free tile, facing straight toward the item center

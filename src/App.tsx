@@ -45,6 +45,7 @@ import {
   TableGamesSession,
 } from './components/TableGamesModal';
 import { WardrobeModal } from './components/WardrobeModal';
+import { TelescopeView } from './components/TelescopeView';
 import { whoFromConfig } from './game/avatarRenderer';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
@@ -79,6 +80,7 @@ function isAjOrPatriciaName(name: string | undefined): boolean {
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [showWardrobe, setShowWardrobe] = useState(false);
+  const [telescopeOpen, setTelescopeOpen] = useState(false);
   const [roomCode, setRoomCode] = useState('COZY-2P');
   const [avatar, setAvatar] = useState<AvatarConfig>(() => {
     const base: AvatarConfig = {
@@ -564,6 +566,14 @@ export default function App() {
 
       scene.setCallbacks({
         onSelectFurniture: (item) => {
+          if (item.item_type === 'telescope') {
+            scene.doAction('stargaze', item.id);
+            return;
+          }
+          if (item.id === 'v6_living_16_deck_swing' || item.spriteKey === 'furn_deck_swing') {
+            scene.doAction('sit', item.id);
+            return;
+          }
           if (isMusicPlayer(item)) {
             setSpotifyOpen(true);
             setSpotifyMinimized(false);
@@ -601,6 +611,7 @@ export default function App() {
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
         onWardrobe: () => setShowWardrobe(true),
+        onTelescope: setTelescopeOpen,
         onReady: () => {
           if (cancelled) return;
           sceneReadyRef.current = true;
@@ -1306,6 +1317,7 @@ export default function App() {
           onClose={() => setShowWardrobe(false)}
         />
       )}
+      {telescopeOpen && <TelescopeView onClose={() => { setTelescopeOpen(false); sceneRef.current?.getUp(); }} />}
       <ActionBubble context={actionContext} onAction={act} />
       <ActionPanel context={actionContext} gait={gait} onAction={act} />
 

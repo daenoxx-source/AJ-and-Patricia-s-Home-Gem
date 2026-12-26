@@ -277,19 +277,9 @@ export function animate(
       break;
     }
     case 'stargaze': {
-      // Leaning gently into the telescope while twinkling stars & shooting star rise overhead
-      body.setAngle(dirX * 6 * settle);
-      for (let i = 0; i < 4; i++) {
-        const p = (t / 1200 + i / 4) % 1;
-        const sx = 12 + ((i * 11) % 24) - 8;
-        const sy = -36 - p * 22;
-        px(i % 2 === 0 ? 0xfff3c4 : 0xbae6fd, sx, sy, 3, 3, Math.sin(p * Math.PI));
-      }
-      if (t % 3600 < 700) {
-        const st = (t % 3600) / 700;
-        px(0xfffbeb, 28 - st * 22, -56 + st * 14, 4, 2, 1 - st);
-        px(0xfde68a, 32 - st * 22, -58 + st * 14, 2, 2, 0.7 - st * 0.7);
-      }
+      body.setAngle((dirX || 1) * 28 * settle);
+      body.x = (dirX || 1) * 4 * scaleX * settle;
+      body.y = 10 + 3 * scaleY * settle;
       break;
     }
     case 'mirror': {

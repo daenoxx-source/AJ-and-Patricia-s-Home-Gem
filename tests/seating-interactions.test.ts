@@ -94,17 +94,32 @@ test('seated views follow the existing directional artwork and its flip', () => 
   assert.equal(seatFacingAngle({ ...swing, rotation: 45 }), 315);
 });
 
-test('rotated swing keeps separate seats and rotated toilet approaches from the front', () => {
+test('rotated swing keeps two separate seats and rotated toilet approaches from the front', () => {
   const swing = { ...item('v6_living_16_deck_swing'), rotation: 90 };
   const spots = spotsFor('sit', [swing]);
-  assert.equal(spots.length, 3);
-  assert.equal(new Set(spots.map((spot) => spot.y)).size, 3);
-  assert.equal(new Set(spots.map((spot) => spot.id)).size, 3);
+  assert.equal(spots.length, 2);
+  assert.equal(new Set(spots.map((spot) => spot.y)).size, 2);
+  assert.equal(new Set(spots.map((spot) => spot.id)).size, 2);
   const toilet = { ...item('v6_bathroom_1_'), rotation: 90 };
   const [spot] = spotsFor('toilet', [toilet]);
   assert.equal(spot.x, toilet.grid_x - 0.35);
   assert.equal(spot.y, toilet.grid_y);
   assert.ok(spot.approach.every((p) => p.x < toilet.grid_x));
+});
+
+test('swing seats are close together on its cushion and remain individually reservable', () => {
+  const swing = item('v6_living_16_deck_swing');
+  const spots = spotsFor('sit', DEFAULT_FURNITURE).filter((spot) => spot.item.id === swing.id);
+  assert.equal(spots.length, 2);
+  assert.ok(spots.every((spot) => spot.approach.some((p) => p.y === 15 && p.x >= 29 && p.x <= 31)));
+  const art = { x: 200, y: 100, width: 106, height: 86, angle: 0, flipX: false, directional: false };
+  const left = seatSurfacePosition(swing, art, 0, 2, 'down');
+  const right = seatSurfacePosition(swing, art, 1, 2, 'down');
+  assert.ok(right.x > left.x && right.x - left.x < 25);
+  assert.equal(left.y, right.y);
+  const choice = pickSpot(spots, { x: 30, y: 16 }, 'living', DEFAULT_FURNITURE, [{ spot: spots[0].id }]);
+  assert.notEqual(typeof choice, 'string');
+  if (typeof choice !== 'string') assert.equal(choice.spot.id, spots[1].id);
 });
 
 test('visual seats lie on the theater cushions and follow artwork transforms', () => {

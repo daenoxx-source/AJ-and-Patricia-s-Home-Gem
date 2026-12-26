@@ -99,6 +99,7 @@ export interface HouseSceneCallbacks {
   onWardrobe?: () => void;
   onJump: () => void;
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
+  onTelescope?: (open: boolean) => void;
 }
 
 const T = 32;
@@ -162,6 +163,7 @@ export class HouseScene extends Phaser.Scene {
   private fire?: Phaser.GameObjects.Graphics;
   private bathFx?: Phaser.GameObjects.Graphics;
   private diningHands?: Phaser.GameObjects.Graphics;
+  private swingHands?: Phaser.GameObjects.Image;
   private clocks?: Phaser.GameObjects.Graphics;
   private clockNames: Phaser.GameObjects.Text[] = [];
   private clockSecond = 0;
@@ -338,6 +340,7 @@ export class HouseScene extends Phaser.Scene {
 
   preload() {
     this.load.image('sprites', webp('sprites.png'));
+    this.load.svg('swing_joined_hands', 'avatars/swing-hands.svg');
     this.load.spritesheet('lucy_animated', webp('avatars/lucy-sprites.png'), {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
@@ -459,6 +462,7 @@ export class HouseScene extends Phaser.Scene {
     this.drawBathroomEffects();
     this.drawKitchenEffects();
     this.drawDiningHands();
+    this.drawSwingHands();
     this.drawFire();
     if (this.localAction === 'walk' && !this.localPath.length && !this.goal && this.wasdCooldown < -80) {
       this.localAction = 'idle';
@@ -1072,6 +1076,7 @@ export class HouseScene extends Phaser.Scene {
   private settle(kind: PlayerAction, x: number, y: number, face: Dir, spot: string, from: GridPoint) {
     this.cancelSeatArrival();
     if (this.localAction === 'read' && kind !== 'read') this.callbacks?.onBookOpen?.(false, null);
+    if (this.localAction === 'stargaze' && kind !== 'stargaze') this.callbacks?.onTelescope?.(false);
     this.actionRevision++;
     this.standPos = from;
     this.localPos = { x, y };
@@ -1096,6 +1101,12 @@ export class HouseScene extends Phaser.Scene {
         if (this.localAction === 'read' && this.actionRevision === revision) {
           this.callbacks?.onBookOpen?.(true, this.lastRoom === 'library' ? this.getLibraryBookBounds() : null);
         }
+      });
+    }
+    if (kind === 'stargaze' && !this.startingAuto) {
+      const revision = this.actionRevision;
+      this.time.delayedCall(400, () => {
+        if (this.localAction === 'stargaze' && this.actionRevision === revision) this.callbacks?.onTelescope?.(true);
       });
     }
   }
@@ -1246,6 +1257,7 @@ export class HouseScene extends Phaser.Scene {
     this.cancelSeatArrival();
     this.actionRevision++;
     if (this.localAction === 'read') this.callbacks?.onBookOpen?.(false, null);
+    if (this.localAction === 'stargaze') this.callbacks?.onTelescope?.(false);
     this.localPos = this.standPos;
     this.standPos = undefined;
     this.localAction = 'idle';
@@ -1989,6 +2001,33 @@ export class HouseScene extends Phaser.Scene {
   private isFurnitureSeat(c: Phaser.GameObjects.Container): boolean {
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
     return this.furniture.some((f) => f.id === id && SEATS.includes(f.item_type));
+  }
+
+  private drawSwingHands() {
+    const players = [this.playerContainer, ...this.remoteContainers.values()]
+      .filter((c): c is Phaser.GameObjects.Container => !!c && c.getData('action') === 'sit');
+    const first = players.find((c) => {
+      const seat = this.seatedFurniture(c, 'sit');
+      return seat && getCustomSpriteSpec(seat)?.key === 'furn_deck_swing'
+        && players.some((other) => other !== c
+          && (other.getData('spot') as string).split('#')[0] === seat.id
+          && other.getData('spot') !== c.getData('spot'));
+    });
+    const seatId = (first?.getData('spot') as string | undefined)?.split('#')[0];
+    const second = first && players.find((c) => c !== first
+      && (c.getData('spot') as string).split('#')[0] === seatId
+      && c.getData('spot') !== first.getData('spot'));
+    if (!first || !second) {
+      this.swingHands?.setVisible(false);
+      return;
+    }
+    if (!this.swingHands) this.swingHands = this.add.image(0, 0, 'swing_joined_hands');
+    const dx = second.x - first.x, dy = second.y - first.y;
+    this.swingHands.setVisible(true)
+      .setPosition((first.x + second.x) / 2, (first.y + second.y) / 2 - 7)
+      .setDisplaySize(Math.hypot(dx, dy) + 8, 8)
+      .setRotation(Math.atan2(dy, dx))
+      .setDepth(Math.max(first.depth, second.depth) + 0.1);
   }
 
   private seatedFurniture(c: Phaser.GameObjects.Container, action: PlayerAction): FurnitureItem | undefined {
