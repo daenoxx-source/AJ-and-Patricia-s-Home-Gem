@@ -28,6 +28,80 @@ body.cinema #phaser-house-root ~ *:focus-within { opacity: 1; }
 
 body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
 
+.table-games-overlay {
+  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+}
+.table-games-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.table-games-header { flex: none; }
+.table-games-tabs { flex: none; max-height: 30vh; overflow-y: auto; }
+.table-games-players { flex: none; max-height: 4.5rem; overflow-y: auto; overflow-wrap: anywhere; }
+.table-games-content { display: flex; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.table-games-content > div { margin: auto; max-width: 100%; }
+.table-games-content > div > div:first-child,
+.table-games-content > div > div:last-child { flex-wrap: wrap; justify-content: center; }
+.table-board-eight > button {
+  width: min(40px, calc((100vw - 80px) / 8));
+  height: min(40px, calc((100vw - 80px) / 8));
+}
+.table-board-checkers > button > span { max-width: 80%; max-height: 80%; }
+.table-board-snakes > div {
+  width: min(32px, calc((100vw - 80px) / 10));
+  height: min(32px, calc((100vw - 80px) / 10));
+}
+.table-board-ttt > button { width: min(80px, calc((100vw - 110px) / 3)); height: min(80px, calc((100vw - 110px) / 3)); }
+.table-board-memory > button { width: min(64px, calc((100vw - 120px) / 4)); height: min(64px, calc((100vw - 120px) / 4)); }
+.table-board-connect > span { width: min(40px, calc((100vw - 110px) / 7)); height: min(40px, calc((100vw - 110px) / 7)); }
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .table-games-overlay {
+    padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  }
+  .table-games-dialog {
+    display: grid;
+    grid-template-columns: minmax(140px, 185px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    width: 100%;
+    max-width: 760px;
+    height: calc(100vh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: 420px;
+  }
+  .table-games-header { grid-column: 1; grid-row: 1; padding-left: 8px; padding-right: 2px; }
+  .table-games-header h2 { font-size: 12px; }
+  .table-games-tabs { grid-column: 1; grid-row: 2; align-content: start; max-height: none; }
+  .table-games-players { grid-column: 1; grid-row: 3; }
+  .table-games-content { grid-column: 2; grid-row: 1 / 4; padding: 8px; }
+  .table-games-content > div { gap: 6px; }
+  .table-board-eight > button {
+    width: min(40px, max(24px, calc((100dvh - 96px) / 8)));
+    height: min(40px, max(24px, calc((100dvh - 96px) / 8)));
+  }
+  .table-board-chess > button { font-size: min(24px, max(16px, calc((100dvh - 96px) / 8 - 3px))); }
+  .table-board-snakes > div {
+    width: min(32px, max(16px, calc((100dvh - 126px) / 10)));
+    height: min(32px, max(16px, calc((100dvh - 126px) / 10)));
+  }
+  .table-board-ttt > button {
+    width: min(80px, max(44px, calc((100dvh - 140px) / 3)));
+    height: min(80px, max(44px, calc((100dvh - 140px) / 3)));
+  }
+  .table-board-memory > button {
+    width: min(64px, max(36px, calc((100dvh - 154px) / 4)));
+    height: min(64px, max(36px, calc((100dvh - 154px) / 4)));
+  }
+  .table-board-connect > span {
+    width: min(40px, max(24px, calc((100dvh - 165px) / 6)));
+    height: min(40px, max(24px, calc((100dvh - 165px) / 6)));
+  }
+}
+
 /* the action menu scrolls rather than covering the arrows */
 .action-flyout { max-height: calc(100dvh - 18rem); }
 

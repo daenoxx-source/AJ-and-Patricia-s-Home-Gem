@@ -176,7 +176,7 @@ function TicTacToe({
         <span className="px-2.5 py-1 rounded-full bg-white/10 text-amber-100/70">Draw: {score.draw}</span>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-[#2a1c13] border border-amber-400/25 shadow-inner">
+      <div className="table-board-ttt grid grid-cols-3 gap-2 p-2.5 rounded-2xl bg-[#2a1c13] border border-amber-400/25 shadow-inner">
         {board.map((cell, i) => {
           const hit = result?.line.includes(i);
           return (
@@ -332,7 +332,7 @@ function Checkers({
           <RotateCcw className="w-3 h-3" /> Reset
         </button>
       </div>
-      <div className="grid grid-cols-8 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg">
+      <div className="table-board-eight table-board-checkers grid grid-cols-8 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg">
         {board.map((row, r) =>
           row.map((cell, c) => {
             const dark = (r + c) % 2 === 1;
@@ -481,7 +481,7 @@ function SnakesAndLadders({
         )}
       </div>
 
-      <div className="grid grid-cols-10 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg bg-[#f3e3c2]">
+      <div className="table-board-snakes grid grid-cols-10 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg bg-[#f3e3c2]">
         {cells.map((n) => {
           const isLad = !!LADDERS[n];
           const isSnk = !!SNAKES[n];
@@ -515,7 +515,7 @@ function SnakesAndLadders({
         })}
       </div>
 
-      <div className="flex items-center gap-2.5 text-xs font-mono text-amber-100">
+      <div className="flex w-full items-center gap-2.5 text-xs font-mono text-amber-100">
         {winner === null && (
           <span className="text-[11px]">{canRoll ? 'Your turn' : `Waiting for ${pNames[turn]}`}</span>
         )}
@@ -528,7 +528,7 @@ function SnakesAndLadders({
           <Dices className="w-4 h-4" />
           {die ? `Rolled ${die} — Roll` : 'Roll Die'}
         </button>
-        <span className="text-[11px] max-w-[190px] truncate">{msg}</span>
+        <span className="min-w-0 flex-1 text-[11px] max-w-[190px] truncate">{msg}</span>
         <button
           type="button"
           onClick={reset}
@@ -643,7 +643,7 @@ function Chess({
           <RotateCcw className="w-3 h-3" /> Reset
         </button>
       </div>
-      <div className="grid grid-cols-8 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg">
+      <div className="table-board-eight table-board-chess grid grid-cols-8 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg">
         {board.map((row, r) =>
           row.map((cell, c) => {
             const dark = (r + c) % 2 === 1;
@@ -787,7 +787,7 @@ function MemoryMatch({
           <RotateCcw className="w-3 h-3" /> Shuffle
         </button>
       </div>
-      <div className="grid grid-cols-4 gap-2 p-2.5 rounded-2xl bg-[#2a1c13] border border-amber-400/25">
+      <div className="table-board-memory grid grid-cols-4 gap-2 p-2.5 rounded-2xl bg-[#2a1c13] border border-amber-400/25">
         {deck.map((card, i) => {
           const open = card.matched || flipped.includes(i);
           return (
@@ -850,7 +850,7 @@ function FourInARow({ session, playerId, onChange }: {
       <div className="text-xs font-mono text-amber-100">
         {winner !== null ? `${winnerName} wins!` : draw ? 'Draw!' : isMyTurn ? 'Your turn' : solo ? 'Lucy Bot is thinking' : `Waiting for ${seats[turn].name}`}
       </div>
-      <div className="grid grid-cols-7 gap-1 p-2 rounded-xl bg-[#5d3b24]">
+      <div className="table-board-connect grid grid-cols-7 gap-1 p-2 rounded-xl bg-[#5d3b24]">
         {Array.from({ length: 7 }, (_, c) => (
           <button key={c} type="button" onClick={() => play(c)} disabled={!isMyTurn || winner !== null || draw || board[0][c] !== null}
             aria-label={`Drop in column ${c + 1}`} className="rounded bg-amber-500 text-[#1e1b18] disabled:opacity-40">↓</button>
@@ -933,14 +933,14 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
       : secondSeat.name;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/55 backdrop-blur-[2px]">
+    <div className="table-games-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Living Room Table Games"
-        className="w-full max-w-[460px] rounded-2xl border-2 border-amber-400/50 bg-[#1e1b18]/96 shadow-2xl overflow-hidden text-amber-100"
+        className="table-games-dialog w-full max-w-[460px] rounded-2xl border-2 border-amber-400/50 bg-[#1e1b18] shadow-2xl overflow-hidden text-amber-100"
       >
-        <div className="flex items-center justify-between px-4 py-2.5 bg-[#2d2118] border-b border-amber-400/25">
+        <div className="table-games-header flex items-center justify-between px-3 bg-[#2d2118] border-b border-amber-400/25">
           <div className="flex items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-400" />
             <h2 className="text-sm font-bold tracking-wide text-amber-100">Living Room Table Games</h2>
@@ -948,14 +948,14 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-amber-500/20 text-amber-200"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-amber-500/20 text-amber-200"
             aria-label="Close games"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1 px-3 py-2 bg-[#241b15] border-b border-amber-400/15">
+        <div className="table-games-tabs flex flex-wrap gap-1 px-3 py-2 bg-[#241b15] border-b border-amber-400/15">
           {GAME_TABS.map((g) => (
             <button
               key={g.id}
@@ -972,13 +972,13 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
           ))}
         </div>
 
-        <div className="px-3 py-1.5 border-b border-amber-400/15 text-center text-[10px] font-mono text-amber-200/75">
+        <div className="table-games-players px-3 py-1.5 border-b border-amber-400/15 text-center text-[10px] font-mono text-amber-200/75">
           Playing: {firstSeat.name} &amp; {secondSeatName}
           {waitingPlayers.length > 0 && ` · Waiting: ${waitingPlayers.map((player) => player.name).join(', ')}`}
           {waitingPlayers.length > 0 && ' (start a new round to rotate seats)'}
         </div>
 
-        <div className="p-4 flex justify-center items-center min-h-[360px]">
+        <div className="table-games-content p-4">
           {session.tab === 'ttt' && (
             <TicTacToe
               playerName={playerName}
