@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { seatFacing, spotsFor } from '../src/game/interactions';
+import { seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
 const item = (id: string): FurnitureItem => {
@@ -56,4 +57,30 @@ test('rotated swing keeps separate seats and rotated toilet approaches from the 
   assert.equal(spot.x, toilet.grid_x - 0.35);
   assert.equal(spot.y, toilet.grid_y);
   assert.ok(spot.approach.every((p) => p.x < toilet.grid_x));
+});
+
+test('visual seats lie on the theater cushions and follow artwork transforms', () => {
+  const sofa = item('v6_theater_2_back');
+  const art = { x: 200, y: 100, width: 200, height: 100, angle: 0, flipX: false, directional: false };
+  const left = seatSurfacePosition(sofa, art, 0, 3, 'down');
+  const right = seatSurfacePosition(sofa, art, 2, 3, 'down');
+  assert.deepEqual(left, { x: 176, y: 90 });
+  assert.deepEqual(right, { x: 256, y: 90 });
+  const mirrored = seatSurfacePosition(sofa, { ...art, flipX: true }, 0, 3, 'down');
+  assert.deepEqual(mirrored, { x: 224, y: 90 });
+  const rotated = seatSurfacePosition(sofa, { ...art, angle: 90 }, 0, 3, 'left');
+  assert.ok(Math.abs(rotated.x - 210) < 1e-9);
+  assert.ok(Math.abs(rotated.y - 76) < 1e-9);
+});
+
+test('single seats and side-view sofas use their artwork rather than grid coordinates', () => {
+  const art = { x: 300, y: 400, width: 120, height: 80, angle: 0, flipX: false, directional: false };
+  const toilet = item('v6_bathroom_1_');
+  assert.deepEqual(seatSurfacePosition(toilet, art, 0, 1, 'down'), { x: 300, y: 408 });
+  const sofa = item('v6_living_0_');
+  const sideArt = { ...art, directional: true };
+  const first = seatSurfacePosition(sofa, sideArt, 0, 3, 'right');
+  const last = seatSurfacePosition(sofa, sideArt, 2, 3, 'right');
+  assert.equal(first.x, last.x);
+  assert.ok(first.y < last.y);
 });

@@ -14,10 +14,10 @@ import {
   RoomId,
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
-import { avatarRenderKey, isDefaultLook, renderStyledSprite, whoFromConfig } from './avatarRenderer';
+import { avatarRenderKey, isDefaultLook, renderSeatedFront, renderStyledSprite, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { bedAnchors, diningSeatDepth } from './spatial';
+import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
 import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
@@ -1359,6 +1359,23 @@ export class HouseScene extends Phaser.Scene {
     return true;
   }
 
+  private applySeatedFrontTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig) {
+    const frame = `${whoFromConfig(cfg)}_down`;
+    const key = avatarRenderKey(cfg, `${frame}_seated`);
+    if (!this.textures.exists(key)) {
+      const sheet = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+      const [, , width, height] = SPRITE_ATLAS[frame];
+      const texture = this.textures.createCanvas(key, width + 24, height + 18);
+      if (!texture) throw new Error('Unable to create seated avatar texture');
+      const draw = () => {
+        renderSeatedFront(texture.getContext(), sheet, cfg, draw);
+        texture.refresh();
+      };
+      draw();
+    }
+    body.setTexture(key).setFlipX(false).setScale(0.43);
+  }
+
   /** standing still and facing a way, in the sheet art when there is some */
   private stand_(c: Phaser.GameObjects.Container, dir: Dir) {
     const body = c.list[0] as Phaser.GameObjects.Image;
@@ -1373,11 +1390,14 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
-    const to = { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    const seat = this.seatedFurniture(c, action);
+    const to = (seat && this.seatVisualPosition(c, action, seat, face ?? 'down'))
+      ?? { x: (x + 0.5) * T, y: (y + 0.5) * T };
     const moved = x !== c.getData('gx') || y !== c.getData('gy');
     const before = c.getData('action') as PlayerAction | undefined;
     // glide between tiles; anything further than two tiles (a late or first message) jumps
-    if (moved || (action !== 'walk' && action !== before)) {
+    if (moved || to.x !== c.getData('visualX') || to.y !== c.getData('visualY')
+      || (action !== 'walk' && action !== before)) {
       this.tweens.killTweensOf(c);
       const gap = Phaser.Math.Distance.Between(c.x, c.y, to.x, to.y);
       if (c.getData('gx') === undefined || gap > T * 2.5) c.setPosition(to.x, to.y);
@@ -1439,7 +1459,7 @@ export class HouseScene extends Phaser.Scene {
     // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
     const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
     if (nameLabel) {
-      nameLabel.setY(posed && (seatedDrink || [...SEATED, 'lie', 'eat'].includes(action)) ? -60 : 14);
+      nameLabel.setY(seat ? -80 : posed && (seatedDrink || [...SEATED, 'lie', 'eat'].includes(action)) ? -60 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2) : 0;
@@ -1460,10 +1480,14 @@ export class HouseScene extends Phaser.Scene {
     }
     body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
     if (action !== 'walk') body.x = 0;
-    c.setData({ dir, gx: x, gy: y, posedAt: this.time.now });
+    c.setData({ dir, gx: x, gy: y, visualX: to.x, visualY: to.y, posedAt: this.time.now });
     if (action !== 'lie') body.setOrigin(0.5, 1);
-    const seatedRead = action === 'read' && this.isFurnitureSeat(c);
-    this.applyBodyTexture(body, c.getData('cfg'), seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
+    if (seat && dir === 'down' && this.textures.exists('sprites')) {
+      this.applySeatedFrontTexture(body, c.getData('cfg'));
+    } else {
+      const seatedRead = action === 'read' && this.isFurnitureSeat(c);
+      this.applyBodyTexture(body, c.getData('cfg'), seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
+    }
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
   }
@@ -1617,6 +1641,38 @@ export class HouseScene extends Phaser.Scene {
   private isFurnitureSeat(c: Phaser.GameObjects.Container): boolean {
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
     return this.furniture.some((f) => f.id === id && SEATS.includes(f.item_type));
+  }
+
+  private seatedFurniture(c: Phaser.GameObjects.Container, action: PlayerAction): FurnitureItem | undefined {
+    if (!['sit', 'watch', 'read', 'eat', 'sip', 'toilet'].includes(action)) return;
+    const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+    return this.furniture.find((f) => f.id === id && (SEATS.includes(f.item_type) || f.item_type === 'toilet'));
+  }
+
+  private seatVisualPosition(c: Phaser.GameObjects.Container, action: PlayerAction, seat: FurnitureItem, face: Dir) {
+    const container = this.furnitureContainers.get(seat.id);
+    const art = container?.getByName('art');
+    if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
+    const slot = Number((c.getData('spot') as string).split('#')[1]) || 0;
+    const count = this.spots(action).filter((spot) => spot.item.id === seat.id).length || 1;
+    const originX = (0.5 - art.originX) * art.displayWidth;
+    const originY = (0.5 - art.originY) * art.displayHeight;
+    const cos = Math.cos(art.rotation), sin = Math.sin(art.rotation);
+    const surface = seatSurfacePosition(seat, {
+      x: container.x + art.x + originX * cos - originY * sin,
+      y: container.y + art.y + originX * sin + originY * cos,
+      width: art.displayWidth,
+      height: art.displayHeight,
+      angle: art.angle,
+      flipX: art.flipX,
+      directional: art.texture.key.startsWith('dir_'),
+    }, slot, count, face);
+    const cfg = c.getData('cfg') as AvatarConfig;
+    const [, , , height] = SPRITE_ATLAS[`${whoFromConfig(cfg)}_down`];
+    const hipOffset = face === 'down' && this.textures.exists('sprites')
+      ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
+      : face === 'up' ? 16 : -2;
+    return { x: surface.x, y: surface.y - hipOffset };
   }
 
   private diningMealTarget(c: Phaser.GameObjects.Container) {

@@ -175,6 +175,7 @@ export function renderStyledSprite(
           if (!isSkin && refs.some((r) => dist(c, r) < 42) && L > 38) {
             out = tint(targetHair, L, lum(refs[0]));
           }
+
         }
 
         // 2. Skin (face, neck, hands)
@@ -275,6 +276,56 @@ export function renderStyledSprite(
     ctx.fillStyle = cfg.hairColor || '#2e1a15';
     ctx.fillRect(Math.round(sw * 0.34), Math.round(sh * 0.39), Math.round(sw * 0.32), 6);
     ctx.fillRect(Math.round(sw * 0.39), Math.round(sh * 0.42), Math.round(sw * 0.22), 4);
+  }
+}
+
+/** Reuse the styled standing artwork to give front-facing sitters visible bent legs. */
+export function renderSeatedFront(
+  ctx: CanvasRenderingContext2D,
+  sheetImg: HTMLImageElement | HTMLCanvasElement,
+  cfg: AvatarConfig,
+  onAsyncReady?: () => void,
+): void {
+  const frame = `${whoFromConfig(cfg)}_down`;
+  const [, , width, height] = SPRITE_ATLAS[frame];
+  const source = document.createElement('canvas');
+  source.width = width;
+  source.height = height;
+  const sourceCtx = source.getContext('2d');
+  if (!sourceCtx) throw new Error('Unable to create seated avatar canvas');
+  renderStyledSprite(sourceCtx, sheetImg, frame, cfg, onAsyncReady);
+
+  const hip = Math.round(height * 0.69);
+  const shoe = Math.round(height * 0.87);
+  const legWidth = Math.round(width * 0.24);
+  const left = Math.round(width * 0.21);
+  const right = width - left - legWidth;
+  const padding = 12;
+  ctx.clearRect(0, 0, width + padding * 2, height + 18);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(source, 0, 0, width, hip, padding, 0, width, hip);
+  const armWidth = Math.round(width * 0.22);
+  const armTop = hip - 26;
+  ctx.clearRect(padding, armTop, armWidth, hip - armTop);
+  ctx.clearRect(padding + width - armWidth, armTop, armWidth, hip - armTop);
+  for (const [sourceX, side] of [[left, -1], [right, 1]]) {
+    const x = padding + sourceX + side * 7;
+    ctx.save();
+    ctx.translate(padding + sourceX + legWidth / 2, hip - 2);
+    ctx.rotate(-side * Math.PI / 6);
+    ctx.drawImage(source, sourceX, hip, legWidth, 14, -legWidth / 2, 0, legWidth + 2, 19);
+    ctx.restore();
+    ctx.drawImage(source, sourceX, shoe - 12, legWidth, 12, x, hip + 13, legWidth, 37);
+    ctx.drawImage(source, sourceX, shoe, legWidth, 8, x - 1, hip + 49, legWidth + 2, 9);
+  }
+  for (const side of [-1, 1]) {
+    const armX = side < 0 ? 0 : width - armWidth;
+    ctx.save();
+    ctx.translate(padding + armX + armWidth / 2, armTop);
+    ctx.rotate(side * 0.3);
+    ctx.drawImage(source, armX, armTop, armWidth, hip - armTop,
+      -armWidth / 2, 0, armWidth, hip - armTop + 7);
+    ctx.restore();
   }
 }
 

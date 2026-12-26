@@ -46,6 +46,45 @@ export interface InteractionAnchor {
   rank: number;
 }
 
+export interface SeatArtwork {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  angle: number;
+  flipX: boolean;
+  directional: boolean;
+}
+
+/** Cushion position in world pixels, measured against the actual furniture artwork. */
+export function seatSurfacePosition(
+  f: FurnitureItem,
+  art: SeatArtwork,
+  slot: number,
+  count: number,
+  face: Dir,
+): { x: number; y: number } {
+  const key = getCustomSpriteSpec(f)?.key;
+  const seatY = art.directional ? 0.62
+    : key === 'furn_theater_sectional_sofa' ? 0.4
+      : key === 'furn_deck_swing' ? 0.72
+        : f.item_type === 'toilet' ? 0.6 : 0.65;
+  const fraction = count > 1 ? Math.max(0, Math.min(1, slot / (count - 1))) : 0.5;
+  const sideView = art.directional && (face === 'left' || face === 'right');
+  let nx = count === 1 || sideView ? 0.5
+    : key === 'furn_theater_sectional_sofa' && !art.directional ? 0.38 + fraction * 0.4
+      : 0.28 + fraction * 0.44;
+  const ny = sideView && count > 1 ? 0.45 + fraction * 0.25 : seatY;
+  if (art.flipX) nx = 1 - nx;
+  const dx = (nx - 0.5) * art.width;
+  const dy = (ny - 0.5) * art.height;
+  const radians = art.angle * Math.PI / 180;
+  return {
+    x: art.x + dx * Math.cos(radians) - dy * Math.sin(radians),
+    y: art.y + dx * Math.sin(radians) + dy * Math.cos(radians),
+  };
+}
+
 export function characterDimensions(who: 'aj' | 'pat'): CharacterDimensions {
   const frame = who === 'aj' ? 'aj_down' : 'pat_down';
   const [, , originalWidth, originalHeight] = SPRITE_ATLAS[frame];
