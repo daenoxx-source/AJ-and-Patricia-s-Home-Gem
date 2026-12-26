@@ -22,13 +22,6 @@ const LABELS: Record<string, string> = {
 const EMOTES = ['wave', 'love', 'laugh', 'sad', 'cheer', 'clap', 'wow', 'shy', 'point', 'shrug', 'stretch', 'dance'];
 const TOGETHER = ['hug', 'hold', 'kiss', 'duet', 'cuddle'];
 
-/** three actions at a time; More steps through the rest */
-function paged(list: string[], page: number) {
-  const pages = Math.max(1, Math.ceil(list.length / 3));
-  const at = page % pages;
-  return { pages, at, visible: list.slice(at * 3, at * 3 + 3) };
-}
-
 type Tab = 'here' | 'emotes' | 'us' | 'move';
 
 const chip =
@@ -44,7 +37,6 @@ export function ActionPanel({
   onAction: (kind: string) => void;
 }) {
   const [tab, setTab] = useState<Tab | null>(null);
-  const [page, setPage] = useState(0);
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
 
   const items: Record<Tab, string[]> = {
@@ -55,8 +47,6 @@ export function ActionPanel({
   };
   const label = (kind: string) =>
     kind === 'gait' ? `Gait: ${gait}` : kind === 'floor' ? 'Sit floor' : LABELS[kind] ?? kind;
-
-  const { pages, at, visible } = paged(shown ? items[shown] : [], page);
 
   const tabs: [Tab | 'map', string][] = [
     ['here', 'Here'],
@@ -69,11 +59,11 @@ export function ActionPanel({
   return (
     <div className="ui-scale action-panel absolute top-16 right-3 z-30 flex items-start gap-1.5">
       {shown && (
-        <div className="action-flyout flex flex-col gap-1 w-[132px] overflow-y-auto overscroll-contain p-1.5 rounded-2xl bg-[#1e1b18]/80 border border-amber-400/30">
+        <div key={shown} className="action-flyout flex flex-col gap-1 w-[132px] overflow-y-auto overscroll-contain p-1.5 rounded-2xl bg-[#1e1b18]/80 border border-amber-400/30">
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>
           )}
-          {visible.map((kind) => (
+          {items[shown].map((kind) => (
             <button
               key={kind}
               type="button"
@@ -88,11 +78,6 @@ export function ActionPanel({
               {label(kind)}
             </button>
           ))}
-          {pages > 1 && (
-            <button type="button" className={`${chip} opacity-80`} onClick={() => setPage(at + 1)}>
-              More {at + 1}/{pages}
-            </button>
-          )}
         </div>
       )}
       <div className="action-tabs flex flex-col gap-1.5 w-[72px]">
@@ -106,7 +91,6 @@ export function ActionPanel({
               e.currentTarget.blur();
               if (id === 'map') return onAction('map');
               setTab(shown === id ? null : id);
-              setPage(0);
             }}
           >
             {name}
