@@ -20,7 +20,7 @@ import { avatarRenderKey, isDefaultLook, renderSeatedFront, renderStyledSprite, 
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
-import { eightViewIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
+import { eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
@@ -340,7 +340,7 @@ export class HouseScene extends Phaser.Scene {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
     for (const who of ['aj', 'patricia']) {
-      for (const pose of ['standing', 'seated']) {
+      for (const pose of ['standing', 'seated', 'walking']) {
         this.load.spritesheet(`eight_${who}_${pose}`, `avatars/${who}-${pose}.png`, {
           frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
         });
@@ -1585,6 +1585,15 @@ export class HouseScene extends Phaser.Scene {
 
   /** Applies the exact styled sprites.png texture (or cached customized canvas texture) matching the Lobby preview */
   private applyBodyTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): boolean {
+    const walkingFrame = action === 'walk' ? walkingFrameIndex(dir, step) : undefined;
+    if (walkingFrame !== undefined && this.canUseEightView(cfg, 'standing')) {
+      const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
+      const key = `eight_${who}_walking`;
+      if (this.textures.exists(key)) {
+        body.setTexture(key, walkingFrame).setFlipX(false).setScale(0.43);
+        return true;
+      }
+    }
     if (action === 'idle' && this.applyEightView(body, cfg, 'standing', { down: 0, right: 90, up: 180, left: 270 }[dir])) {
       return true;
     }
