@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { DEFAULT_FURNITURE } from '../data/defaultHouse';
 import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
@@ -14,6 +15,27 @@ export const DEFAULT_STATS: PlayerStats = {
 
 export function normalizePlayerCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
+}
+
+export function homeChannelName(roomCode: string, playerCode: string): string {
+  return `room:${encodeURIComponent(roomCode.trim())}:home:${normalizePlayerCode(playerCode)}`;
+}
+
+export function createDefaultProgress(
+  code: string,
+  spotifyUrl: string,
+): PlayerProgress & Required<Pick<PlayerProgress, 'gait' | 'petState' | 'furniture' | 'spotifyUrl' | 'bookProgress'>> {
+  const now = new Date().toISOString();
+  return {
+    code: normalizePlayerCode(code),
+    lastRoom: 'living',
+    gait: 'walk',
+    petState: { id: 'lucy', grid_x: 23, grid_y: 18, mood: 'happy', last_petted_at: now },
+    furniture: DEFAULT_FURNITURE.map((item) => ({ ...item })),
+    spotifyUrl,
+    bookProgress: { bookId: 'white-nights', chapterIndex: 0, pageIndex: 0, fontSize: 'md', updatedAt: now },
+    stats: { ...DEFAULT_STATS, lastSavedAt: now },
+  };
 }
 
 export function getSessionPlayerCode(): string {
@@ -102,7 +124,8 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
         .select('data')
         .eq('code', code)
         .maybeSingle();
-      if (!error && data?.data) {
+      if (error) throw error;
+      if (data?.data) {
         const remote = readSnapshot(data.data, code);
         if (remote) {
           const remoteTime = new Date(remote.stats?.lastSavedAt ?? 0).getTime();
@@ -118,8 +141,8 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
           }
         }
       }
-    } catch {
-      /* table may not exist yet — fall back to localStorage */
+    } catch (error) {
+      if (!local) throw error;
     }
   }
   if (local) setSessionPlayerCode(code);

@@ -2,7 +2,13 @@ import { strict as assert } from 'node:assert';
 import { mock, test } from 'node:test';
 import { supabase } from '../src/lib/supabaseClient';
 import { PlayerProgress } from '../src/types/game';
-import { loadLocalProgress, loadProgress, saveLocalProgress } from '../src/utils/playerProgress';
+import {
+  createDefaultProgress,
+  homeChannelName,
+  loadLocalProgress,
+  loadProgress,
+  saveLocalProgress,
+} from '../src/utils/playerProgress';
 
 class MemoryStorage {
   private values = new Map<string, string>();
@@ -85,5 +91,56 @@ test('legacy snapshots load their progress without importing their avatar', asyn
     assert.equal(storage.getItem('cozy-avatar'), '{"name":"Local"}');
   } finally {
     from.mock.restore();
+  }
+});
+
+test('home codes isolate realtime rooms and start with independent default snapshots', () => {
+  assert.equal(homeChannelName('ROOM', ' home-a '), homeChannelName('ROOM', 'HOME-A'));
+  assert.notEqual(homeChannelName('ROOM', 'HOME-A'), homeChannelName('ROOM', 'HOME-B'));
+  assert.notEqual(homeChannelName('ROOM:home:HOME-A', 'HOME-B'), homeChannelName('ROOM', 'HOME-A'));
+  assert.notEqual(homeChannelName('ROOM', 'HOME-A'), homeChannelName('OTHER', 'HOME-A'));
+
+  const first = createDefaultProgress('home-a', 'default music');
+  const second = createDefaultProgress('home-b', 'default music');
+  first.furniture.pop();
+  first.stats.timesPetted = 10;
+  first.bookProgress.pageIndex = 5;
+  assert.equal(second.furniture.length, first.furniture.length + 1);
+  assert.equal(second.stats.timesPetted, 0);
+  assert.equal(second.bookProgress.pageIndex, 0);
+});
+
+test('different home codes retain separate snapshots and an unavailable remote cannot create a new home', async () => {
+  const storage = new MemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  const remote = new Map<string, PlayerProgress>();
+  const from = mock.method(supabase, 'from', () => ({
+    upsert: ({ code, data }: { code: string; data: PlayerProgress }) => {
+      remote.set(code, structuredClone(data));
+      return Promise.resolve({ error: null });
+    },
+    select: () => ({ eq: (_field: string, code: string) => ({
+      maybeSingle: async () => ({ data: remote.has(code) ? { data: remote.get(code) } : null, error: null }),
+    }) }),
+  }) as never);
+  try {
+    assert.equal(saveLocalProgress({ ...snapshot('kitchen'), code: 'home-a' }), true);
+    assert.equal(saveLocalProgress({ ...snapshot('bedroom'), code: 'home-b' }), true);
+    assert.equal((await loadProgress('home-a'))?.lastRoom, 'kitchen');
+    assert.equal((await loadProgress('home-b'))?.lastRoom, 'bedroom');
+    assert.equal(await loadProgress('unused'), null);
+  } finally {
+    from.mock.restore();
+  }
+  const failure = mock.method(supabase, 'from', () => ({
+    select: () => ({ eq: () => ({
+      maybeSingle: async () => ({ data: null, error: new Error('offline') }),
+    }) }),
+  }) as never);
+  try {
+    await assert.rejects(loadProgress('not-cached'), /offline/);
+    assert.equal((await loadProgress('home-a'))?.lastRoom, 'kitchen');
+  } finally {
+    failure.mock.restore();
   }
 });

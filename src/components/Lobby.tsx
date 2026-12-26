@@ -16,6 +16,7 @@ interface LobbyProps {
   onLoadProgress: () => void;
   onSaveProgress: () => void;
   progressStatus: string;
+  homeReady: boolean;
   connectedPlayers: number;
   onEnterHouse: () => void;
 }
@@ -49,6 +50,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   onLoadProgress,
   onSaveProgress,
   progressStatus,
+  homeReady,
   connectedPlayers,
   onEnterHouse,
 }) => {
@@ -207,11 +209,11 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="relative z-10 flex items-end justify-end">
             <button
               onClick={onEnterHouse}
-              disabled={roomFull}
+              disabled={roomFull || !homeReady}
               className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold px-4 py-2.5 rounded-2xl shadow-lg transition disabled:opacity-50"
             >
               <DoorOpen className="w-4 h-4" />
-              {roomFull ? 'Room Full (3/3)' : 'Enter Door'}
+              {roomFull ? 'Room Full (3/3)' : !homeReady ? 'Load a home code first' : 'Enter Door'}
             </button>
           </div>
         </div>
@@ -376,11 +378,14 @@ export const Lobby: React.FC<LobbyProps> = ({
 
           <div className="space-y-1.5 pt-2 border-t border-amber-300/15">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-mono text-amber-300/90">Personal Code (Saves Progress)</span>
+              <span className="text-[11px] font-mono text-amber-300/90">Personal Home Code (Saves Progress)</span>
               {progressStatus && (
                 <span className="text-[10px] font-mono text-emerald-300">{progressStatus}</span>
               )}
             </div>
+            <p className="text-[10px] font-mono text-amber-200/70">
+              Share both the home code and room code to play in the same house.
+            </p>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -401,6 +406,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               <button
                 type="button"
                 onClick={onSaveProgress}
+                disabled={!homeReady}
                 className="px-3 py-2 rounded-xl text-xs font-mono bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 shrink-0"
               >
                 Save
@@ -420,10 +426,10 @@ export const Lobby: React.FC<LobbyProps> = ({
             />
             <button
               onClick={onEnterHouse}
-              disabled={roomFull}
+              disabled={roomFull || !homeReady}
               className="flex-1 bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold py-2.5 px-4 rounded-xl transition disabled:opacity-50"
             >
-              {roomFull ? 'Room Full (3/3)' : 'Enter Cozy House'}
+              {roomFull ? 'Room Full (3/3)' : !homeReady ? 'Load a home code first' : 'Enter Cozy House'}
             </button>
           </div>
         </div>

@@ -21,43 +21,6 @@ export interface Rect {
   height: number;
 }
 
-const BOOK_STORAGE_KEY = 'cozy-book-progress:white-nights';
-
-export function loadLocalBookProgress(): BookProgress {
-  try {
-    const raw = localStorage.getItem(BOOK_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as BookProgress;
-      if (parsed && typeof parsed.chapterIndex === 'number' && typeof parsed.pageIndex === 'number') {
-        return {
-          bookId: 'white-nights',
-          chapterIndex: Math.max(0, parsed.chapterIndex),
-          pageIndex: Math.max(0, parsed.pageIndex),
-          fontSize: parsed.fontSize ?? 'md',
-          updatedAt: parsed.updatedAt ?? new Date().toISOString(),
-        };
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  return {
-    bookId: 'white-nights',
-    chapterIndex: 0,
-    pageIndex: 0,
-    fontSize: 'md',
-    updatedAt: new Date().toISOString(),
-  };
-}
-
-export function saveLocalBookProgress(progress: BookProgress): void {
-  try {
-    localStorage.setItem(BOOK_STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    /* ignore */
-  }
-}
-
 /**
  * Paginate paragraphs into readable pages using a target character count
  * that scales with font size so pages fit cleanly inside the open book.
@@ -179,7 +142,6 @@ export const BookReader: React.FC<BookReaderProps> = ({
       fontSize: nextFont,
       updatedAt: new Date().toISOString(),
     };
-    saveLocalBookProgress(next);
     onChangeProgress(next);
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 900);

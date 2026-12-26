@@ -35,7 +35,7 @@ import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
-import { BookReader, loadLocalBookProgress, Rect, saveLocalBookProgress } from './components/BookReader';
+import { BookReader, Rect } from './components/BookReader';
 import {
   createTableGamesSession,
   TableGamePlayer,
@@ -50,9 +50,9 @@ import { MediaState, TheaterCallControls } from './components/TheaterCallControl
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import {
-  DEFAULT_STATS,
+  createDefaultProgress,
   getSessionPlayerCode,
-  loadLocalProgress,
+  homeChannelName,
   loadProgress,
   normalizePlayerCode,
   saveLocalProgress,
@@ -94,65 +94,21 @@ export default function App() {
     }
   }, [avatar]);
 
-  const [furniture, setFurniture] = useState<FurnitureItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('cozy-furniture-v7');
-      if (saved) {
-        const parsed = JSON.parse(saved) as FurnitureItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const out = [...parsed];
-          // Ensure Lucy's bowls and balcony telescope exist even on older saved layouts
-          for (const extraId of ['v6_living_21_bowls', 'v6_living_22_telescope']) {
-            if (!out.some((f) => f.id === extraId || (extraId.includes('bowls') && f.item_type === 'bowls') || (extraId.includes('telescope') && f.item_type === 'telescope'))) {
-              const def = DEFAULT_FURNITURE.find((d) => d.id === extraId);
-              if (def) out.push({ ...def });
-            }
-          }
-          return out;
-        }
-      }
-    } catch {
-      /* ignore corrupted storage */
-    }
-    return DEFAULT_FURNITURE.map((f) => ({ ...f }));
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem('cozy-furniture-v7', JSON.stringify(furniture));
-    } catch {
-      /* storage unavailable */
-    }
-  }, [furniture]);
-
   const [playerCode, setPlayerCode] = useState<string>(() => getSessionPlayerCode());
+  const [initialProgress] = useState(() => createDefaultProgress(playerCode, DEFAULT_SPOTIFY_URL));
+  const [furniture, setFurniture] = useState<FurnitureItem[]>(() => initialProgress.furniture);
   const [readyPlayerCode, setReadyPlayerCode] = useState('');
+  const loadedHomeRef = useRef('');
   const progressLoadRequestRef = useRef(0);
   const autoLoadTimerRef = useRef<number | undefined>(undefined);
   const [progressStatus, setProgressStatus] = useState('');
-  const [stats, setStats] = useState<PlayerStats>(() => {
-    const saved = loadLocalProgress(getSessionPlayerCode());
-    return saved?.stats ?? DEFAULT_STATS;
-  });
-  const savedPosRef = useRef<{ x: number; y: number; face: Dir } | undefined>(
-    loadLocalProgress(getSessionPlayerCode())?.position
-  );
+  const [stats, setStats] = useState<PlayerStats>(() => initialProgress.stats);
+  const savedPosRef = useRef<{ x: number; y: number; face: Dir } | undefined>(undefined);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
-  const [spotifyUrl, setSpotifyUrl] = useState<string>(
-    () => loadLocalProgress(getSessionPlayerCode())?.spotifyUrl ?? DEFAULT_SPOTIFY_URL
-  );
+  const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
 
-  const [petState, setPetState] = useState<PetState>(() => {
-    const saved = loadLocalProgress(getSessionPlayerCode());
-    if (saved?.petState) return saved.petState;
-    return {
-      id: 'lucy',
-      grid_x: 23,
-      grid_y: 18,
-      mood: 'happy',
-      last_petted_at: new Date().toISOString(),
-    };
-  });
+  const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
 
   const [view, setView] = useViewSettings();
   const [buildMode, setBuildMode] = useState(false);
@@ -177,7 +133,7 @@ export default function App() {
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
-  const [bookProgress, setBookProgress] = useState<BookProgress>(() => loadLocalBookProgress());
+  const [bookProgress, setBookProgress] = useState<BookProgress>(() => initialProgress.bookProgress);
   const [gamesOpen, setGamesOpen] = useState(false);
   const [tableGamesSession, setTableGamesSession] = useState<TableGamesSession | null>(null);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
@@ -334,57 +290,20 @@ export default function App() {
   };
   openTableGamesRef.current = openTableGames;
 
-  // Supabase presence + furniture
+  const activeHomeCode = readyPlayerCode === normalizePlayerCode(playerCode) ? readyPlayerCode : '';
+
+  // Supabase presence and house updates are scoped to both the room and home.
   useEffect(() => {
-    if (!isSupabaseConfigured) return;
-
-    const hasLocalLayout = (() => {
-      try {
-        return !!localStorage.getItem('cozy-furniture-v7');
-      } catch {
-        return false;
-      }
-    })();
-
-    if (!hasLocalLayout) {
-      supabase
-        .from('house_furniture')
-        .select('*')
-        .then(({ data }) => {
-          if (data && data.length > 0) {
-            setFurniture((prev) => {
-              const byId = new Map(prev.map((f) => [f.id, f]));
-              for (const row of data as {
-                id: string;
-                grid_x: number;
-                grid_y: number;
-                rotation: number;
-                room?: RoomId;
-              }[]) {
-                const cur = byId.get(row.id);
-                if (cur) {
-                  byId.set(row.id, {
-                    ...cur,
-                    grid_x: row.grid_x,
-                    grid_y: row.grid_y,
-                    rotation: row.rotation,
-                    room: row.room ?? cur.room,
-                  });
-                }
-              }
-              return [...byId.values()];
-            });
-          }
-        });
-    }
+    if (!isSupabaseConfigured || !activeHomeCode) return;
 
     let retryTimer = 0;
-    const channel = supabase.channel(`room:${roomCode.trim()}`, {
+    const channel = supabase.channel(homeChannelName(roomCode, activeHomeCode), {
       config: { presence: { key: myPeerId } },
     });
 
     channel
       .on('presence', { event: 'sync' }, () => {
+        if (channelRef.current !== channel) return;
         const state = channel.presenceState();
         const others: (PlayerPresenceState & { joinedAt?: number })[] = [];
         Object.entries(state).forEach(([key, metas]) => {
@@ -409,7 +328,7 @@ export default function App() {
         }
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
-        if (!payload?.peerId || payload.peerId === myPeerId) return;
+        if (channelRef.current !== channel || !payload?.peerId || payload.peerId === myPeerId) return;
         const {
           peerId,
           grid_x,
@@ -447,7 +366,7 @@ export default function App() {
         showPlayers();
       })
       .on('broadcast', { event: 'table_games_open' }, ({ payload }) => {
-        if (!canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
+        if (channelRef.current !== channel || !canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
         const session = payload.session as TableGamesSession;
         tableGamesSessionRef.current = session;
         setTableGamesSession(session);
@@ -455,18 +374,18 @@ export default function App() {
         setGamesOpen(true);
       })
       .on('broadcast', { event: 'table_games_state' }, ({ payload }) => {
-        if (!canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
+        if (channelRef.current !== channel || !canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
         const session = payload.session as TableGamesSession;
         tableGamesSessionRef.current = session;
         setTableGamesSession(session);
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
-        if (payload?.peerId !== myPeerId && payload?.text) {
+        if (channelRef.current === channel && payload?.peerId !== myPeerId && payload?.text) {
           sceneRef.current?.setBubble(payload.text, payload.peerId);
         }
       })
       .on('broadcast', { event: 'furniture' }, ({ payload }) => {
-        if (payload?.item) {
+        if (channelRef.current === channel && payload?.item) {
           const incoming = payload.item as FurnitureItem;
           setFurniture((prev) =>
             prev.some((f) => f.id === incoming.id)
@@ -476,24 +395,25 @@ export default function App() {
         }
       })
       .on('broadcast', { event: 'furniture_delete' }, ({ payload }) => {
-        if (payload?.id) {
+        if (channelRef.current === channel && payload?.id) {
           setFurniture((prev) => prev.filter((f) => f.id !== payload.id));
         }
       })
       .on('broadcast', { event: 'furniture_reset' }, () => {
+        if (channelRef.current !== channel) return;
         setFurniture(DEFAULT_FURNITURE.map((f) => ({ ...f })));
       })
       .on('broadcast', { event: 'move' }, ({ payload }) => {
-        if (payload?.kind) sceneRef.current?.emote(payload.kind, payload.peerId);
+        if (channelRef.current === channel && payload?.kind) sceneRef.current?.emote(payload.kind, payload.peerId);
       })
       .on('broadcast', { event: 'act' }, ({ payload }) => {
-        if (payload?.kind && payload.to === myPeerId) sceneRef.current?.joinCouple(payload.kind, payload.side);
+        if (channelRef.current === channel && payload?.kind && payload.to === myPeerId) sceneRef.current?.joinCouple(payload.kind, payload.side);
       })
       .on('broadcast', { event: 'lucy' }, ({ payload }) => {
-        if (payload?.lucy) sceneRef.current?.applyLucy(payload.lucy);
+        if (channelRef.current === channel && payload?.lucy) sceneRef.current?.applyLucy(payload.lucy);
       })
   .on('broadcast', { event: 'media' }, ({ payload }) => {
-  if (!payload?.peerId || payload.peerId === myPeerId) return;
+  if (channelRef.current !== channel || !payload?.peerId || payload.peerId === myPeerId) return;
 
   if (!rosterRef.current.some((p) => p.peerId === payload.peerId)) {
     return;
@@ -509,7 +429,7 @@ export default function App() {
   });
 })
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
-        if (payload?.pet) {
+        if (channelRef.current === channel && payload?.pet) {
           setPetState(payload.pet);
           sceneRef.current?.setPetState(payload.pet);
           sceneRef.current?.showLucyLove();
@@ -540,7 +460,7 @@ export default function App() {
       setRemotePlayers([]);
       void supabase.removeChannel(channel);
     };
-  }, [roomCode, myPeerId, retry]);
+  }, [roomCode, activeHomeCode, myPeerId, retry]);
 
   // Join the player list on entering the house, leave it on returning to the lobby
   useEffect(() => {
@@ -643,9 +563,6 @@ export default function App() {
           event: 'pet',
           payload: { pet: updated },
         });
-        if (isSupabaseConfigured) {
-          void supabase.from('pet_state').upsert(updated);
-        }
       },
       onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase) => {
         selfRef.current = {
@@ -676,17 +593,6 @@ export default function App() {
           event: 'furniture',
           payload: { item: updatedItem },
         });
-        if (isSupabaseConfigured) {
-          void supabase.from('house_furniture').upsert({
-            id: updatedItem.id,
-            room: updatedItem.room,
-            item_type: updatedItem.item_type,
-            grid_x: Math.round(updatedItem.grid_x),
-            grid_y: Math.round(updatedItem.grid_y),
-            rotation: Math.round(updatedItem.rotation),
-            updated_at: new Date().toISOString(),
-          });
-        }
       },
       onRoomChange: (room) => setCurrentRoom(room),
     });
@@ -695,6 +601,7 @@ export default function App() {
     scene.setAvatarConfig(avatar);
     scene.setGait(gait);
     scene.setFurniture(furniture);
+    scene.setPetState(petState);
     scene.setSnapMode(snapMode);
     scene.setShowGrid(showGrid);
     scene.updateRemotePlayers(remotePlayers.slice(0, MAX_PLAYERS - 1));
@@ -790,9 +697,11 @@ export default function App() {
   }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
 
   const handlePlayerCodeChange = (code: string) => {
+    const saveFailed = readyPlayerCode !== '' && normalizePlayerCode(code) !== readyPlayerCode
+      && !saveLocalProgress(buildProgressSnapshot());
     progressLoadRequestRef.current += 1;
     setReadyPlayerCode('');
-    setProgressStatus('');
+    setProgressStatus(saveFailed ? 'Could not save the previous home' : '');
     setPlayerCode(code);
   };
 
@@ -800,6 +709,10 @@ export default function App() {
     const code = normalizePlayerCode(playerCode);
     if (!code) {
       setProgressStatus('Enter a code first');
+      return;
+    }
+    if (readyPlayerCode !== code) {
+      setProgressStatus('Load this code before saving');
       return;
     }
     const ok = saveLocalProgress(buildProgressSnapshot());
@@ -818,29 +731,48 @@ export default function App() {
       return;
     }
     const requestId = ++progressLoadRequestRef.current;
+    setReadyPlayerCode('');
     setProgressStatus('Loading…');
-    const loaded = await loadProgress(code);
-    if (requestId !== progressLoadRequestRef.current) return;
-    if (!loaded) {
-      setReadyPlayerCode(code);
-      setProgressStatus('No save found');
-      window.setTimeout(() => setProgressStatus(''), 3000);
+    let loaded: PlayerProgress | null;
+    try {
+      loaded = await loadProgress(code);
+    } catch {
+      if (requestId === progressLoadRequestRef.current) {
+        setProgressStatus('Could not load progress. Try again.');
+      }
       return;
     }
-    setReadyPlayerCode(code);
-    setPlayerCode(loaded.code);
-    setCurrentRoom(loaded.lastRoom);
-    if (loaded.gait) setGait(loaded.gait);
-    if (loaded.petState) setPetState(loaded.petState);
-    if (loaded.furniture) setFurniture(loaded.furniture);
-    if (loaded.spotifyUrl !== undefined) setSpotifyUrl(loaded.spotifyUrl);
-    if (loaded.bookProgress) {
-      setBookProgress(loaded.bookProgress);
-      saveLocalBookProgress(loaded.bookProgress);
+    if (requestId !== progressLoadRequestRef.current) return;
+    const defaults = createDefaultProgress(code, DEFAULT_SPOTIFY_URL);
+    const home = loaded ?? defaults;
+    if (loadedHomeRef.current !== code) {
+      gamesOpenRef.current = false;
+      setGamesOpen(false);
+      tableGamesSessionRef.current = null;
+      setTableGamesSession(null);
+      setPartnerMedia(null);
+      livesRef.current.clear();
+      loadedHomeRef.current = code;
     }
-    if (loaded.position) savedPosRef.current = loaded.position;
-    setStats(loaded.stats);
-    setProgressStatus(`Loaded (${loaded.stats.timesPetted} pets, ${loaded.stats.timesFed} feeds)`);
+    setPlayerCode(code);
+    setCurrentRoom(home.lastRoom);
+    setGait(home.gait ?? defaults.gait);
+    setPetState(home.petState ?? defaults.petState);
+    setFurniture(home.furniture ?? defaults.furniture);
+    setSpotifyUrl(home.spotifyUrl ?? defaults.spotifyUrl);
+    setBookProgress(home.bookProgress ?? defaults.bookProgress);
+    savedPosRef.current = home.position;
+    selfRef.current = {
+      ...selfRef.current,
+      grid_x: home.position?.x ?? 22,
+      grid_y: home.position?.y ?? 20,
+      face: home.position?.face ?? 'down',
+      gait: home.gait ?? defaults.gait,
+    };
+    setStats(home.stats);
+    setSelectedBuildItem(null);
+    setReadyPlayerCode(code);
+    setProgressStatus(loaded ? `Loaded (${home.stats.timesPetted} pets, ${home.stats.timesFed} feeds)` : 'New home');
     window.setTimeout(() => setProgressStatus(''), 4000);
   };
 
@@ -856,7 +788,7 @@ export default function App() {
       window.clearTimeout(timer);
       if (autoLoadTimerRef.current === timer) autoLoadTimerRef.current = undefined;
     };
-  }, [playerCode, readyPlayerCode]);
+  }, [playerCode]);
 
   const commitFurnitureUpdate = (updated: FurnitureItem) => {
     setFurniture((prev) =>
@@ -870,17 +802,6 @@ export default function App() {
       event: 'furniture',
       payload: { item: updated },
     });
-    if (isSupabaseConfigured) {
-      void supabase.from('house_furniture').upsert({
-        id: updated.id,
-        room: updated.room,
-        item_type: updated.item_type,
-        grid_x: Math.round(updated.grid_x),
-        grid_y: Math.round(updated.grid_y),
-        rotation: Math.round(updated.rotation),
-        updated_at: new Date().toISOString(),
-      });
-    }
   };
 
   const duplicateSelected = () => {
@@ -922,11 +843,6 @@ export default function App() {
     setFurniture(defaults);
     setSelectedBuildItem(null);
     sceneRef.current?.selectBuildItem(null);
-    try {
-      localStorage.removeItem('cozy-furniture-v7');
-    } catch {
-      /* ignore */
-    }
     channelRef.current?.send({
       type: 'broadcast',
       event: 'furniture_reset',
@@ -1063,8 +979,9 @@ export default function App() {
         onLoadProgress={() => void handleLoadProgress()}
         onSaveProgress={handleSaveProgress}
         progressStatus={progressStatus}
+        homeReady={Boolean(activeHomeCode)}
         connectedPlayers={remotePlayers.length}
-        onEnterHouse={() => setInHouse(true)}
+        onEnterHouse={() => { if (activeHomeCode) setInHouse(true); }}
       />
     );
   }
