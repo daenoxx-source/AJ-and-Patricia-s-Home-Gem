@@ -30,6 +30,7 @@ export const DIRECTIONAL_SETS: Record<string, DirectionalSpriteSet> = {
   armchair: makeSet('armchair'),
   bed: makeSet('bed'),
   wardrobe: makeSet('wardrobe'),
+  telescope: makeSet('telescope'),
 };
 
 /** Flat list for Phaser preloading */
@@ -49,6 +50,7 @@ const KEY_TO_SET: Record<string, string> = {
   storage_armchair: 'armchair',
   storage_bed: 'bed',
   storage_wardrobe: 'wardrobe',
+  storage_telescope: 'telescope',
   // Room custom sprites
   furn_theater_sectional_sofa: 'sofa_red',
   furn_living_sofa: 'sofa_pink',

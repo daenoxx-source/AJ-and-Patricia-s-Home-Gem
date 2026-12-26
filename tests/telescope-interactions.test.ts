@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
+import { getDirectionalOverride } from '../src/data/directionalSprites';
 
 test('telescope has one shared reservation and reachable approaches facing the instrument', () => {
   const telescope = DEFAULT_FURNITURE.find((item) => item.item_type === 'telescope');
@@ -17,4 +18,20 @@ test('telescope has one shared reservation and reachable approaches facing the i
   const choice = pickSpot(spots, { x: 29, y: 16 }, 'living', DEFAULT_FURNITURE, []);
   assert.notEqual(typeof choice, 'string');
   assert.equal(pickSpot(spots, { x: 29, y: 16 }, 'living', DEFAULT_FURNITURE, [{ spot: spots[0].id }]), 'taken');
+});
+
+test('the telescope uses its matching eyepiece side when rotated or flipped', () => {
+  const telescope = DEFAULT_FURNITURE.find((item) => item.item_type === 'telescope');
+  assert.ok(telescope);
+  for (const [rotation, flipX, eyeOnLeft] of [
+    [0, false, true], [90, false, false], [180, false, false],
+    [270, false, true], [0, true, false], [90, true, true],
+  ] as const) {
+    const item = { ...telescope, grid_x: 20, grid_y: 18, rotation, flipX };
+    const spots = spotsFor('stargaze', [item]);
+    assert.ok(spots.some((spot) => spot.rank === 0));
+    assert.ok(spots.filter((spot) => spot.rank === 0).every((spot) => eyeOnLeft
+      ? spot.x < item.grid_x : spot.x > item.grid_x));
+    if (rotation !== 0) assert.ok(getDirectionalOverride('storage_telescope', rotation));
+  }
 });

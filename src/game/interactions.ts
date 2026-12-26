@@ -251,8 +251,11 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
       }
     } else if (kind === 'stargaze') {
+      const direction = rotationToFacing(f.rotation);
+      const eyepieceOnLeft = (direction === 'front' || direction === 'left') !== !!f.flipX;
       for (const p of approach) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: p.x < f.grid_x ? 0 : 1 });
+        const besideEyepiece = eyepieceOnLeft ? p.x < f.grid_x : p.x >= f.grid_x + w;
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: besideEyepiece ? 0 : 1 });
       }
     } else {
       // standing beside it, one spot per free tile, facing straight toward the item center
