@@ -572,7 +572,7 @@ export default function App() {
         if (isMusicPlayer(item)) {
           setSpotifyOpen(true);
           setSpotifyMinimized(false);
-          scene.doAction('listen');
+          scene.doAction('listen', item.id);
           void channelRef.current?.send({
             type: 'broadcast',
             event: 'spotify',
@@ -583,13 +583,13 @@ export default function App() {
         if (item.item_type === 'coffee_table' && item.room === 'living') {
           if (canUseGamesAndCalls) {
             openTableGamesRef.current();
-            scene.doAction('game');
+            scene.doAction('game', item.id);
           }
           return;
         }
         if (item.item_type === 'bookshelf_classics') {
           if (item.room === 'library') {
-            scene.doAction('read');
+            scene.doAction('read', item.id);
           } else {
             setBookQuoteIndex((prev) => ((prev ?? -1) + 1) % CLASSIC_BOOK_QUOTES.length);
           }
@@ -997,7 +997,7 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
   };
 
-  const act = (kind: string) => {
+  const act = (kind: string, furnitureId?: string) => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (kind === 'getup') scene.getUp();
@@ -1011,7 +1011,7 @@ export default function App() {
     } else if (kind === 'listen') {
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
-      scene.doAction('listen');
+      scene.doAction('listen', furnitureId);
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'spotify',
@@ -1020,7 +1020,7 @@ export default function App() {
     } else if (kind === 'game') {
       if (!canUseGamesAndCalls) return;
       openTableGames();
-      if (scene.doAction('game')) {
+      if (scene.doAction('game', furnitureId)) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
       }
     } else if (kind === 'gait') {
@@ -1031,7 +1031,7 @@ export default function App() {
       scene.setGait(next);
       sendState();
     } else if (kind === 'floor' || ACTIVITIES.some((a) => a[0] === kind) || COUPLE.includes(kind as PlayerAction)) {
-      if (scene.doAction(kind as PlayerAction)) {
+      if (scene.doAction(kind as PlayerAction, furnitureId)) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
       }
     } else move(kind);
@@ -1078,6 +1078,13 @@ export default function App() {
 
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
+  const menuActivities = actionMenu
+    ? ACTIVITIES.filter(([kind, , types]) =>
+        types.includes(actionMenu.item.item_type)
+        && (kind !== 'listen' || isMusicPlayer(actionMenu.item))
+        && (kind !== 'game' || (!isMusicPlayer(actionMenu.item) && canUseGamesAndCalls))
+      )
+    : [];
   const actionContext = canUseGamesAndCalls
     ? context
     : {
@@ -1189,7 +1196,7 @@ export default function App() {
         ))}
       </div>
 
-      {actionMenu?.item.item_type === 'cinema_screen' && (
+      {actionMenu && (
         <div
           className="absolute z-30 bg-[#1e1b18]/95 border border-amber-400/40 rounded-xl p-2 shadow-xl min-w-[140px]"
           style={{
@@ -1205,18 +1212,20 @@ export default function App() {
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
-          {actionMenu.item.item_type === 'cinema_screen' && (
+          {menuActivities.map(([kind, label]) => (
             <button
+              key={kind}
               type="button"
-              className="w-full text-left text-xs font-mono px-2 py-1.5 rounded-lg bg-purple-600 text-white hover:bg-purple-500"
+              className="w-full text-left text-xs font-mono px-2 py-1.5 rounded-lg text-amber-100 hover:bg-amber-400/20"
               onClick={() => {
-                setShowTheater(true);
+                act(kind, actionMenu.item.id);
                 setActionMenu(null);
               }}
             >
-              Open Theater &amp; Share
+              {label}
             </button>
-          )}
+          ))}
+          {!menuActivities.length && <p className="px-2 py-1 text-xs text-amber-200/70">No actions available</p>}
         </div>
       )}
 

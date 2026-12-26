@@ -988,7 +988,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   /** walk to the right piece of furniture and use it */
-  public doAction(kind: PlayerAction): boolean {
+  public doAction(kind: PlayerAction, furnitureId?: string): boolean {
     if (this.cinema) return false;
     if (kind === 'floor') {
       this.stand();
@@ -999,7 +999,8 @@ export class HouseScene extends Phaser.Scene {
     if (COUPLE.includes(kind)) return this.startCouple(kind);
     this.stand();
     this.cancelGoal();
-    const choice = pickSpot(this.spots(kind), this.localPos, this.lastRoom, this.furniture, this.remotes);
+    const spots = this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
+    const choice = pickSpot(spots, this.localPos, this.lastRoom, this.furniture, this.remotes);
     if (typeof choice === 'string') {
       this.say(choice === 'taken' ? "That spot is taken" : choice === 'unreachable' ? "I can't get there" : "Nothing for that here");
       return false;
@@ -1009,7 +1010,7 @@ export class HouseScene extends Phaser.Scene {
       // the partner may have taken it, or it may have moved, while we walked
       if (isTaken(spot, this.remotes)) {
         this.localAction = 'idle';
-        if (!this.doAction(kind)) this.report();
+        if (!this.doAction(kind, furnitureId)) this.report();
         return;
       }
       this.settle(kind, spot.x, spot.y, spot.face, spot.id, stand);
@@ -1281,7 +1282,8 @@ export class HouseScene extends Phaser.Scene {
     const key = avatarRenderKey(cfg, frameName);
     if (!this.textures.exists(key)) {
       const sheetImg = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-      const tex = this.textures.createCanvas(key, 102, 154);
+      const [, , width, height] = SPRITE_ATLAS[frameName];
+      const tex = this.textures.createCanvas(key, width, height);
       if (tex) {
         const ctx = tex.getContext();
         const draw = () => {
@@ -1385,8 +1387,8 @@ export class HouseScene extends Phaser.Scene {
     if (!this.textures.exists('sprites')) return undefined;
     const who = whoFromConfig(cfg);
     if (action === 'lie' || action === 'nap') return `${who}_sleep`;
-    if (action === 'read') return `${who}_read`;
-    if (action === 'sip') return `${who}_mug`;
+    if (action === 'read' && dir === 'down') return `${who}_read`;
+    if (action === 'sip' && dir === 'down') return `${who}_mug`;
     if (action === 'pet' || action === 'feed') {
       if (dir === 'left') return `${who}_crouchleft`;
       if (dir === 'right') return `${who}_crouchright`;
@@ -1554,15 +1556,26 @@ export class HouseScene extends Phaser.Scene {
     const inUse = this.spotId.split(/[#@]/)[0];
     const before = this.furniture.find((f) => f.id === inUse);
     const after = items.find((f) => f.id === inUse);
+    const changed = (a: FurnitureItem, b: FurnitureItem) =>
+      a.grid_x !== b.grid_x || a.grid_y !== b.grid_y || a.rotation !== b.rotation
+      || a.scale !== b.scale || a.w !== b.w || a.h !== b.h || a.flipX !== b.flipX
+      || a.spriteKey !== b.spriteKey || a.item_type !== b.item_type || a.room !== b.room;
+    const previous = new Map(this.furniture.map((f) => [f.id, f]));
+    const layoutChanged = previous.size !== items.length || items.some((f) => {
+      const old = previous.get(f.id);
+      return !old || changed(old, f);
+    });
     this.furniture = items.map((f) => ({ ...f }));
     this.spotCache.clear();
     // a walk planned around the old layout may now be wrong
-    if (this.goal) {
+    if (layoutChanged && this.goal) {
       this.cancelGoal();
       this.localAction = 'idle';
+      this.syncPlayerPosition();
+      this.report();
     }
     // our seat was moved from under us
-    if (before && (before.grid_x !== after?.grid_x || before.grid_y !== after?.grid_y)) {
+    if (before && (!after || changed(before, after))) {
       const free = makeWalkable(this.furniture);
       if (this.standPos && !free(this.standPos.x, this.standPos.y)) this.standPos = this.freeTileNear(this.standPos);
       this.stand();
@@ -2036,8 +2049,10 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private isWalkable = (x: number, y: number): boolean =>
-    this.inWalkableBounds(x, y)
-    && !this.isCellOccupied(x, y)
+    this.inWalkableBounds(x, y) && !this.isCellOccupied(x, y);
+
+  private isPlayerWalkable = (x: number, y: number): boolean =>
+    this.isWalkable(x, y)
     && !this.remotes.some((p) => Math.round(p.grid_x) === x && Math.round(p.grid_y) === y)
     && (Math.round(this.lucyPos.x) !== x || Math.round(this.lucyPos.y) !== y);
 
@@ -2715,6 +2730,16 @@ export class HouseScene extends Phaser.Scene {
     this.moveTimer = 0;
 
     const next = this.localPath.shift()!;
+    if (!makeWalkable(this.furniture)(next.x, next.y)
+      || this.remotes.some((p) => Math.round(p.grid_x) === next.x && Math.round(p.grid_y) === next.y)
+      || (Math.round(this.lucyPos.x) === next.x && Math.round(this.lucyPos.y) === next.y)) {
+      this.cancelGoal();
+      this.localAction = 'idle';
+      this.syncPlayerPosition();
+      this.report();
+      this.say('The path is blocked');
+      return;
+    }
     this.face = toward(this.localPos, next);
     this.localPos = next;
     this.localAction = this.localPath.length || this.goal ? 'walk' : 'idle';
@@ -2755,7 +2780,7 @@ export class HouseScene extends Phaser.Scene {
     const ny = this.localPos.y + dy;
     const nextDir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy < 0 ? 'up' : 'down';
     this.face = nextDir;
-    if (!this.isWalkable(nx, ny)) {
+    if (!this.isPlayerWalkable(nx, ny)) {
       this.syncPlayerPosition();
       return;
     }

@@ -156,6 +156,7 @@ export function animate(
         hand(8, -10);
         break;
       }
+      if (towardViewer) break;
       const ox = dirX * 8;
       px(0x3f6b8a, ox - 9, -11, 18, 10);
       px(0xf4ead2, ox - 7, -9, 6, 7);
@@ -352,6 +353,7 @@ export function animate(
         hand(6, step(1000) ? -18 : -8);
         break;
       }
+      if (towardViewer) break;
       const up = step(1100);
       const y = up ? -18 : -6;
       const ox = dirX * 6 + 3;
