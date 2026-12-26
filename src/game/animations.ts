@@ -196,9 +196,13 @@ export function animate(
       }
       break;
     }
-    case 'bathe': {
-      // Water bubbles & duck without hiding the character sprite behind a giant box
+    case 'bathe':
+    case 'shower': {
+      // Bubble effects accompany the seated bath pose without obscuring it.
       const s = t / 1000;
+      const scrub = Math.sin(t / 260) * 2;
+      hand(-10 + scrub, -9);
+      hand(6 - scrub, -9);
       for (let i = 0; i < 6; i++) {
         px(0xffffff, -18 + i * 7, -4 + ((i + step(500)) % 2) * 2, 5, 4, 0.85);
       }
@@ -211,38 +215,39 @@ export function animate(
       }
       break;
     }
-    case 'shower': {
-      // Falling water drops & rising steam
-      for (let i = 0; i < 7; i++) {
-        px(0x8cc7d8, -12 + i * 4, -44 + ((t / 8 + i * 17) % 34), 2, 5, 0.8);
+    case 'relax': {
+      body.y = 10 + Math.sin(t / 900) * scaleY;
+      for (let i = 0; i < 4; i++) {
+        const p = (t / 1800 + i / 4) % 1;
+        px(0xbfe6f2, -12 + i * 8, -12 - p * 14, 3, 3, 1 - p);
       }
-      rise(0xffffff, 5, 0, -14, 4, 28, 30);
       break;
     }
     case 'toilet':
-    case 'poop': {
-      body.y = 10 - 2 * scaleY + (step(700) ? 0.5 * scaleY : 0);
-      if (t % 4200 > 3400) rise(0x8cc7d8, 4, 0, -8, 2, 14, 16);
-      if (kind === 'poop' && t % 2800 < 900) rise(0xd6d3d1, 2, 0, -26, 2, 10, 12);
+    case 'poop':
+    case 'pee': {
+      body.y = 10 + Math.sin(t / 700) * scaleY * 0.35;
       break;
     }
-    case 'pee': {
-      body.y = 10;
-      const ox = dirX * 6;
-      if (t % 4000 < 3000) {
-        px(0xfef08a, ox - 1, -2, 2, 10, 0.7);
-      } else {
-        rise(0x8cc7d8, 4, ox, -6, 2, 12, 14);
-      }
+    case 'flush': {
+      const p = (t % 1500) / 1500;
+      rise(0x8cc7d8, 5, dirX * 6, -12, 3, 12, 16);
+      if (p < 0.35) hand(dirX * 7 + 6, -8);
       break;
     }
     case 'wash':
     case 'wash_dishes': {
       const ox = dirX * 10;
       const oy = away ? -18 : -6;
-      px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
-      rise(0xffffff, 5, ox, oy - 2, 3, 16, 16);
-      if (kind === 'wash_dishes') {
+      if (kind === 'wash') {
+        const scrub = Math.sin(t / 125) * 4;
+        hand(ox - 5 + scrub, oy);
+        hand(ox + 3 - scrub, oy);
+        px(0x8cc7d8, ox - 1, oy - 4, 2, 8, 0.85);
+        rise(0xffffff, 3, ox, oy - 2, 2, 12, 12);
+      } else {
+        px(0x8cc7d8, ox - 1, oy - 6, 2, 10, 0.85);
+        rise(0xffffff, 5, ox, oy - 2, 3, 16, 16);
         // Soapy plate & sponge scrubbing motion
         const scrub = Math.sin(t / 130) * 4;
         px(0xf4ead2, ox - 6, oy + 1, 12, 4);
@@ -288,6 +293,13 @@ export function animate(
         px(0xfffbeb, 28 - st * 22, -56 + st * 14, 4, 2, 1 - st);
         px(0xfde68a, 32 - st * 22, -58 + st * 14, 2, 2, 0.7 - st * 0.7);
       }
+      break;
+    }
+    case 'mirror': {
+      const adjust = step(1800);
+      hand(dirX * 4 + 8, adjust ? -39 : -33);
+      body.setAngle(Math.sin(t / 700) * 1.5);
+      if (t % 3200 < 400) rise(0xffe7a3, 2, dirX * 4, -36, 2, 8, 7);
       break;
     }
     case 'sweep': {
@@ -366,6 +378,14 @@ export function animate(
       const ox = dirX * 10;
       px(0x3f6b8a, ox - 6 + step(380) * 8, -12, 8, 6);
       hand(ox - 4 + step(380) * 8, -8);
+      break;
+    }
+    case 'laundry': {
+      const fold = step(900);
+      const ox = dirX * 8;
+      hand(ox - 6, fold ? -12 : -5);
+      hand(ox + 3, fold ? -12 : -5);
+      px(fold ? 0x87a9bc : 0xd8c6a8, ox - 7, -8, 13, 5);
       break;
     }
     case 'listen': {

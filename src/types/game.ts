@@ -1,7 +1,7 @@
 export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
-  | 'eat' | 'read' | 'wash' | 'wash_dishes' | 'wash_face' | 'toothbrush' | 'bathe' | 'shower' | 'toilet' | 'pee' | 'poop' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
+  | 'eat' | 'read' | 'wash' | 'wash_dishes' | 'wash_face' | 'toothbrush' | 'mirror' | 'bathe' | 'relax' | 'shower' | 'toilet' | 'flush' | 'pee' | 'poop' | 'laundry' | 'water' | 'nap' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
   | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'tidy' | 'hold' | 'duet' | 'listen' | 'stargaze';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

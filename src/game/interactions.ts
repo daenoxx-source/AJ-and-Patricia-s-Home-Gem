@@ -28,6 +28,11 @@ export function isMusicPlayer(item: FurnitureItem): boolean {
   );
 }
 
+function isBathroomHamper(item: FurnitureItem): boolean {
+  return item.item_type === 'basket' && item.room === 'bathroom'
+    && (`${item.id} ${item.label ?? ''}`.toLowerCase().includes('hamper'));
+}
+
 /** kind, label, furniture it needs */
 export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['watch', 'Watch movie', ['sofa']],
@@ -41,12 +46,15 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['read', 'Read a book', ['reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
-  ['shower', 'Shower', ['bathtub']],
   ['bathe', 'Take a bath', ['bathtub']],
-  ['poop', 'Take a dump', ['toilet']],
-  ['pee', 'Piss', ['toilet']],
+  ['relax', 'Relax in bath', ['bathtub']],
+  ['toilet', 'Use toilet', ['toilet']],
+  ['flush', 'Flush toilet', ['toilet']],
+  ['laundry', 'Sort laundry', ['basket']],
   ['toothbrush', 'Brush teeth', ['basin']],
+  ['wash', 'Wash hands', ['basin']],
   ['wash_face', 'Wash face', ['basin']],
+  ['mirror', 'Check appearance', ['basin']],
   ['stargaze', 'Look at sky', ['telescope']],
   ['sweep', 'Sweep', ['rug']],
   ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
@@ -161,6 +169,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
 
   for (const f of furniture) {
     if (!types.includes(f.item_type)) continue;
+    if (kind === 'laundry' && !isBathroomHamper(f)) continue;
     if (kind === 'listen' && !isMusicPlayer(f)) continue;
     if (kind === 'game' && isMusicPlayer(f)) continue;
     const [w, h] = sizeOf(f);
@@ -201,10 +210,10 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       for (const anchor of chairAnchors(f, face, table?.item_type ?? null)) {
         add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
       }
-    } else if (kind === 'bathe' || kind === 'shower') {
+    } else if (kind === 'bathe' || kind === 'relax') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
-    } else if (kind === 'toilet' || kind === 'poop') {
-      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2, 'down');
+    } else if (kind === 'toilet') {
+      add(0, f.grid_x + (w - 1) / 2, f.grid_y + h - 0.1, 'up');
     } else if (kind === 'pee') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + h - 0.1, 'up');
     } else if (kind === 'stargaze') {
