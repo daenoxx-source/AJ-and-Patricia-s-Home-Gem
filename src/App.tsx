@@ -749,7 +749,6 @@ export default function App() {
 
   const buildProgressSnapshot = (): PlayerProgress => ({
     code: normalizePlayerCode(playerCode) || 'COZY',
-    avatar,
     lastRoom: currentRoom,
     position: {
       x: Math.round(selfRef.current.grid_x),
@@ -788,7 +787,7 @@ export default function App() {
     }, 600);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerCode, readyPlayerCode, avatar, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
+  }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
 
   const handlePlayerCodeChange = (code: string) => {
     progressLoadRequestRef.current += 1;
@@ -830,12 +829,11 @@ export default function App() {
     }
     setReadyPlayerCode(code);
     setPlayerCode(loaded.code);
-    setAvatar(loaded.avatar);
     setCurrentRoom(loaded.lastRoom);
     if (loaded.gait) setGait(loaded.gait);
     if (loaded.petState) setPetState(loaded.petState);
-    if (loaded.furniture && loaded.furniture.length > 0) setFurniture(loaded.furniture);
-    if (loaded.spotifyUrl) setSpotifyUrl(loaded.spotifyUrl);
+    if (loaded.furniture) setFurniture(loaded.furniture);
+    if (loaded.spotifyUrl !== undefined) setSpotifyUrl(loaded.spotifyUrl);
     if (loaded.bookProgress) {
       setBookProgress(loaded.bookProgress);
       saveLocalBookProgress(loaded.bookProgress);

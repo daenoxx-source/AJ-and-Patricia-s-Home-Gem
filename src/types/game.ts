@@ -114,7 +114,6 @@ export interface PlayerStats {
 
 export interface PlayerProgress {
   code: string;
-  avatar: AvatarConfig;
   lastRoom: RoomId;
   position?: { x: number; y: number; face: Dir };
   gait?: string;

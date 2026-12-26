@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
-import { PlayerProgress, PlayerStats } from '../types/game';
+import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
 const PROGRESS_PREFIX = 'cozy-progress:';
@@ -38,6 +38,17 @@ export function setSessionPlayerCode(code: string): void {
   }
 }
 
+function readSnapshot(value: unknown, code: string): PlayerProgress | null {
+  if (!value || typeof value !== 'object') return null;
+  const { avatar: _avatar, ...snapshot } = value as PlayerProgress & { avatar?: AvatarConfig };
+  if (typeof snapshot.lastRoom !== 'string') return null;
+  return {
+    ...snapshot,
+    code,
+    stats: { ...DEFAULT_STATS, ...(snapshot.stats ?? {}) },
+  };
+}
+
 export function saveLocalProgress(progress: PlayerProgress): boolean {
   const code = normalizePlayerCode(progress.code);
   if (!code) return false;
@@ -74,13 +85,7 @@ export function loadLocalProgress(rawCode: string): PlayerProgress | null {
   try {
     const raw = localStorage.getItem(`${PROGRESS_PREFIX}${code}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PlayerProgress;
-    if (!parsed || typeof parsed !== 'object' || !parsed.avatar) return null;
-    return {
-      ...parsed,
-      code,
-      stats: { ...DEFAULT_STATS, ...(parsed.stats ?? {}) },
-    };
+    return readSnapshot(JSON.parse(raw), code);
   } catch {
     return null;
   }
@@ -98,22 +103,18 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
         .eq('code', code)
         .maybeSingle();
       if (!error && data?.data) {
-        const remote = data.data as PlayerProgress;
-        if (remote?.avatar) {
+        const remote = readSnapshot(data.data, code);
+        if (remote) {
           const remoteTime = new Date(remote.stats?.lastSavedAt ?? 0).getTime();
           const localTime = new Date(local?.stats?.lastSavedAt ?? 0).getTime();
           if (!local || remoteTime >= localTime) {
             try {
-              localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify({ ...remote, code }));
+              localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(remote));
             } catch {
               /* ignore */
             }
             setSessionPlayerCode(code);
-            return {
-              ...remote,
-              code,
-              stats: { ...DEFAULT_STATS, ...(remote.stats ?? {}) },
-            };
+            return remote;
           }
         }
       }
