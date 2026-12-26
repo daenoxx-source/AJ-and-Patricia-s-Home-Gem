@@ -33,7 +33,7 @@ import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defau
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import { createGameConfig } from './game/phaserConfig';
 import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES, isMusicPlayer } from './game/interactions';
+import { ACTIVITIES, isAvailableForItem, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, loadLocalBookProgress, Rect, saveLocalBookProgress } from './components/BookReader';
 import {
@@ -1081,8 +1081,8 @@ export default function App() {
   const menuActivities = actionMenu
     ? ACTIVITIES.filter(([kind, , types]) =>
         types.includes(actionMenu.item.item_type)
-        && (kind !== 'listen' || isMusicPlayer(actionMenu.item))
-        && (kind !== 'game' || (!isMusicPlayer(actionMenu.item) && canUseGamesAndCalls))
+        && isAvailableForItem(kind, actionMenu.item)
+        && (kind !== 'game' || canUseGamesAndCalls)
       )
     : [];
   const actionContext = canUseGamesAndCalls

@@ -17,6 +17,19 @@ import {
 
 export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
 
+export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boolean {
+  if (item.room === 'bathroom') {
+    if (item.item_type === 'bathtub') return kind === 'bathe' || kind === 'shower';
+    if (item.item_type === 'toilet') return kind === 'toilet';
+    if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face';
+    return false;
+  }
+  if (kind === 'laundry') return false;
+  if (kind === 'listen') return isMusicPlayer(item);
+  if (kind === 'game') return !isMusicPlayer(item);
+  return true;
+}
+
 export function isMusicPlayer(item: FurnitureItem): boolean {
   const key = `${item.id} ${item.spriteKey ?? ''} ${item.label ?? ''}`.toLowerCase();
   return (
@@ -26,11 +39,6 @@ export function isMusicPlayer(item: FurnitureItem): boolean {
     key.includes('music player') ||
     key.includes('music_player')
   );
-}
-
-function isBathroomHamper(item: FurnitureItem): boolean {
-  return item.item_type === 'basket' && item.room === 'bathroom'
-    && (`${item.id} ${item.label ?? ''}`.toLowerCase().includes('hamper'));
 }
 
 /** kind, label, furniture it needs */
@@ -46,6 +54,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['read', 'Read a book', ['reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
+  ['shower', 'Take a shower', ['bathtub']],
   ['bathe', 'Take a bath', ['bathtub']],
   ['relax', 'Relax in bath', ['bathtub']],
   ['toilet', 'Use toilet', ['toilet']],
@@ -169,9 +178,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
 
   for (const f of furniture) {
     if (!types.includes(f.item_type)) continue;
-    if (kind === 'laundry' && !isBathroomHamper(f)) continue;
-    if (kind === 'listen' && !isMusicPlayer(f)) continue;
-    if (kind === 'game' && isMusicPlayer(f)) continue;
+    if (!isAvailableForItem(kind, f)) continue;
     const [w, h] = sizeOf(f);
     const approach = around(f, walkable);
     const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
@@ -210,12 +217,16 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       for (const anchor of chairAnchors(f, face, table?.item_type ?? null)) {
         add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
       }
-    } else if (kind === 'bathe' || kind === 'relax') {
+    } else if (kind === 'bathe' || kind === 'shower' || kind === 'relax') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
     } else if (kind === 'toilet') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + h - 0.1, 'up');
     } else if (kind === 'pee') {
       add(0, f.grid_x + (w - 1) / 2, f.grid_y + h - 0.1, 'up');
+    } else if (f.item_type === 'basin' && (kind === 'toothbrush' || kind === 'wash_face')) {
+      for (const p of approach) {
+        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
+      }
     } else if (kind === 'stargaze') {
       const leftTiles = approach.filter((p) => p.x < f.grid_x);
       const list = leftTiles.length ? leftTiles : approach;

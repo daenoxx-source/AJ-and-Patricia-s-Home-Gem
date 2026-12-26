@@ -196,8 +196,7 @@ export function animate(
       }
       break;
     }
-    case 'bathe':
-    case 'shower': {
+    case 'bathe': {
       // Bubble effects accompany the seated bath pose without obscuring it.
       const s = t / 1000;
       const scrub = Math.sin(t / 260) * 2;
@@ -213,6 +212,13 @@ export function animate(
         px(0xffd84a, 18, -12 + d, 5, 5);
         px(0xe8822c, 23, -10 + d, 2, 2);
       }
+      break;
+    }
+    case 'shower': {
+      body.y = 10 + Math.sin(t / 450) * scaleY;
+      const scrub = Math.sin(t / 200) * 3;
+      hand(-11 + scrub, -23);
+      hand(7 - scrub, -26);
       break;
     }
     case 'relax': {
@@ -260,22 +266,19 @@ export function animate(
       const ox = dirX * 6;
       const scrub = Math.sin(t / 140) * 3;
       rise(0xbfe6f2, 4, ox, -14, 3, 14, 14);
-      if (!away) {
-        hand(ox - 5 + scrub, -20);
-        hand(ox + 3 - scrub, -20);
-      }
+      hand(ox - 5 + scrub, away ? -33 : -20);
+      hand(ox + 3 - scrub, away ? -33 : -20);
       body.y = 10 - (step(240) ? scaleY : 0);
       break;
     }
     case 'toothbrush': {
       const scrub = Math.sin(t / 95) * 4;
       const ox = dirX * 6;
-      if (!away) {
-        hand(ox + scrub + 1, -18);
-        px(0x38bdf8, ox + scrub - 5, -18, 8, 2);
-        px(0xffffff, ox + scrub - 6, -19, 3, 2);
-        rise(0xffffff, 3, ox, -18, 2, 10, 10);
-      }
+      const brushY = away ? -31 : -18;
+      hand(ox + scrub + 1, brushY);
+      px(0x38bdf8, ox + scrub - 5, brushY, 8, 2);
+      px(0xffffff, ox + scrub - 6, brushY - 1, 3, 2);
+      rise(0xffffff, 3, ox, brushY, 2, 10, 10);
       body.y = 10 - (step(260) ? scaleY : 0);
       break;
     }

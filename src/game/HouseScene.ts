@@ -28,7 +28,7 @@ const DURATION: Partial<Record<PlayerAction, number>> = {
   toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, toothbrush: 6500,
   mirror: 4000, bathe: 12000, shower: 12000, relax: 9000, laundry: 6500,
 };
-const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'toilet', 'pee', 'poop', 'bathe', 'shower', 'relax'];
+const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'toilet', 'pee', 'poop', 'bathe', 'relax'];
 
 export interface Context {
   /** partner is right beside you */
@@ -98,6 +98,7 @@ export class HouseScene extends Phaser.Scene {
   private callbacks?: HouseSceneCallbacks;
   private furniture: FurnitureItem[] = [];
   private furnitureContainers = new Map<string, Phaser.GameObjects.Container>();
+  private bathFronts = new Map<string, Phaser.GameObjects.Image>();
 
   private localConfig: AvatarConfig = {
     name: 'AJ',
@@ -1049,6 +1050,17 @@ export class HouseScene extends Phaser.Scene {
     const kind = this.localAction;
     const age = this.time.now - this.actionSince;
     if (!this.standPos) return;
+    if (kind === 'toilet' && age > DURATION.toilet!) {
+      const toilet = this.furniture.find((f) => f.id === this.spotId.split(/[#@]/)[0]);
+      if (!toilet) return this.stand();
+      this.localPos = this.standPos;
+      this.face = toward(this.localPos, { x: toilet.grid_x, y: toilet.grid_y });
+      this.localAction = 'flush';
+      this.actionSince = this.time.now;
+      this.syncPlayerPosition();
+      this.report();
+      return;
+    }
     if (DURATION[kind] && age > DURATION[kind]!) return this.stand();
     if (COUPLE.includes(kind)) {
       const p = this.partner();
@@ -1346,7 +1358,8 @@ export class HouseScene extends Phaser.Scene {
         targetDepth = bedDepth + 0.3;
       } else if (['toilet', 'bathe', 'shower', 'relax'].includes(action)) {
         const type = action === 'toilet' ? 'toilet' : 'bathtub';
-        const item = this.furniture
+        const spotId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+        const item = this.furniture.find((f) => f.id === spotId && f.item_type === type) ?? this.furniture
           .filter((f) => f.item_type === type && f.room === this.detectRoom(x, y))
           .sort((a, b) => {
             const da = (a.grid_x - x) ** 2 + (a.grid_y - y) ** 2;
@@ -1356,7 +1369,7 @@ export class HouseScene extends Phaser.Scene {
         const depth = item
           ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
-        targetDepth = action === 'toilet' ? depth + 0.3 : depth - 0.3;
+        targetDepth = depth + 0.3;
       } else if (action === 'eat') {
         const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
         const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
@@ -1512,6 +1525,8 @@ export class HouseScene extends Phaser.Scene {
         .filter((player) => ['bathe', 'shower', 'relax'].includes(player.action))
         .map((player) => ({ spot: player.spot ?? '', action: player.action })),
     ];
+    const activeIds = new Set(active.map(({ spot }) => spot.split(/[#@]/)[0]));
+    this.bathFronts.forEach((front, id) => front.setVisible(activeIds.has(id)));
     if (!active.length) {
       this.bathFx?.clear();
       return;
@@ -1532,10 +1547,10 @@ export class HouseScene extends Phaser.Scene {
       const centerY = p.y + h * T + (spec?.offsetY ?? 0) * scale
         - (spec?.drawH ?? 72) * scale / 2;
       this.bathFx.setDepth((spec?.depth ?? 14) + 0.4);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < (action === 'shower' ? 12 : 5); i++) {
         const phase = (this.time.now / (action === 'relax' ? 1900 : 1200) + i / 5) % 1;
-        const x = centerX + Math.sin(phase * Math.PI * 2 + i) * 20;
-        const y = centerY - 5 - phase * 8;
+        const x = centerX + (action === 'shower' ? (i % 5 - 2) * 6 : Math.sin(phase * Math.PI * 2 + i) * 20);
+        const y = action === 'shower' ? centerY - 65 + phase * 55 : centerY - 5 - phase * 8;
         this.bathFx.fillStyle(0xe9ffff, 0.7 * (1 - phase));
         this.bathFx.fillCircle(Math.round(x), Math.round(y), phase < 0.7 ? 1.5 : 2);
       }
@@ -1740,8 +1755,8 @@ export class HouseScene extends Phaser.Scene {
         this.remoteContainers.set(id, c);
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
-      this.pose(c, p.action, p.grid_x, p.grid_y, p.face);
       c.setData('spot', p.spot ?? '');
+      this.pose(c, p.action, p.grid_x, p.grid_y, p.face);
       if (p.action === 'walk') {
         const posedAt = c.getData('posedAt');
         // stand still if no further step arrives
@@ -2207,6 +2222,8 @@ export class HouseScene extends Phaser.Scene {
   private renderFurniture() {
     this.furnitureContainers.forEach((c) => c.destroy(true));
     this.furnitureContainers.clear();
+    this.bathFronts.forEach((front) => front.destroy());
+    this.bathFronts.clear();
     this.furnitureBounds.clear();
     this.sofaBacks.forEach((g) => g.destroy());
     this.sofaBacks = [];
@@ -2258,6 +2275,15 @@ export class HouseScene extends Phaser.Scene {
           .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
           .setName('art');
         container.add(art);
+        if (item.item_type === 'bathtub') {
+          const cropY = Math.round(tex.height * 0.53);
+          const front = this.add.image(p.x + centerX, p.y + centerY, activeTexKey)
+            .setOrigin(0.5).setDisplaySize(dispW, dispH).setAngle(activeAngle)
+            .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
+            .setCrop(0, cropY, tex.width, tex.height - cropY)
+            .setDepth(depth + 0.5).setVisible(false);
+          this.bathFronts.set(item.id, front);
+        }
 
         // Compute tight axis-aligned hitbox matching the rendered (possibly rotated) sprite
         const rad = Phaser.Math.DegToRad(activeAngle);
