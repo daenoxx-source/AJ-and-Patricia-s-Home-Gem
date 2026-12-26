@@ -35,7 +35,7 @@ const DURATION: Partial<Record<PlayerAction, number>> = {
   open_fridge: FRIDGE_DURATION,
   close_fridge: 900,
 };
-const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'toilet', 'pee', 'poop', 'bathe', 'relax'];
+const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'game', 'toilet', 'pee', 'poop', 'bathe', 'relax'];
 
 export interface Context {
   /** partner is right beside you */
@@ -194,10 +194,13 @@ export class HouseScene extends Phaser.Scene {
   private nearby = '';
   /** what to do when the current walk ends */
   private goal?: () => void;
+  private goalCancelled?: () => void;
+  private seatArrival?: { onSeated?: () => void; onCancel?: () => void };
   private face: Dir = 'down';
   private spotId = '';
   private selfId = '';
   private actionSince = 0;
+  private actionRevision = 0;
   private partnerJoined = false;
   private spotCache = new Map<PlayerAction, Spot[]>();
   private lucyLeader = true;
@@ -972,16 +975,20 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private cancelGoal() {
+    const cancelled = this.goalCancelled;
     this.goal = undefined;
+    this.goalCancelled = undefined;
     this.localPath = [];
     this.movementDestination = undefined;
     this.interactionPhase = 'cancelled';
+    cancelled?.();
   }
 
   /** walk somewhere, then run `then`. Cancelled by the arrows or another action */
-  private walkTo(path: GridPoint[], then: () => void) {
+  private walkTo(path: GridPoint[], then: () => void, onCancel?: () => void) {
     this.localPath = path.slice();
     this.goal = then;
+    this.goalCancelled = onCancel;
     this.movementDestination = path.length ? path[path.length - 1] : this.localPos;
     this.interactionPhase = 'moving';
     if (path.length) {
@@ -993,6 +1000,7 @@ export class HouseScene extends Phaser.Scene {
   private finishWalk() {
     const then = this.goal;
     this.goal = undefined;
+    this.goalCancelled = undefined;
     this.interactionPhase = 'arriving';
     this.report();
     then?.();
@@ -1000,6 +1008,9 @@ export class HouseScene extends Phaser.Scene {
 
   /** start a pose at a spot; `from` is where we return to when we get up */
   private settle(kind: PlayerAction, x: number, y: number, face: Dir, spot: string, from: GridPoint) {
+    this.cancelSeatArrival();
+    if (this.localAction === 'read' && kind !== 'read') this.callbacks?.onBookOpen?.(false, null);
+    this.actionRevision++;
     this.standPos = from;
     this.localPos = { x, y };
     this.localAction = kind;
@@ -1014,19 +1025,18 @@ export class HouseScene extends Phaser.Scene {
     this.syncPlayerPosition();
     this.report();
     this.enter(Math.round(from.x), Math.round(from.y));
-    if (kind === 'read' && this.detectRoom(Math.round(x), Math.round(y)) === 'library') {
-      // Wait one beat for camera pan to settle, then report exact screen bounds
-      this.callbacks?.onBookOpen?.(true, this.getLibraryBookBounds());
-      this.time.delayedCall(400, () => {
-        if (this.localAction === 'read' && this.lastRoom === 'library') {
-          this.callbacks?.onBookOpen?.(true, this.getLibraryBookBounds());
+    if (kind === 'read') {
+      const revision = this.actionRevision;
+      this.time.delayedCall(250, () => {
+        if (this.localAction === 'read' && this.actionRevision === revision) {
+          this.callbacks?.onBookOpen?.(true, this.lastRoom === 'library' ? this.getLibraryBookBounds() : null);
         }
       });
     }
   }
 
   /** walk to the right piece of furniture and use it */
-  public doAction(kind: PlayerAction, furnitureId?: string): boolean {
+  public doAction(kind: PlayerAction, furnitureId?: string, onSeated?: () => void, onCancel?: () => void): boolean {
     if (this.cinema) return false;
     if (kind === 'floor') {
       this.stand();
@@ -1035,6 +1045,14 @@ export class HouseScene extends Phaser.Scene {
       return true;
     }
     if (COUPLE.includes(kind)) return this.startCouple(kind);
+    if (this.standPos && (kind === 'read' || kind === 'game')) {
+      const current = this.spots('sit').find((spot) => spot.id === this.spotId);
+      if (current && (kind === 'game' || current.item.item_type === 'sofa')) {
+        this.settle(kind, current.x, current.y, current.face, current.id, this.standPos);
+        this.afterSeated(kind, current.id, onSeated, onCancel);
+        return true;
+      }
+    }
     if (this.standPos && (kind === 'eat' || kind === 'sip' || kind === 'sit')
       && (!furnitureId || this.spotId.split(/[#@]/)[0] === furnitureId)) {
       const current = this.spots(kind).find((spot) => spot.id === this.spotId && spot.item.item_type === 'chair');
@@ -1045,8 +1063,15 @@ export class HouseScene extends Phaser.Scene {
     }
     this.stand();
     this.cancelGoal();
-    const spots = this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
-    const choice = pickSpot(spots, this.localPos, this.lastRoom, this.furniture, this.remotes);
+    const seatedActivity = kind === 'read' || kind === 'game';
+    const spots = seatedActivity
+      ? this.spots('sit').filter((spot) => kind !== 'read' || spot.item.item_type === 'sofa')
+      : this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
+    const occupants = seatedActivity
+      ? [...this.remotes, { grid_x: this.lucyPos.x, grid_y: this.lucyPos.y }]
+      : this.remotes;
+    const choice = pickSpot(spots, this.localPos, this.lastRoom, this.furniture, occupants,
+      seatedActivity ? { nearestAcrossRooms: true, ignoreRank: true } : undefined);
     if (typeof choice === 'string') {
       this.say(choice === 'taken' ? "That spot is taken" : choice === 'unreachable' ? "I can't get there" : "Nothing for that here");
       return false;
@@ -1056,17 +1081,42 @@ export class HouseScene extends Phaser.Scene {
       // the partner may have taken it, or it may have moved, while we walked
       if (isTaken(spot, this.remotes)) {
         this.localAction = 'idle';
-        if (!this.doAction(kind, furnitureId)) this.report();
+        if (!this.doAction(kind, furnitureId, onSeated, onCancel)) {
+          onCancel?.();
+          this.report();
+        }
         return;
       }
       this.settle(kind, spot.x, spot.y, spot.face, spot.id, stand);
-    });
+      if (seatedActivity) this.afterSeated(kind, spot.id, onSeated, onCancel);
+    }, onCancel);
     return true;
+  }
+
+  private afterSeated(kind: PlayerAction, spot: string, onSeated?: () => void, onCancel?: () => void) {
+    if (!onSeated && !onCancel) return;
+    const revision = this.actionRevision;
+    const arrival = { onSeated, onCancel };
+    this.seatArrival = arrival;
+    this.time.delayedCall(250, () => {
+      if (this.seatArrival !== arrival) return;
+      this.seatArrival = undefined;
+      if (this.localAction === kind && this.spotId === spot && this.actionRevision === revision) onSeated?.();
+      else onCancel?.();
+    });
+  }
+
+  private cancelSeatArrival() {
+    const arrival = this.seatArrival;
+    this.seatArrival = undefined;
+    arrival?.onCancel?.();
   }
 
   /** stand up from whatever we are doing */
   public stand() {
     if (!this.standPos) return;
+    this.cancelSeatArrival();
+    this.actionRevision++;
     if (this.localAction === 'read') this.callbacks?.onBookOpen?.(false, null);
     this.localPos = this.standPos;
     this.standPos = undefined;
@@ -1535,7 +1585,7 @@ export class HouseScene extends Phaser.Scene {
           ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
         targetDepth = depth + 0.3;
-      } else if (dining && ['sit', 'eat', 'sip'].includes(action)) {
+      } else if (dining && ['sit', 'eat', 'sip', 'game'].includes(action)) {
         const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
         const seat = this.furniture.find((f) => f.id === seatId);
         const table = seat && this.furniture.find((f) => f.item_type === 'dining_table'
@@ -1550,7 +1600,7 @@ export class HouseScene extends Phaser.Scene {
         const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
         // Tuck legs cleanly behind the dining table if sitting above/behind it
         targetDepth = table && y <= table.grid_y + 0.8 ? tableDepth - 0.5 : tableDepth + 0.5;
-      } else if (['sit', 'watch', 'read'].includes(action)) {
+      } else if (['sit', 'watch', 'read', 'game'].includes(action)) {
         const seatId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
         const seat = this.furniture.find((f) => f.id === seatId && SEATS.includes(f.item_type));
         if (seat) {
@@ -1756,7 +1806,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private seatedFurniture(c: Phaser.GameObjects.Container, action: PlayerAction): FurnitureItem | undefined {
-    if (!['sit', 'watch', 'read', 'eat', 'sip', 'toilet'].includes(action)) return;
+    if (!['sit', 'watch', 'read', 'game', 'eat', 'sip', 'toilet'].includes(action)) return;
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
     return this.furniture.find((f) => f.id === id && (SEATS.includes(f.item_type) || f.item_type === 'toilet'));
   }
@@ -1766,7 +1816,7 @@ export class HouseScene extends Phaser.Scene {
     const art = container?.getByName('art');
     if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
     const slot = Number((c.getData('spot') as string).split('#')[1]) || 0;
-    const count = this.spots(action).filter((spot) => spot.item.id === seat.id).length || 1;
+    const count = this.spots(action === 'game' ? 'sit' : action).filter((spot) => spot.item.id === seat.id).length || 1;
     const originX = (0.5 - art.originX) * art.displayWidth;
     const originY = (0.5 - art.originY) * art.displayHeight;
     const cos = Math.cos(art.rotation), sin = Math.sin(art.rotation);
@@ -2103,8 +2153,10 @@ export class HouseScene extends Phaser.Scene {
     const clash = this.spotId && players.find((p) => p.spot === this.spotId);
     if (clash && this.selfId > clash.peerId) {
       const kind = this.localAction;
+      const arrival = this.seatArrival;
+      this.seatArrival = undefined;
       this.stand();
-      if (kind !== 'feed') this.doAction(kind);
+      if (kind !== 'feed' && !this.doAction(kind, undefined, arrival?.onSeated, arrival?.onCancel)) arrival?.onCancel?.();
     }
     this.syncPlayerPosition();
   }

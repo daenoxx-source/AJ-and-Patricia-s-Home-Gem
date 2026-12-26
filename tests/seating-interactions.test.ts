@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { eightViewIndex } from '../src/game/avatarViews';
-import { seatFacing, seatFacingAngle, spotsFor } from '../src/game/interactions';
+import { pickSpot, seatFacing, seatFacingAngle, Spot, spotsFor } from '../src/game/interactions';
 import { seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
@@ -14,7 +14,7 @@ const item = (id: string): FurnitureItem => {
 
 test('all furniture sitting actions follow the rendered direction at every rotation', () => {
   const cases: [string, PlayerAction[]][] = [
-    ['v6_living_0_', ['sit', 'watch']],
+    ['v6_living_0_', ['sit', 'watch', 'read']],
     ['v6_living_4_', ['sit', 'read']],
     ['v6_living_16_deck_swing', ['sit']],
     ['v6_kitchen_6_', ['sit', 'eat', 'sip']],
@@ -35,6 +35,30 @@ test('all furniture sitting actions follow the rendered direction at every rotat
       }
     }
   }
+});
+
+test('nearest-seat selection compares reachable paths across rooms, ignoring seat preference', () => {
+  const sofa = item('v6_living_0_');
+  const makeSpot = (id: string, room: FurnitureItem['room'], x: number, y: number, rank: number): Spot => ({
+    id, item: { ...sofa, id, room }, x, y, face: 'down', approach: [{ x, y }], rank,
+  });
+  const farSameRoom = makeSpot('far', 'living', 23, 18, 0);
+  const nearOtherRoom = makeSpot('near', 'library', 12, 8, 1);
+  const choice = pickSpot([farSameRoom, nearOtherRoom], { x: 11, y: 8 }, 'living', [], [],
+    { nearestAcrossRooms: true, ignoreRank: true });
+  assert.notEqual(typeof choice, 'string');
+  if (typeof choice !== 'string') assert.equal(choice.spot.id, 'near');
+});
+
+test('reading can find a free couch when the nearest couch is occupied', () => {
+  const sofas = spotsFor('sit', DEFAULT_FURNITURE).filter((spot) => spot.item.item_type === 'sofa');
+  const occupied = sofas.filter((spot) => spot.item.id === 'v6_living_0_').map((spot) => ({ spot: spot.id }));
+  const choice = pickSpot(sofas, { x: 20, y: 17 }, 'living', DEFAULT_FURNITURE, occupied,
+    { nearestAcrossRooms: true, ignoreRank: true });
+  assert.notEqual(typeof choice, 'string');
+  if (typeof choice !== 'string') assert.equal(choice.spot.item.id, 'v6_theater_2_back');
+  assert.equal(pickSpot(sofas, { x: 20, y: 17 }, 'living', DEFAULT_FURNITURE,
+    sofas.map((spot) => ({ spot: spot.id })), { nearestAcrossRooms: true }), 'taken');
 });
 
 test('seating follows artwork and horizontal flipping rather than nearby screens or tables', () => {

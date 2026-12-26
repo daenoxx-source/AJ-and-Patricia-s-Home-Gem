@@ -149,6 +149,9 @@ export default function App() {
   const gamesOpenRef = useRef(gamesOpen);
   gamesOpenRef.current = gamesOpen;
   const openTableGamesRef = useRef<() => void>(() => undefined);
+  const incomingGamePending = useRef(false);
+  const sceneReadyRef = useRef(false);
+  const joinIncomingGameRef = useRef<() => void>(() => undefined);
   const latestRef = useRef({ avatar, petState, currentRoom, furniture });
   latestRef.current = { avatar, petState, currentRoom, furniture };
 
@@ -209,6 +212,8 @@ export default function App() {
 
   const isCoupleOnlyRoom = roomCode.trim().toUpperCase() === COUPLE_ONLY_ROOM;
   const canUseGamesAndCalls = !isCoupleOnlyRoom || isAjOrPatriciaName(avatar.name);
+  const canUseGamesAndCallsRef = useRef(canUseGamesAndCalls);
+  canUseGamesAndCallsRef.current = canUseGamesAndCalls;
 
   useEffect(() => {
     if (!canUseGamesAndCalls) {
@@ -289,6 +294,17 @@ export default function App() {
     });
   };
   openTableGamesRef.current = openTableGames;
+  joinIncomingGameRef.current = () => {
+    const scene = sceneRef.current;
+    if (!incomingGamePending.current || !sceneReadyRef.current || !scene) return;
+    const accepted = scene.doAction('game', undefined, () => {
+      incomingGamePending.current = false;
+      if (!inHouseRef.current || !canUseGamesAndCallsRef.current || !tableGamesSessionRef.current) return;
+      gamesOpenRef.current = true;
+      setGamesOpen(true);
+    }, () => { incomingGamePending.current = false; });
+    if (!accepted) incomingGamePending.current = false;
+  };
 
   const activeHomeCode = readyPlayerCode === normalizePlayerCode(playerCode) ? readyPlayerCode : '';
 
@@ -370,8 +386,10 @@ export default function App() {
         const session = payload.session as TableGamesSession;
         tableGamesSessionRef.current = session;
         setTableGamesSession(session);
-        gamesOpenRef.current = true;
-        setGamesOpen(true);
+        if (!gamesOpenRef.current && !incomingGamePending.current) {
+          incomingGamePending.current = true;
+          joinIncomingGameRef.current();
+        }
       })
       .on('broadcast', { event: 'table_games_state' }, ({ payload }) => {
         if (channelRef.current !== channel || !canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
@@ -497,8 +515,7 @@ export default function App() {
         }
         if (item.item_type === 'coffee_table' && item.room === 'living') {
           if (canUseGamesAndCalls) {
-            openTableGamesRef.current();
-            scene.doAction('game', item.id);
+            scene.doAction('game', item.id, () => openTableGamesRef.current());
           }
           return;
         }
@@ -518,11 +535,11 @@ export default function App() {
       },
       onBookOpen: (open, bounds) => {
         setBookOpen(open);
-        if (bounds) setBookBounds(bounds);
-        else if (!open) setBookBounds(null);
+        setBookBounds(open ? bounds : null);
       },
       onBuildSelect: (item) => setSelectedBuildItem(item),
       onReady: () => {
+        sceneReadyRef.current = true;
         setSceneReady(true);
         if (savedPosRef.current) {
           scene.setInitialPosition(
@@ -532,6 +549,7 @@ export default function App() {
           );
         }
         scene.setSpotifyPlaying(spotifyOpen);
+        joinIncomingGameRef.current();
       },
       onContext: setContext,
       onCinema: (open) => {
@@ -617,6 +635,8 @@ export default function App() {
     return () => {
       window.clearInterval(clockInterval);
       game.destroy(true);
+      sceneReadyRef.current = false;
+      incomingGamePending.current = false;
       setSceneReady(false);
       setCinemaOpen(false);
       gameRef.current = null;
@@ -670,12 +690,11 @@ export default function App() {
     stats,
   });
 
-  // Keep book reader bounds aligned with the fireplace/library red-outlined area on resize
+  // Keep the reader aligned with the library when reading there.
   useEffect(() => {
     if (!bookOpen) return;
     const sync = () => {
-      const b = sceneRef.current?.getLibraryBookBounds();
-      if (b) setBookBounds(b);
+      setBookBounds(currentRoom === 'library' ? sceneRef.current?.getLibraryBookBounds() ?? null : null);
     };
     window.addEventListener('resize', sync);
     const id = window.setInterval(sync, 500);
@@ -683,7 +702,7 @@ export default function App() {
       window.removeEventListener('resize', sync);
       window.clearInterval(id);
     };
-  }, [bookOpen]);
+  }, [bookOpen, currentRoom]);
 
   // Auto-save progress to the player's personal code whenever key progress changes
   useEffect(() => {
@@ -930,8 +949,7 @@ export default function App() {
       });
     } else if (kind === 'game') {
       if (!canUseGamesAndCalls) return;
-      openTableGames();
-      if (scene.doAction('game', furnitureId)) {
+      if (scene.doAction('game', furnitureId, () => openTableGamesRef.current())) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
       }
     } else if (kind === 'gait') {
@@ -1522,7 +1540,7 @@ export default function App() {
       </div>
 
       <BookReader
-        open={bookOpen && currentRoom === 'library'}
+        open={bookOpen}
         bounds={bookBounds}
         progress={bookProgress}
         onChangeProgress={setBookProgress}

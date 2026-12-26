@@ -53,7 +53,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['open_fridge', 'Open fridge', ['fridge']],
   ['eat', 'Eat', ['chair']],
   ['sip', 'Drink', ['chair', 'coffee_table', 'side_table', 'island', 'fridge']],
-  ['read', 'Read a book', ['reading_chair', 'bookshelf_classics']],
+  ['read', 'Read a book', ['sofa', 'reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
   ['shower', 'Take a shower', ['bathtub']],
@@ -287,12 +287,13 @@ export function pickSpot(
   room: RoomId,
   furniture: FurnitureItem[],
   others: Array<Occupant & Partial<GridPoint> & { grid_x?: number; grid_y?: number }>,
+  options?: { nearestAcrossRooms?: boolean; ignoreRank?: boolean },
 ): Choice | 'none' | 'taken' | 'unreachable' {
   if (!spots.length) return 'none';
   const free = spots.filter((s) => !isTaken(s, others));
   if (!free.length) return 'taken';
   const here = free.filter((s) => s.item.room === room);
-  const pool = here.length ? here : free;
+  const pool = !options?.nearestAcrossRooms && here.length ? here : free;
   const walkable = makeWalkable(
     furniture,
     others
@@ -306,14 +307,14 @@ export function pickSpot(
   let best: (Choice & { score: number }) | undefined;
   // nearest first, so most candidates never need a path search
   const candidates = pool
-    .flatMap((spot) => spot.approach.map((stand) => ({ spot, stand, guess: spot.rank * 1000 + Math.abs(stand.x - from.x) + Math.abs(stand.y - from.y) })))
+    .flatMap((spot) => spot.approach.map((stand) => ({ spot, stand, guess: (options?.ignoreRank ? 0 : spot.rank * 1000) + Math.abs(stand.x - from.x) + Math.abs(stand.y - from.y) })))
     .sort((a, b) => a.guess - b.guess);
   for (const { spot, stand, guess } of candidates) {
     if (best && guess >= best.score) break;
     const at = stand.x === from.x && stand.y === from.y;
     const path = at ? [] : findPathAStar(from, stand, walkable, 2000);
     if (!at && !path.length) continue;
-    const score = spot.rank * 1000 + path.length + Math.abs(spot.x - stand.x) * 0.01 + Math.abs(spot.y - stand.y) * 0.01;
+    const score = (options?.ignoreRank ? 0 : spot.rank * 1000) + path.length + Math.abs(spot.x - stand.x) * 0.01 + Math.abs(spot.y - stand.y) * 0.01;
     if (!best || score < best.score) best = { spot, stand, path, score };
   }
   return best ?? 'unreachable';
