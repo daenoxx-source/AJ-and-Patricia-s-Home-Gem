@@ -52,12 +52,17 @@ import { MediaState, TheaterCallControls } from './components/TheaterCallControl
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import {
+  acceptCloudProgress,
   createDefaultProgress,
   getSessionPlayerCode,
+  hasPendingProgress,
   homeChannelName,
+  loadLocalProgress,
   loadProgress,
   normalizePlayerCode,
+  ProgressSyncResult,
   saveLocalProgress,
+  syncPendingProgress,
 } from './utils/playerProgress';
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
 
@@ -103,9 +108,12 @@ export default function App() {
   const loadedHomeRef = useRef('');
   const progressLoadRequestRef = useRef(0);
   const autoLoadTimerRef = useRef<number | undefined>(undefined);
+  const autoSaveTimerRef = useRef<number | undefined>(undefined);
   const progressStatusTimerRef = useRef<number | undefined>(undefined);
-  const cloudWritesAllowedRef = useRef(true);
   const unchangedFallbackRef = useRef<string | null>(null);
+  const lastSavedFingerprintRef = useRef<string | null>(null);
+  const syncResultRef = useRef<(code: string, result: ProgressSyncResult, notify: boolean) => void>(() => undefined);
+  const retrySyncRef = useRef<() => void>(() => undefined);
   const readyPlayerCodeRef = useRef(readyPlayerCode);
   readyPlayerCodeRef.current = readyPlayerCode;
   const [progressStatus, setProgressStatus] = useState('');
@@ -765,17 +773,97 @@ export default function App() {
 
   const persistProgress = (progress: PlayerProgress) => {
     const saved = saveLocalProgress(progress, {
-      syncRemote: cloudWritesAllowedRef.current,
       onRemoteError: (error) => {
         console.warn('Cloud progress save failed; progress was saved locally.', error);
         if (readyPlayerCodeRef.current === progress.code) {
-          showProgressStatus('Saved locally; cloud save failed');
+          showProgressStatus('Saved on this device; waiting to sync to cloud');
         }
       },
+      onRemoteSynced: (result) => syncResultRef.current(progress.code, result, true),
     });
-    if (saved) unchangedFallbackRef.current = null;
+    if (saved) {
+      lastSavedFingerprintRef.current = progressFingerprint(progress);
+      unchangedFallbackRef.current = lastSavedFingerprintRef.current;
+      if (!isSupabaseConfigured) showProgressStatus('Saved on this device; cloud is not configured');
+    }
     return saved;
   };
+
+  syncResultRef.current = (code, result, notify) => {
+    if (readyPlayerCodeRef.current !== code) return;
+    if (result.status === 'synced') {
+      if (notify) showProgressStatus('Progress synced to cloud', 4000);
+      return;
+    }
+    if (JSON.stringify(loadLocalProgress(code)) !== result.localVersion) return;
+    const current = buildProgressSnapshot();
+    if (progressFingerprint(current) !== lastSavedFingerprintRef.current) {
+      if (!persistProgress(current)) showProgressStatus('Could not save progress on this device');
+      return;
+    }
+    if (!acceptCloudProgress(result.progress, result.localVersion)) return;
+    window.clearTimeout(autoSaveTimerRef.current);
+    const home = result.progress;
+    const defaults = createDefaultProgress(code, DEFAULT_SPOTIFY_URL);
+    const merged = {
+      ...current,
+      lastRoom: inHouse ? current.lastRoom : home.lastRoom,
+      position: inHouse ? current.position : home.position ?? defaults.position,
+      gait: inHouse ? current.gait : home.gait ?? defaults.gait,
+      petState: home.petState ?? defaults.petState,
+      furniture: home.furniture ?? defaults.furniture,
+      spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
+      bookProgress: home.bookProgress ?? defaults.bookProgress,
+      stats: home.stats,
+    };
+    if (!inHouse) {
+      const position = home.position ?? { x: 22, y: 20, face: 'down' as Dir };
+      merged.position = position;
+      setCurrentRoom(home.lastRoom);
+      setGait(home.gait ?? defaults.gait);
+      savedPosRef.current = home.position;
+      selfRef.current = { ...selfRef.current, grid_x: position.x, grid_y: position.y, face: position.face, gait: merged.gait ?? 'walk' };
+    }
+    setPetState(merged.petState);
+    sceneRef.current?.setPetState(merged.petState);
+    setFurniture(merged.furniture);
+    setSpotifyUrl(merged.spotifyUrl);
+    setBookProgress(merged.bookProgress);
+    setStats(merged.stats);
+    setSelectedBuildItem(null);
+    lastSavedFingerprintRef.current = progressFingerprint(merged);
+    unchangedFallbackRef.current = lastSavedFingerprintRef.current;
+    showProgressStatus('Loaded newer cloud progress', 4000);
+  };
+
+  retrySyncRef.current = () => {
+    const code = readyPlayerCodeRef.current;
+    if (!isSupabaseConfigured || !code || !loadLocalProgress(code)) return;
+    const pending = hasPendingProgress(code);
+    void syncPendingProgress(code).then(
+      (result) => syncResultRef.current(code, result, pending),
+      (error) => {
+        console.warn('Cloud progress synchronization failed.', error);
+        if (readyPlayerCodeRef.current === code) {
+          showProgressStatus(hasPendingProgress(code)
+            ? 'Saved on this device; waiting to sync to cloud'
+            : 'Cloud unavailable; retrying');
+        }
+      },
+    );
+  };
+
+  useEffect(() => {
+    if (!readyPlayerCode || !isSupabaseConfigured) return;
+    const retry = () => retrySyncRef.current();
+    retry();
+    const timer = window.setInterval(retry, 15000);
+    window.addEventListener('online', retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [readyPlayerCode]);
 
   // Keep the reader aligned with the library when reading there.
   useEffect(() => {
@@ -797,9 +885,14 @@ export default function App() {
     if (!code || readyPlayerCode !== code) return;
     if (progressFingerprint(buildProgressSnapshot()) === unchangedFallbackRef.current) return;
     const timer = window.setTimeout(() => {
+      autoSaveTimerRef.current = undefined;
       if (!persistProgress(buildProgressSnapshot())) showProgressStatus('Could not save progress on this device');
     }, 600);
-    return () => window.clearTimeout(timer);
+    autoSaveTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (autoSaveTimerRef.current === timer) autoSaveTimerRef.current = undefined;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
 
@@ -808,6 +901,7 @@ export default function App() {
     const saveFailed = readyPlayerCode !== '' && normalizePlayerCode(code) !== readyPlayerCode
       && progressFingerprint(snapshot) !== unchangedFallbackRef.current && !persistProgress(snapshot);
     progressLoadRequestRef.current += 1;
+    readyPlayerCodeRef.current = '';
     setReadyPlayerCode('');
     showProgressStatus(saveFailed ? 'Could not save the previous home' : '');
     setPlayerCode(code);
@@ -825,8 +919,8 @@ export default function App() {
     }
     const ok = persistProgress(buildProgressSnapshot());
     showProgressStatus(ok
-      ? cloudWritesAllowedRef.current ? `Saved on this device (${code})` : 'Saved locally; cloud unavailable'
-      : 'Save failed', ok && cloudWritesAllowedRef.current ? 3000 : undefined);
+      ? isSupabaseConfigured ? 'Saved on this device; syncing to cloud' : 'Saved on this device; cloud is not configured'
+      : 'Save failed');
   };
 
   const handleLoadProgress = async (rawCode = playerCode) => {
@@ -840,6 +934,7 @@ export default function App() {
       return;
     }
     const requestId = ++progressLoadRequestRef.current;
+    readyPlayerCodeRef.current = '';
     setReadyPlayerCode('');
     showProgressStatus('Loading…');
     let loaded: PlayerProgress | null;
@@ -853,7 +948,6 @@ export default function App() {
       return;
     }
     if (requestId !== progressLoadRequestRef.current) return;
-    cloudWritesAllowedRef.current = !loadedLocally;
     const defaults = createDefaultProgress(code, DEFAULT_SPOTIFY_URL);
     const home = loaded ?? defaults;
     const position = {
@@ -861,7 +955,7 @@ export default function App() {
       y: Math.round(home.position?.y ?? 20),
       face: home.position?.face ?? 'down',
     } satisfies NonNullable<PlayerProgress['position']>;
-    unchangedFallbackRef.current = loadedLocally ? progressFingerprint({
+    unchangedFallbackRef.current = loaded ? progressFingerprint({
       code,
       lastRoom: home.lastRoom,
       position,
@@ -872,6 +966,7 @@ export default function App() {
       bookProgress: home.bookProgress ?? defaults.bookProgress,
       stats: home.stats,
     }) : null;
+    lastSavedFingerprintRef.current = unchangedFallbackRef.current;
     if (loadedHomeRef.current !== code) {
       gamesOpenRef.current = false;
       setGamesOpen(false);
@@ -898,11 +993,13 @@ export default function App() {
     };
     setStats(home.stats);
     setSelectedBuildItem(null);
+    readyPlayerCodeRef.current = code;
     setReadyPlayerCode(code);
     showProgressStatus(loadedLocally
-      ? 'Loaded locally; reload when cloud is available'
+      ? 'Loaded on this device; waiting to sync to cloud'
+      : !isSupabaseConfigured ? 'Loaded on this device; cloud is not configured'
       : loaded ? `Loaded (${home.stats.timesPetted} pets, ${home.stats.timesFed} feeds)` : 'New home',
-    loadedLocally ? undefined : 4000);
+    loadedLocally || !isSupabaseConfigured ? undefined : 4000);
   };
 
   useEffect(() => {

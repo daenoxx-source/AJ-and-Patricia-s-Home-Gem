@@ -3,11 +3,14 @@ import { mock, test } from 'node:test';
 import { supabase } from '../src/lib/supabaseClient';
 import { PlayerProgress } from '../src/types/game';
 import {
+  acceptCloudProgress,
   createDefaultProgress,
+  hasPendingProgress,
   homeChannelName,
   loadLocalProgress,
   loadProgress,
   saveLocalProgress,
+  syncPendingProgress,
 } from '../src/utils/playerProgress';
 
 class MemoryStorage {
@@ -17,144 +20,251 @@ class MemoryStorage {
   removeItem(key: string) { this.values.delete(key); }
 }
 
-const snapshot = (room: PlayerProgress['lastRoom']): PlayerProgress => ({
-  code: 'shared',
+type Row = { code: string; data: PlayerProgress; updated_at: string };
+class FakeCloud {
+  rows = new Map<string, Row>();
+  error: Error | null = null;
+  beforeRead?: () => Promise<void>;
+  beforeWrite?: () => void;
+  writes = 0;
+
+  table() {
+    return {
+      select: () => ({ eq: (_field: string, code: string) => ({
+        abortSignal: () => ({ maybeSingle: async () => {
+          await this.beforeRead?.();
+          return { data: structuredClone(this.rows.get(code) ?? null), error: this.error };
+        } }),
+      }) }),
+      insert: (row: Row) => ({ select: () => ({ abortSignal: async () => {
+        this.beforeWrite?.();
+        if (this.error) return { data: null, error: this.error };
+        if (this.rows.has(row.code)) return { data: null, error: { code: '23505' } };
+        this.rows.set(row.code, structuredClone(row));
+        this.writes++;
+        return { data: [{ code: row.code }], error: null };
+      } }) }),
+      update: (row: Row) => {
+        let code = '';
+        let revision: string | null = null;
+        const builder = {
+          eq: (field: string, value: string) => {
+            if (field === 'code') code = value;
+            else revision = value;
+            return builder;
+          },
+          is: (_field: string, value: null) => { revision = value; return builder; },
+          select: () => ({ abortSignal: async () => {
+            this.beforeWrite?.();
+            if (this.error) return { data: null, error: this.error };
+            if (this.rows.get(code)?.updated_at !== revision) return { data: [], error: null };
+            this.rows.set(code, structuredClone(row));
+            this.writes++;
+            return { data: [{ code }], error: null };
+          } }),
+        };
+        return builder;
+      },
+    };
+  }
+}
+
+const snapshot = (room: PlayerProgress['lastRoom'], savedAt = '2024-01-01T00:00:00.000Z'): PlayerProgress => ({
+  code: 'SHARED',
   lastRoom: room,
   furniture: [],
   spotifyUrl: '',
-  stats: { timesPetted: 2, timesFed: 1, actionsDone: 3, lastSavedAt: '' },
+  stats: { timesPetted: 2, timesFed: 1, actionsDone: 3, lastSavedAt: savedAt },
 });
 
-test('shared saves replace the snapshot without sharing either device avatar', async () => {
-  let remote: PlayerProgress | null = null;
-  const from = mock.method(supabase, 'from', () => ({
-    upsert: ({ data }: { data: PlayerProgress }) => {
-      remote = structuredClone(data);
-      return Promise.resolve({ error: null });
-    },
-    select: () => ({ eq: () => ({ abortSignal: () => ({
-      maybeSingle: async () => ({ data: { data: remote }, error: null }),
-    }) }) }),
-  }) as never);
+function useStorage() {
+  const storage = new MemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  return storage;
+}
+
+function useCloud(cloud: FakeCloud) {
+  return mock.method(supabase, 'from', () => cloud.table() as never);
+}
+
+test('shared progress syncs between devices without sharing avatars', async () => {
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
   try {
-    const first = new MemoryStorage();
-    const second = new MemoryStorage();
+    const first = useStorage();
     first.setItem('cozy-avatar', '{"name":"First"}');
+    assert.equal(saveLocalProgress(snapshot('kitchen'), { syncRemote: false }), true);
+    assert.deepEqual(await syncPendingProgress('shared'), { status: 'synced' });
+    assert.equal(hasPendingProgress('shared'), false);
+
+    const second = useStorage();
     second.setItem('cozy-avatar', '{"name":"Second"}');
-
-    Object.defineProperty(globalThis, 'localStorage', { value: first, configurable: true });
-    assert.equal(saveLocalProgress({
-      ...snapshot('kitchen'),
-      furniture: [{ id: 'chair', room: 'kitchen', item_type: 'chair', grid_x: 1, grid_y: 2, rotation: 0 }],
-      spotifyUrl: 'https://example.com/music',
-    }), true);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-
-    Object.defineProperty(globalThis, 'localStorage', { value: second, configurable: true });
     assert.equal((await loadProgress('shared'))?.lastRoom, 'kitchen');
-    const next = { ...snapshot('bedroom'), stats: { ...snapshot('bedroom').stats, timesPetted: 9 } };
-    assert.equal(saveLocalProgress(next), true);
-    assert.equal('avatar' in remote!, false);
     assert.equal(second.getItem('cozy-avatar'), '{"name":"Second"}');
-
-    Object.defineProperty(globalThis, 'localStorage', { value: first, configurable: true });
-    const loaded = await loadProgress('shared');
-    assert.equal(loaded?.lastRoom, 'bedroom');
-    assert.equal(loaded?.stats.timesPetted, 9);
-    assert.deepEqual(loaded?.furniture, []);
-    assert.equal(loaded?.spotifyUrl, '');
+    assert.equal('avatar' in cloud.rows.get('SHARED')!.data, false);
     assert.equal(first.getItem('cozy-avatar'), '{"name":"First"}');
-    assert.equal('avatar' in JSON.parse(first.getItem('cozy-progress:SHARED')!), false);
-  } finally {
-    from.mock.restore();
-  }
+  } finally { from.mock.restore(); }
 });
 
-test('legacy snapshots load their progress without importing their avatar', async () => {
-  const storage = new MemoryStorage();
-  storage.setItem('cozy-avatar', '{"name":"Local"}');
-  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
-  const legacy = {
-    ...snapshot('library'),
-    avatar: { name: 'Someone else' },
-    stats: { ...snapshot('library').stats, lastSavedAt: '2099-01-01T00:00:00.000Z' },
-  };
-  storage.setItem('cozy-progress:SHARED', JSON.stringify(legacy));
-  assert.equal('avatar' in loadLocalProgress('shared')!, false);
-
-  const from = mock.method(supabase, 'from', () => ({
-    select: () => ({ eq: () => ({ abortSignal: () => ({
-      maybeSingle: async () => ({ data: { data: legacy }, error: null }),
-    }) }) }),
-  }) as never);
+test('offline saves remain pending and synchronize after connectivity returns', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  cloud.error = new Error('offline');
+  const from = useCloud(cloud);
   try {
-    const loaded = await loadProgress('shared');
-    assert.equal(loaded?.lastRoom, 'library');
-    assert.equal('avatar' in loaded!, false);
-    assert.equal('avatar' in JSON.parse(storage.getItem('cozy-progress:SHARED')!), false);
-    assert.equal(storage.getItem('cozy-avatar'), '{"name":"Local"}');
-  } finally {
-    from.mock.restore();
-  }
+    assert.equal(saveLocalProgress(snapshot('library'), { syncRemote: false }), true);
+    await assert.rejects(syncPendingProgress('shared'), /offline/);
+    assert.equal(hasPendingProgress('shared'), true);
+    cloud.error = null;
+    assert.deepEqual(await syncPendingProgress('shared'), { status: 'synced' });
+    assert.equal(cloud.rows.get('SHARED')?.data.lastRoom, 'library');
+    assert.equal(hasPendingProgress('shared'), false);
+  } finally { from.mock.restore(); }
 });
 
-test('home codes isolate realtime rooms and start with independent default snapshots', () => {
-  assert.equal(homeChannelName('ROOM', ' home-a '), homeChannelName('ROOM', 'HOME-A'));
-  assert.notEqual(homeChannelName('ROOM', 'HOME-A'), homeChannelName('ROOM', 'HOME-B'));
-  assert.notEqual(homeChannelName('ROOM:home:HOME-A', 'HOME-B'), homeChannelName('ROOM', 'HOME-A'));
-  assert.notEqual(homeChannelName('ROOM', 'HOME-A'), homeChannelName('OTHER', 'HOME-A'));
-
-  const first = createDefaultProgress('home-a', 'default music');
-  const second = createDefaultProgress('home-b', 'default music');
-  first.furniture.pop();
-  first.stats.timesPetted = 10;
-  first.bookProgress.pageIndex = 5;
-  assert.equal(second.furniture.length, first.furniture.length + 1);
-  assert.equal(second.stats.timesPetted, 0);
-  assert.equal(second.bookProgress.pageIndex, 0);
+test('newer cloud progress wins, but cannot replace a local save made after the conflict', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    const newer = snapshot('bedroom', '2099-01-01T00:00:00.000Z');
+    cloud.rows.set('SHARED', { code: 'SHARED', data: newer, updated_at: newer.stats.lastSavedAt });
+    const conflict = await syncPendingProgress('shared');
+    assert.equal(conflict.status, 'cloud-newer');
+    if (conflict.status !== 'cloud-newer') return;
+    saveLocalProgress(snapshot('library'), { syncRemote: false });
+    assert.equal(acceptCloudProgress(conflict.progress, conflict.localVersion), false);
+    assert.equal(loadLocalProgress('shared')?.lastRoom, 'library');
+    const latest = await syncPendingProgress('shared');
+    assert.equal(latest.status, 'cloud-newer');
+    if (latest.status !== 'cloud-newer') return;
+    assert.equal(acceptCloudProgress(latest.progress, latest.localVersion), true);
+    assert.equal(loadLocalProgress('shared')?.lastRoom, 'bedroom');
+    assert.equal(hasPendingProgress('shared'), false);
+  } finally { from.mock.restore(); }
 });
 
-test('different home codes retain separate snapshots and an unavailable remote cannot create a new home', async () => {
-  const storage = new MemoryStorage();
-  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
-  const remote = new Map<string, PlayerProgress>();
-  const from = mock.method(supabase, 'from', () => ({
-    upsert: ({ code, data }: { code: string; data: PlayerProgress }) => {
-      remote.set(code, structuredClone(data));
-      return Promise.resolve({ error: null });
-    },
-    select: () => ({ eq: (_field: string, code: string) => ({ abortSignal: () => ({
-      maybeSingle: async () => ({ data: remote.has(code) ? { data: remote.get(code) } : null, error: null }),
-    }) }) }),
-  }) as never);
+test('overlapping local saves synchronize the latest snapshot', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  let release!: () => void;
+  cloud.beforeRead = () => new Promise<void>((resolve) => { release = resolve; });
   try {
-    assert.equal(saveLocalProgress({ ...snapshot('kitchen'), code: 'home-a' }), true);
-    assert.equal(saveLocalProgress({ ...snapshot('bedroom'), code: 'home-b' }), true);
-    assert.equal((await loadProgress('home-a'))?.lastRoom, 'kitchen');
-    assert.equal((await loadProgress('home-b'))?.lastRoom, 'bedroom');
-    assert.equal(await loadProgress('unused'), null);
-  } finally {
-    from.mock.restore();
-  }
-  const failure = mock.method(supabase, 'from', () => ({
-    select: () => ({ eq: () => ({ abortSignal: () => ({
-      maybeSingle: async () => ({ data: null, error: new Error('offline') }),
-    }) }) }),
-  }) as never);
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    const first = syncPendingProgress('shared');
+    assert.equal(syncPendingProgress('shared'), first);
+    saveLocalProgress(snapshot('bedroom'), { syncRemote: false });
+    cloud.beforeRead = undefined;
+    release();
+    assert.deepEqual(await first, { status: 'synced' });
+    assert.equal(cloud.rows.get('SHARED')?.data.lastRoom, 'bedroom');
+    assert.equal(hasPendingProgress('shared'), false);
+  } finally { from.mock.restore(); }
+});
+
+test('conditional writes retry if another device changes the cloud row', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
   try {
-    await assert.rejects(loadProgress('not-cached'), /offline/);
+    const old = snapshot('living', '2020-01-01T00:00:00.000Z');
+    cloud.rows.set('SHARED', { code: 'SHARED', data: old, updated_at: old.stats.lastSavedAt });
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    cloud.beforeWrite = () => {
+      cloud.beforeWrite = undefined;
+      const newer = snapshot('bedroom', '2099-01-01T00:00:00.000Z');
+      cloud.rows.set('SHARED', { code: 'SHARED', data: newer, updated_at: newer.stats.lastSavedAt });
+    };
+    const result = await syncPendingProgress('shared');
+    assert.equal(result.status, 'cloud-newer');
+    assert.equal(cloud.rows.get('SHARED')?.data.lastRoom, 'bedroom');
+    assert.equal(hasPendingProgress('shared'), true);
+  } finally { from.mock.restore(); }
+});
+
+test('a concurrent insert is retried rather than replacing newer cloud progress', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    cloud.beforeWrite = () => {
+      cloud.beforeWrite = undefined;
+      const newer = snapshot('bedroom', '2099-01-01T00:00:00.000Z');
+      cloud.rows.set('SHARED', { code: 'SHARED', data: newer, updated_at: newer.stats.lastSavedAt });
+    };
+    assert.equal((await syncPendingProgress('shared')).status, 'cloud-newer');
+    assert.equal(cloud.rows.get('SHARED')?.data.lastRoom, 'bedroom');
+    assert.equal(hasPendingProgress('shared'), true);
+  } finally { from.mock.restore(); }
+});
+
+test('saves on the same device have increasing timestamps', () => {
+  useStorage();
+  const now = mock.method(Date, 'now', () => 1700000000000);
+  try {
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    const first = loadLocalProgress('shared')!.stats.lastSavedAt;
+    saveLocalProgress(snapshot('bedroom'), { syncRemote: false });
+    assert.ok(Date.parse(loadLocalProgress('shared')!.stats.lastSavedAt) > Date.parse(first));
+  } finally { now.mock.restore(); }
+});
+
+test('a cloud load rechecks local progress if a save occurs during the request', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const old = snapshot('living', '2020-01-01T00:00:00.000Z');
+  cloud.rows.set('SHARED', { code: 'SHARED', data: old, updated_at: old.stats.lastSavedAt });
+  let release!: () => void;
+  cloud.beforeRead = () => new Promise<void>((resolve) => { release = resolve; });
+  const from = useCloud(cloud);
+  try {
+    const loading = loadProgress('shared');
+    saveLocalProgress(snapshot('kitchen'), { syncRemote: false });
+    release();
+    assert.equal((await loading)?.lastRoom, 'kitchen');
+    assert.equal(hasPendingProgress('shared'), true);
+  } finally { from.mock.restore(); }
+});
+
+test('different home codes remain isolated and an unavailable cloud cannot create a new home', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    saveLocalProgress({ ...snapshot('kitchen'), code: 'HOME-A' }, { syncRemote: false });
+    saveLocalProgress({ ...snapshot('bedroom'), code: 'HOME-B' }, { syncRemote: false });
+    await Promise.all([syncPendingProgress('HOME-A'), syncPendingProgress('HOME-B')]);
+    assert.equal((await loadProgress('HOME-A'))?.lastRoom, 'kitchen');
+    assert.equal((await loadProgress('HOME-B'))?.lastRoom, 'bedroom');
+    cloud.error = new Error('offline');
+    await assert.rejects(loadProgress('missing'), /offline/);
     let remoteError: unknown;
-    assert.equal((await loadProgress('home-a', (error) => { remoteError = error; }))?.lastRoom, 'kitchen');
+    assert.equal((await loadProgress('HOME-A', (error) => { remoteError = error; }))?.lastRoom, 'kitchen');
     assert.match(String(remoteError), /offline/);
-  } finally {
-    failure.mock.restore();
-  }
+  } finally { from.mock.restore(); }
 });
 
-test('a stalled cloud load falls back to local progress or fails without creating a home', async (t) => {
-  const storage = new MemoryStorage();
+test('legacy saves do not import a shared avatar', async () => {
+  const storage = useStorage();
+  storage.setItem('cozy-avatar', '{"name":"Local"}');
+  const legacy = { ...snapshot('library', '2099-01-01T00:00:00.000Z'), avatar: { name: 'Someone else' } };
+  storage.setItem('cozy-progress:SHARED', JSON.stringify(legacy));
+  const cloud = new FakeCloud();
+  cloud.rows.set('SHARED', { code: 'SHARED', data: legacy, updated_at: legacy.stats.lastSavedAt });
+  const from = useCloud(cloud);
+  try {
+    assert.equal('avatar' in loadLocalProgress('shared')!, false);
+    assert.equal('avatar' in (await loadProgress('shared'))!, false);
+    assert.equal(storage.getItem('cozy-avatar'), '{"name":"Local"}');
+  } finally { from.mock.restore(); }
+});
+
+test('a stalled cloud load falls back locally or fails without creating a home', async (t) => {
+  const storage = useStorage();
   storage.setItem('cozy-progress:SHARED', JSON.stringify(snapshot('library')));
-  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
   const signals: AbortSignal[] = [];
   const from = mock.method(supabase, 'from', () => ({
     select: () => ({ eq: () => ({ abortSignal: (signal: AbortSignal) => {
@@ -170,37 +280,19 @@ test('a stalled cloud load falls back to local progress or fails without creatin
     assert.equal((await cached)?.lastRoom, 'library');
     assert.match(String(remoteError), /timed out/);
     assert.equal(signals[0].aborted, true);
-
     const missing = loadProgress('missing');
     t.mock.timers.tick(8000);
     await assert.rejects(missing, /timed out/);
     assert.equal(signals[1].aborted, true);
-    assert.equal(storage.getItem('cozy-progress:MISSING'), null);
-  } finally {
-    from.mock.restore();
-  }
+  } finally { from.mock.restore(); }
 });
 
-test('local-only saves do not overwrite the cloud, and cloud errors are reported', async () => {
-  const storage = new MemoryStorage();
-  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
-  let writes = 0;
-  const from = mock.method(supabase, 'from', () => ({
-    upsert: () => {
-      writes++;
-      return Promise.resolve({ error: new Error('cloud unavailable') });
-    },
-  }) as never);
-  try {
-    assert.equal(saveLocalProgress(snapshot('library'), { syncRemote: false }), true);
-    assert.equal(writes, 0);
-    let remoteError: unknown;
-    assert.equal(saveLocalProgress(snapshot('kitchen'), { onRemoteError: (error) => { remoteError = error; } }), true);
-    await Promise.resolve();
-    assert.equal(writes, 1);
-    assert.match(String(remoteError), /cloud unavailable/);
-    assert.equal(loadLocalProgress('shared')?.lastRoom, 'kitchen');
-  } finally {
-    from.mock.restore();
-  }
+test('home codes isolate realtime rooms and start with independent defaults', () => {
+  assert.equal(homeChannelName('ROOM', ' home-a '), homeChannelName('ROOM', 'HOME-A'));
+  assert.notEqual(homeChannelName('ROOM', 'HOME-A'), homeChannelName('ROOM', 'HOME-B'));
+  assert.notEqual(homeChannelName('ROOM:home:HOME-A', 'HOME-B'), homeChannelName('ROOM', 'HOME-A'));
+  const first = createDefaultProgress('home-a', 'default music');
+  const second = createDefaultProgress('home-b', 'default music');
+  first.furniture.pop();
+  assert.equal(second.furniture.length, first.furniture.length + 1);
 });

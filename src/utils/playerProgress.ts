@@ -4,8 +4,14 @@ import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
 const PROGRESS_PREFIX = 'cozy-progress:';
+const PENDING_PREFIX = 'cozy-progress-pending:';
 const REMOTE_LOAD_TIMEOUT_MS = 8000;
 let sessionPlayerCode: string | null = null;
+const pendingSyncs = new Map<string, Promise<ProgressSyncResult>>();
+
+export type ProgressSyncResult =
+  | { status: 'synced' }
+  | { status: 'cloud-newer'; progress: PlayerProgress; localVersion: string };
 
 export const DEFAULT_STATS: PlayerStats = {
   timesPetted: 0,
@@ -81,20 +87,26 @@ function readSnapshot(value: unknown, code: string): PlayerProgress | null {
 
 export function saveLocalProgress(
   progress: PlayerProgress,
-  options?: { syncRemote?: boolean; onRemoteError?: (error: unknown) => void },
+  options?: {
+    syncRemote?: boolean;
+    onRemoteError?: (error: unknown) => void;
+    onRemoteSynced?: (result: ProgressSyncResult) => void;
+  },
 ): boolean {
   const code = normalizePlayerCode(progress.code);
   if (!code) return false;
+  const previousSave = Date.parse(loadLocalProgress(code)?.stats.lastSavedAt ?? '');
   const payload: PlayerProgress = {
     ...progress,
     code,
     stats: {
       ...progress.stats,
-      lastSavedAt: new Date().toISOString(),
+      lastSavedAt: new Date(Math.max(Date.now(), Number.isFinite(previousSave) ? previousSave + 1 : 0)).toISOString(),
     },
   };
   try {
     localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(payload));
+    localStorage.setItem(`${PENDING_PREFIX}${code}`, '1');
     setSessionPlayerCode(code);
   } catch {
     return false;
@@ -104,14 +116,7 @@ export function saveLocalProgress(
       if (options?.onRemoteError) options.onRemoteError(error);
       else console.warn('Cloud progress save failed; progress was saved locally.', error);
     };
-    void supabase
-      .from('player_progress')
-      .upsert({
-        code,
-        data: payload,
-        updated_at: payload.stats.lastSavedAt,
-      })
-      .then(({ error }) => { if (error) reportError(error); }, reportError);
+    void syncPendingProgress(code).then((result) => options?.onRemoteSynced?.(result), reportError);
   }
   return true;
 }
@@ -128,31 +133,126 @@ export function loadLocalProgress(rawCode: string): PlayerProgress | null {
   }
 }
 
+export function hasPendingProgress(rawCode: string): boolean {
+  const code = normalizePlayerCode(rawCode);
+  if (!code) return false;
+  try {
+    return localStorage.getItem(`${PENDING_PREFIX}${code}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function cloudRequest<T>(request: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort();
+        reject(new Error('Cloud progress request timed out'));
+      }, REMOTE_LOAD_TIMEOUT_MS);
+    });
+    return await Promise.race([request(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Reconcile the latest local snapshot with the cloud using conditional writes. */
+export function syncPendingProgress(rawCode: string): Promise<ProgressSyncResult> {
+  const code = normalizePlayerCode(rawCode);
+  if (!code || !isSupabaseConfigured) return Promise.reject(new Error('Cloud progress is not configured'));
+  const existing = pendingSyncs.get(code);
+  if (existing) return existing;
+
+  const sync = async (): Promise<ProgressSyncResult> => {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const local = loadLocalProgress(code);
+      if (!local) throw new Error('No local progress to synchronize');
+      const localVersion = JSON.stringify(local);
+      const localTime = Date.parse(local.stats.lastSavedAt);
+      if (!Number.isFinite(localTime)) throw new Error('Local progress has no valid save time');
+
+      const { data: row, error: readError } = await cloudRequest((signal) => supabase
+        .from('player_progress')
+        .select('data,updated_at')
+        .eq('code', code)
+        .abortSignal(signal)
+        .maybeSingle());
+      if (readError) throw readError;
+      if (JSON.stringify(loadLocalProgress(code)) !== localVersion) continue;
+
+      const remote = row ? readSnapshot(row.data, code) : null;
+      if (row && !remote) throw new Error('Cloud progress is invalid');
+      if (remote) {
+        const remoteTime = Date.parse(remote.stats.lastSavedAt);
+        if (!Number.isFinite(remoteTime)) throw new Error('Cloud progress has no valid save time');
+        if (remoteTime >= localTime) {
+          if (JSON.stringify(remote) === localVersion) {
+            localStorage.removeItem(`${PENDING_PREFIX}${code}`);
+            return { status: 'synced' };
+          }
+          return { status: 'cloud-newer', progress: remote, localVersion };
+        }
+      }
+
+      const previousRevision = row?.updated_at ? Date.parse(row.updated_at) : NaN;
+      const revision = new Date(Math.max(Date.now(), Number.isFinite(previousRevision) ? previousRevision + 1 : 0));
+      const payload = { code, data: local, updated_at: revision.toISOString() };
+      const { data: written, error: writeError } = await cloudRequest((signal) => {
+        const table = supabase.from('player_progress');
+        if (!row) return table.insert(payload).select('code').abortSignal(signal);
+        let update = table.update(payload).eq('code', code);
+        update = row.updated_at == null ? update.is('updated_at', null) : update.eq('updated_at', row.updated_at);
+        return update.select('code').abortSignal(signal);
+      });
+      if (writeError) {
+        if (writeError.code === '23505') continue;
+        throw writeError;
+      }
+      if (!written?.length) continue;
+      if (JSON.stringify(loadLocalProgress(code)) !== localVersion) continue;
+      localStorage.removeItem(`${PENDING_PREFIX}${code}`);
+      return { status: 'synced' };
+    }
+    throw new Error('Cloud progress changed repeatedly; retry synchronization');
+  };
+
+  const result = sync().finally(() => { pendingSyncs.delete(code); });
+  pendingSyncs.set(code, result);
+  return result;
+}
+
+export function acceptCloudProgress(progress: PlayerProgress, localVersion: string): boolean {
+  const code = normalizePlayerCode(progress.code);
+  if (!code || JSON.stringify(loadLocalProgress(code)) !== localVersion) return false;
+  try {
+    localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(progress));
+    localStorage.removeItem(`${PENDING_PREFIX}${code}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadProgress(
   rawCode: string,
   onRemoteUnavailable?: (error: unknown) => void,
 ): Promise<PlayerProgress | null> {
   const code = normalizePlayerCode(rawCode);
   if (!code) return null;
-  const local = loadLocalProgress(code);
+  let local = loadLocalProgress(code);
   if (isSupabaseConfigured) {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const request = supabase
+      const { data, error } = await cloudRequest((signal) => supabase
         .from('player_progress')
-        .select('data')
+        .select('data,updated_at')
         .eq('code', code)
-        .abortSignal(controller.signal)
-        .maybeSingle();
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error('Loading cloud progress timed out'));
-        }, REMOTE_LOAD_TIMEOUT_MS);
-      });
-      const { data, error } = await Promise.race([request, timeout]);
+        .abortSignal(signal)
+        .maybeSingle());
       if (error) throw error;
+      local = loadLocalProgress(code) ?? local;
       if (data?.data) {
         const remote = readSnapshot(data.data, code);
         if (remote) {
@@ -161,6 +261,7 @@ export async function loadProgress(
           if (!local || remoteTime >= localTime) {
             try {
               localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(remote));
+              localStorage.removeItem(`${PENDING_PREFIX}${code}`);
             } catch {
               /* ignore */
             }
@@ -170,11 +271,10 @@ export async function loadProgress(
         }
       }
     } catch (error) {
+      local = loadLocalProgress(code) ?? local;
       if (!local) throw error;
       if (onRemoteUnavailable) onRemoteUnavailable(error);
       else console.warn('Cloud progress unavailable; using local progress.', error);
-    } finally {
-      clearTimeout(timer);
     }
   }
   if (local) setSessionPlayerCode(code);
