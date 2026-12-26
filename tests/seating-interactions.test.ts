@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
-import { seatFacing, spotsFor } from '../src/game/interactions';
+import { eightViewIndex } from '../src/game/avatarViews';
+import { seatFacing, seatFacingAngle, spotsFor } from '../src/game/interactions';
 import { seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
@@ -44,6 +45,29 @@ test('seating follows artwork and horizontal flipping rather than nearby screens
   assert.equal(seatFacing(backSofa), 'up');
   assert.equal(seatFacing({ ...backSofa, rotation: 90 }), 'right');
   assert.equal(seatFacing({ ...backSofa, rotation: 90, flipX: true }), 'left');
+});
+
+test('eight-view sprites select the closest direction, including wraparound', () => {
+  for (let index = 0; index < 8; index++) {
+    assert.equal(eightViewIndex(index * 45), index);
+    assert.equal(eightViewIndex(index * 45 + 360), index);
+    assert.equal(eightViewIndex(index * 45 - 360), index);
+  }
+  assert.equal(eightViewIndex(22.49), 0);
+  assert.equal(eightViewIndex(22.5), 1);
+  assert.equal(eightViewIndex(359), 0);
+  assert.equal(eightViewIndex(-45), 7);
+});
+
+test('seated views follow the existing directional artwork and its flip', () => {
+  const sofa = item('v6_living_0_');
+  assert.equal(seatFacingAngle({ ...sofa, rotation: 45 }), 90);
+  assert.equal(seatFacingAngle({ ...sofa, rotation: 45, flipX: true }), 270);
+  assert.equal(seatFacingAngle({ ...sofa, rotation: 135 }), 180);
+  assert.equal(seatFacingAngle({ ...sofa, rotation: 225 }), 270);
+  assert.equal(seatFacingAngle({ ...sofa, rotation: 22.5 }), 337.5);
+  const swing = item('v6_living_16_deck_swing');
+  assert.equal(seatFacingAngle({ ...swing, rotation: 45 }), 315);
 });
 
 test('rotated swing keeps separate seats and rotated toilet approaches from the front', () => {

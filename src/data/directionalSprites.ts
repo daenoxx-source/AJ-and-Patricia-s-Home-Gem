@@ -69,6 +69,8 @@ export function rotationToFacing(rotation = 0): FacingDir {
   return 'front';
 }
 
+export const normalizeAngle = (angle: number): number => ((angle % 360) + 360) % 360;
+
 /**
  * Returns the directional texture key to render for a furniture item when rotated
  * away from its default front view (or always for storage directional items).

@@ -18,8 +18,9 @@ import { avatarRenderKey, isDefaultLook, renderSeatedFront, renderStyledSprite, 
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
 import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
+import { eightViewIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -277,6 +278,13 @@ export class HouseScene extends Phaser.Scene {
 
   preload() {
     this.load.image('sprites', 'sprites.png');
+    for (const who of ['aj', 'patricia']) {
+      for (const pose of ['standing', 'seated']) {
+        this.load.spritesheet(`eight_${who}_${pose}`, `avatars/${who}-${pose}.png`, {
+          frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
+        });
+      }
+    }
     this.load.image('house', HOUSE_BG.src);
     this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
     const loaded = new Set<string>();
@@ -1321,6 +1329,9 @@ export class HouseScene extends Phaser.Scene {
 
   /** Applies the exact styled sprites.png texture (or cached customized canvas texture) matching the Lobby preview */
   private applyBodyTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): boolean {
+    if (action === 'idle' && this.applyEightView(body, cfg, 'standing', { down: 0, right: 90, up: 180, left: 270 }[dir])) {
+      return true;
+    }
     const frameName = this.characterFrame(cfg, action, dir, step);
     if (!frameName || !this.textures.exists('sprites')) {
       const seated = SEATED.includes(action);
@@ -1359,6 +1370,20 @@ export class HouseScene extends Phaser.Scene {
     return true;
   }
 
+  private canUseEightView(cfg: AvatarConfig, pose: 'standing' | 'seated'): boolean {
+    const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
+    return isDefaultLook(cfg) && !cfg.dress && !cfg.hairStyle && !cfg.eyeColor
+      && (!cfg.outfitStyle || cfg.outfitStyle === 'default')
+      && this.textures.exists(`eight_${who}_${pose}`);
+  }
+
+  private applyEightView(body: Phaser.GameObjects.Image, cfg: AvatarConfig, pose: 'standing' | 'seated', angle: number): boolean {
+    if (!this.canUseEightView(cfg, pose)) return false;
+    const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
+    body.setTexture(`eight_${who}_${pose}`, eightViewIndex(angle)).setFlipX(false).setScale(0.43);
+    return true;
+  }
+
   private applySeatedFrontTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig) {
     const frame = `${whoFromConfig(cfg)}_down`;
     const key = avatarRenderKey(cfg, `${frame}_seated`);
@@ -1391,7 +1416,9 @@ export class HouseScene extends Phaser.Scene {
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
     const seat = this.seatedFurniture(c, action);
-    const to = (seat && this.seatVisualPosition(c, action, seat, face ?? 'down'))
+    const seatAngle = seat ? seatFacingAngle(seat) : undefined;
+    const seatDir = seat ? seatFacing(seat) : undefined;
+    const to = (seat && seatDir !== undefined ? this.seatVisualPosition(c, action, seat, seatDir) : undefined)
       ?? { x: (x + 0.5) * T, y: (y + 0.5) * T };
     const moved = x !== c.getData('gx') || y !== c.getData('gy');
     const before = c.getData('action') as PlayerAction | undefined;
@@ -1468,7 +1495,7 @@ export class HouseScene extends Phaser.Scene {
     let dir: Dir = c.getData('dir') ?? 'down';
     if (action === 'walk') {
       if (dx || dy) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
-    } else if (action !== 'idle') dir = face ?? 'down';
+    } else if (action !== 'idle') dir = seatDir ?? face ?? 'down';
     if (action === 'lie') dir = 'up';
     // steps arriving close together mean running: lean into it
     const quick = action === 'walk' && !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
@@ -1482,11 +1509,15 @@ export class HouseScene extends Phaser.Scene {
     if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, visualX: to.x, visualY: to.y, posedAt: this.time.now });
     if (action !== 'lie') body.setOrigin(0.5, 1);
-    if (seat && dir === 'down' && this.textures.exists('sprites')) {
-      this.applySeatedFrontTexture(body, c.getData('cfg'));
-    } else {
-      const seatedRead = action === 'read' && this.isFurnitureSeat(c);
-      this.applyBodyTexture(body, c.getData('cfg'), seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
+    const cfg = c.getData('cfg') as AvatarConfig;
+    const usesEightView = seat && seatAngle !== undefined && this.applyEightView(body, cfg, 'seated', seatAngle);
+    if (!usesEightView) {
+      if (seat && dir === 'down' && this.textures.exists('sprites')) {
+        this.applySeatedFrontTexture(body, cfg);
+      } else {
+        const seatedRead = action === 'read' && this.isFurnitureSeat(c);
+        this.applyBodyTexture(body, cfg, seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
+      }
     }
     if (before !== action) c.setData({ action, since: this.time.now });
     this.drawFrame(c);
@@ -1629,7 +1660,7 @@ export class HouseScene extends Phaser.Scene {
       action === 'read' && this.isFurnitureSeat(c),
     );
     // sheet art sits with its hips on the cushion rather than standing on it
-    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_'))
+    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('eight_'))
       && (SEATED.includes(action) || (action === 'sip' && this.isDiningSeat(c)))) body.y += 8;
   }
 
@@ -1669,9 +1700,11 @@ export class HouseScene extends Phaser.Scene {
     }, slot, count, face);
     const cfg = c.getData('cfg') as AvatarConfig;
     const [, , , height] = SPRITE_ATLAS[`${whoFromConfig(cfg)}_down`];
-    const hipOffset = face === 'down' && this.textures.exists('sprites')
-      ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
-      : face === 'up' ? 16 : -2;
+    const hipOffset = this.canUseEightView(cfg, 'seated')
+      ? 18 + (EIGHT_VIEW_SEATED_HIP_Y - EIGHT_VIEW_HEIGHT) * 0.43
+      : face === 'down' && this.textures.exists('sprites')
+        ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
+        : face === 'up' ? 16 : -2;
     return { x: surface.x, y: surface.y - hipOffset };
   }
 

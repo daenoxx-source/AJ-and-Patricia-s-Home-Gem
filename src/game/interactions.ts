@@ -5,7 +5,7 @@
  */
 import { DOORWAYS, ROOM_ZONES } from '../data/defaultHouse';
 import { getCustomSpriteSpec } from '../data/customFurnitureSprites';
-import { getDirectionalOverride, rotationToFacing } from '../data/directionalSprites';
+import { getDirectionalOverride, normalizeAngle, rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, PlayerAction, RoomId } from '../types/game';
 import { findPathAStar, GridPoint } from './pathfinding';
 import {
@@ -142,21 +142,22 @@ const centre = (f: FurnitureItem): GridPoint => {
   return { x: f.grid_x + (w - 1) / 2, y: f.grid_y + (h - 1) / 2 };
 };
 
-/** Match the rendered furniture view, including its original back-facing artwork. */
-export function seatFacing(f: FurnitureItem): Dir {
+/** Heading in degrees: down = 0, right = 90, up = 180, left = 270. */
+export function seatFacingAngle(f: FurnitureItem): number {
   const spec = getCustomSpriteSpec(f);
   const directional = spec && getDirectionalOverride(spec.key, f.rotation);
-  // Directional textures use named views; other sprites are rotated clockwise on screen.
-  const facing = directional?.facing ?? rotationToFacing(-f.rotation);
-  let dir: Dir = facing === 'back' ? 'up' : facing === 'front' ? 'down' : facing;
-  if (!directional && spec?.key.endsWith('_back')) {
-    dir = ({ down: 'up', right: 'left', up: 'down', left: 'right' } as const)[dir];
+  if (directional) {
+    const base = { front: 0, right: 90, back: 180, left: 270 }[directional.facing];
+    return normalizeAngle(Boolean(spec?.flipX) !== Boolean(f.flipX) ? -base : base);
   }
-  if (directional && Boolean(spec?.flipX) !== Boolean(f.flipX)) {
-    if (dir === 'left') dir = 'right';
-    else if (dir === 'right') dir = 'left';
-  }
-  return dir;
+  const base = spec?.key.endsWith('_back') ? 180 : 0;
+  return normalizeAngle(base - f.rotation);
+}
+
+/** Cardinal direction for walking and action props. */
+export function seatFacing(f: FurnitureItem): Dir {
+  const facing = rotationToFacing(seatFacingAngle(f));
+  return facing === 'front' ? 'down' : facing === 'back' ? 'up' : facing;
 }
 
 /** a TV or cinema screen further up the same room */
