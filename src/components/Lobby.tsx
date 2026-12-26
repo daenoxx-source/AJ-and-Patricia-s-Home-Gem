@@ -384,6 +384,8 @@ export const Lobby: React.FC<LobbyProps> = ({
             <div className="flex items-center gap-2">
               <input
                 type="text"
+                name="personal-progress-code"
+                autoComplete="off"
                 value={playerCode}
                 onChange={(e) => onChangePlayerCode(e.target.value.toUpperCase())}
                 placeholder="MY-CODE"
@@ -409,6 +411,8 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="flex items-center gap-3 pt-1">
             <input
               type="text"
+              name="cozy-room-code"
+              autoComplete="off"
               value={roomCode}
               onChange={(e) => onChangeRoomCode(e.target.value.toUpperCase())}
               placeholder="ROOM CODE"
