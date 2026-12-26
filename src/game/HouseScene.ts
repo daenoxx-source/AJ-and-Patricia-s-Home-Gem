@@ -213,7 +213,8 @@ export class HouseScene extends Phaser.Scene {
     }
     g.clear();
     const body = c.list[0] as Phaser.GameObjects.Image;
-    const baseScale = body.texture.key === 'sprites' ? 0.43 : 0.5;
+    const isAtlasTexture = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_');
+    const baseScale = isAtlasTexture ? 0.43 : 0.5;
     body.setScale(baseScale, gait === 'sneak' ? baseScale * 0.84 : baseScale);
     if (gait === 'tired') g.fillStyle(0x8cc7d8).fillRect(10, -32 + (Math.floor(this.time.now / 100) % 8), 3, 5);
     if (carry && c.getData('dir') !== 'up') {
@@ -1307,6 +1308,13 @@ export class HouseScene extends Phaser.Scene {
     this.applyBodyTexture(body, c.getData('cfg'), 'idle', dir, 0);
   }
 
+  private walkFrameDuration(c: Phaser.GameObjects.Container): number {
+    const gait = c === this.playerContainer
+      ? this.gait
+      : this.remotes.find((player) => player.peerId === c.getData('peerId'))?.gait ?? 'walk';
+    return gait === 'run' ? 90 : gait === 'sneak' ? 190 : gait === 'tired' ? 250 : 140;
+  }
+
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
     const to = { x: (x + 0.5) * T, y: (y + 0.5) * T };
     const moved = x !== c.getData('gx') || y !== c.getData('gy');
@@ -1348,9 +1356,8 @@ export class HouseScene extends Phaser.Scene {
     if (nameLabel) {
       nameLabel.setY(posed && [...SEATED, 'lie', 'nap', 'eat'].includes(action) ? -60 : 14);
     }
-
     const body = c.list[0] as Phaser.GameObjects.Image;
-    const step = action === 'walk' ? 1 + (Math.floor(this.time.now / 140) % 2) : 0;
+    const step = action === 'walk' ? 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2) : 0;
     const dx = x - (c.getData('gx') ?? x);
     const dy = y - (c.getData('gy') ?? y);
     let dir: Dir = c.getData('dir') ?? 'down';
@@ -1378,6 +1385,8 @@ export class HouseScene extends Phaser.Scene {
     if (!this.textures.exists('sprites')) return undefined;
     const who = whoFromConfig(cfg);
     if (action === 'lie' || action === 'nap') return `${who}_sleep`;
+    if (action === 'read') return `${who}_read`;
+    if (action === 'sip') return `${who}_mug`;
     if (action === 'pet' || action === 'feed') {
       if (dir === 'left') return `${who}_crouchleft`;
       if (dir === 'right') return `${who}_crouchright`;
@@ -1387,8 +1396,6 @@ export class HouseScene extends Phaser.Scene {
     if (SEATED.includes(action) && dir !== 'down') return `${who}_sit${dir}`;
     if (SEATED.includes(action)) return `${who}_sitfront`;
     if (action === 'wave') return `${who}_wave`;
-    if (action === 'read') return `${who}_read`;
-    if (action === 'sip') return `${who}_mug`;
     if (action === 'listen' || action === 'dance' || action === 'duet') return `${who}_${dir === 'up' ? 'up' : 'down'}`;
     return `${who}_${dir}${step === 2 ? '2' : ''}`;
   }
@@ -1428,7 +1435,7 @@ export class HouseScene extends Phaser.Scene {
     const action = (c.getData('action') ?? 'idle') as PlayerAction;
     if (action === 'walk') {
       const dir = (c.getData('dir') ?? 'down') as Dir;
-      const step = 1 + (Math.floor(this.time.now / 140) % 2);
+      const step = 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2);
       this.applyBodyTexture(body, c.getData('cfg'), 'walk', dir, step);
       // Subtle walking bounce
       body.setY(10 - (step === 2 ? 1.5 * body.displayHeight / 66 : 0));
@@ -1656,6 +1663,7 @@ export class HouseScene extends Phaser.Scene {
       let c = this.remoteContainers.get(id);
       if (!c) {
         c = this.buildAvatarContainer(p.config ?? this.localConfig, true);
+        c.setData('peerId', id);
         this.remoteContainers.set(id, c);
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
