@@ -29,16 +29,19 @@ export function TelescopeView({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} autoFocus className="rounded-lg border border-blue-200/30 px-3 py-2 text-sm hover:bg-white/10" aria-label="Close telescope">Close</button>
         </div>
         <div className="relative aspect-square w-full max-w-[min(62vh,32rem)] shrink-0">
-          <div className="absolute left-[12.9%] top-[13.7%] h-[74.2%] w-[74.2%] overflow-hidden rounded-full bg-[#101a30]">
-            <img src={view.image} alt={`${view.name} through the telescope`} className="h-full w-full object-cover" />
+          <div role="img" aria-label={`${view.name} through the telescope`} className="absolute left-[12.9%] top-[13.7%] h-[74.2%] w-[74.2%] overflow-hidden rounded-full bg-[#101a30]">
+            <div className="flex h-full w-full transition-transform duration-700 ease-in-out motion-reduce:transition-none" style={{ transform: `translateX(-${selected * 100}%)` }}>
+              {views.map((item) => <img key={item.name} src={item.image} alt="" draggable={false} className="h-full w-full shrink-0 object-cover" />)}
+            </div>
           </div>
           <img src="/telescope/eyepiece-frame.webp" alt="" className="pointer-events-none absolute inset-0 h-full w-full" />
           <span className="pointer-events-none absolute left-[36%] top-[3.3%] w-[28%] truncate font-serif text-xs font-bold text-amber-950 sm:text-base">{view.name}</span>
           <button type="button" onClick={onClose} aria-label="Close telescope" className="absolute right-[5.5%] top-[6.5%] h-[6%] w-[6%] rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" />
         </div>
-        <p className="font-semibold tracking-[.2em]">{view.name}</p>
-        <div className="flex flex-wrap justify-center gap-2" aria-label="Choose a constellation">
-          {views.map((item, index) => <button key={item.name} type="button" aria-pressed={selected === index} onClick={() => setSelected(index)} className={`rounded-full border px-3 py-1.5 text-sm ${selected === index ? 'border-blue-200 bg-blue-200/20 text-white' : 'border-blue-200/30 text-blue-100 hover:bg-white/10'}`}>{item.name}</button>)}
+        <p aria-live="polite" aria-atomic="true" className="font-semibold tracking-[.2em]">{view.name}</p>
+        <div className="flex justify-center gap-3">
+          <button type="button" onClick={() => setSelected((index) => Math.max(0, index - 1))} disabled={selected === 0} className="rounded-full border border-blue-200/40 px-5 py-1.5 text-sm hover:bg-white/10 disabled:opacity-40">Back</button>
+          <button type="button" onClick={() => setSelected((index) => Math.min(views.length - 1, index + 1))} disabled={selected === views.length - 1} className="rounded-full border border-blue-200/40 px-5 py-1.5 text-sm hover:bg-white/10 disabled:opacity-40">Next</button>
         </div>
       </div>
     </div>
