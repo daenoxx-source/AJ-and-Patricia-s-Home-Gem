@@ -1,11 +1,62 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, RotateCcw, Trophy, X } from 'lucide-react';
 
-type GameTab = 'ttt' | 'checkers' | 'snakes' | 'chess' | 'memory';
+export type GameTab = 'ttt' | 'checkers' | 'snakes' | 'chess' | 'memory';
+
+export interface TableGamePlayer {
+  id: string;
+  name: string;
+}
+
+type CheckerPiece = { c: 'r' | 'b'; k: boolean } | null;
+type ChessPiece = { c: 'w' | 'b'; t: 'k' | 'q' | 'r' | 'b' | 'n' | 'p' } | null;
+type MemoryCard = { id: number; icon: string; matched: boolean };
+
+export interface TableGamesSession {
+  tab: GameTab;
+  participants: TableGamePlayer[];
+  games: {
+    ttt: {
+      board: (string | null)[];
+      turn: 'X' | 'O';
+      score: { X: number; O: number; draw: number };
+      vsBot: boolean;
+      round: number;
+    };
+    checkers: { board: CheckerPiece[][]; turn: 'r' | 'b'; round: number };
+    snakes: {
+      pos: [number, number];
+      turn: 0 | 1;
+      die: number | null;
+      msg: string;
+      vsBot: boolean;
+      round: number;
+    };
+    chess: { board: ChessPiece[][]; turn: 'w' | 'b'; winner: string | null; round: number };
+    memory: {
+      deck: MemoryCard[];
+      flipped: number[];
+      moves: number;
+      scores: [number, number];
+      turn: 0 | 1;
+      round: number;
+    };
+  };
+}
+
+function roundSeats(participants: TableGamePlayer[], round: number): [TableGamePlayer, TableGamePlayer] {
+  const players = participants.length ? participants : [{ id: '', name: 'Player' }];
+  const first = round % players.length;
+  const second = (first + 1) % players.length;
+  return [players[first], players[second]];
+}
 
 interface TableGamesModalProps {
   open: boolean;
   playerName: string;
+  playerId: string;
+  session: TableGamesSession;
+  onSessionChange: (session: TableGamesSession) => void;
   onClose: () => void;
 }
 
@@ -34,14 +85,26 @@ function calcTttWinner(b: (string | null)[]) {
   return null;
 }
 
-function TicTacToe({ playerName }: { playerName: string }) {
-  const [board, setBoard] = useState<(string | null)[]>(Array(9).fill(null));
-  const [turn, setTurn] = useState<'X' | 'O'>('X');
-  const [vsBot, setVsBot] = useState(true);
-  const [score, setScore] = useState({ X: 0, O: 0, draw: 0 });
-
+function TicTacToe({
+  playerName,
+  playerId,
+  session,
+  onChange,
+}: {
+  playerName: string;
+  playerId: string;
+  session: TableGamesSession;
+  onChange: (game: TableGamesSession['games']['ttt']) => void;
+}) {
+  const game = session.games.ttt;
+  const { board, turn, vsBot, score } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const names = [seats[0].name || playerName || 'X', vsBot ? 'Lucy Bot' : seats[1].name || 'O'];
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const isMyTurn = vsBot ? turn === 'X' : session.participants.length < 2 || mySeat === (turn === 'X' ? 0 : 1);
   const result = useMemo(() => calcTttWinner(board), [board]);
   const isDraw = !result && board.every(Boolean);
+  const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || !!result || isDraw;
 
   const botPick = (b: (string | null)[]): number => {
     const empties = b.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
@@ -60,18 +123,17 @@ function TicTacToe({ playerName }: { playerName: string }) {
   };
 
   const play = (idx: number) => {
-    if (board[idx] || result || isDraw) return;
+    if (!isMyTurn || board[idx] || result || isDraw) return;
     const next = board.slice();
     next[idx] = turn;
     const r = calcTttWinner(next);
     if (r) {
-      setBoard(next);
-      setScore((s) => ({ ...s, [r.winner as 'X' | 'O']: s[r.winner as 'X' | 'O'] + 1 }));
+      const winner = r.winner === 'X' ? 'X' : 'O';
+      onChange({ ...game, board: next, score: { ...score, [winner]: score[winner] + 1 } });
       return;
     }
     if (next.every(Boolean)) {
-      setBoard(next);
-      setScore((s) => ({ ...s, draw: s.draw + 1 }));
+      onChange({ ...game, board: next, score: { ...score, draw: score.draw + 1 } });
       return;
     }
     if (vsBot && turn === 'X') {
@@ -79,29 +141,33 @@ function TicTacToe({ playerName }: { playerName: string }) {
       if (bi >= 0) {
         next[bi] = 'O';
         const br = calcTttWinner(next);
-        setBoard(next);
-        if (br) setScore((s) => ({ ...s, O: s.O + 1 }));
-        else if (next.every(Boolean)) setScore((s) => ({ ...s, draw: s.draw + 1 }));
+        if (br) onChange({ ...game, board: next, score: { ...score, O: score.O + 1 } });
+        else if (next.every(Boolean)) onChange({ ...game, board: next, score: { ...score, draw: score.draw + 1 } });
+        else onChange({ ...game, board: next });
         return;
       }
     }
-    setBoard(next);
-    setTurn(turn === 'X' ? 'O' : 'X');
+    onChange({ ...game, board: next, turn: turn === 'X' ? 'O' : 'X' });
   };
 
   const reset = () => {
-    setBoard(Array(9).fill(null));
-    setTurn('X');
+    onChange({
+      ...game,
+      board: Array(9).fill(null),
+      turn: 'X',
+      score: { X: 0, O: 0, draw: 0 },
+      round: game.round + 1,
+    });
   };
 
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex items-center gap-3 text-xs font-mono">
         <span className="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-100">
-          {playerName || 'X'} (X): {score.X}
+          {names[0]} (X): {score.X}
         </span>
         <span className="px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-100">
-          {vsBot ? 'Bot' : 'P2'} (O): {score.O}
+          {names[1]} (O): {score.O}
         </span>
         <span className="px-2.5 py-1 rounded-full bg-white/10 text-amber-100/70">Draw: {score.draw}</span>
       </div>
@@ -114,6 +180,7 @@ function TicTacToe({ playerName }: { playerName: string }) {
               key={i}
               type="button"
               onClick={() => play(i)}
+              disabled={!isMyTurn || !!result || isDraw}
               className={`w-20 h-20 rounded-xl text-3xl font-bold flex items-center justify-center transition ${
                 hit
                   ? 'bg-amber-400/35 border-2 border-amber-300 scale-105'
@@ -129,21 +196,35 @@ function TicTacToe({ playerName }: { playerName: string }) {
       <div className="flex items-center gap-3 text-xs font-mono text-amber-100">
         <span>
           {result
-            ? `${result.winner === 'X' ? playerName || 'X' : vsBot ? 'Bot' : 'P2'} wins!`
+            ? `${names[result.winner === 'X' ? 0 : 1]} wins!`
             : isDraw
               ? "It's a draw!"
-              : `Turn: ${turn === 'X' ? playerName || 'X' : vsBot ? 'Bot' : 'P2'} (${turn})`}
+              : !isMyTurn
+                ? `Waiting for ${names[turn === 'X' ? 0 : 1]} (${turn})`
+                : `Your turn (${turn})`}
         </span>
-        <button
-          type="button"
-          onClick={() => { setVsBot((v) => !v); reset(); }}
-          className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30"
-        >
-          {vsBot ? 'vs Bot' : '2 Players'}
-        </button>
+        {session.participants.length < 2 && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...game,
+                vsBot: !vsBot,
+                board: Array(9).fill(null),
+                turn: 'X',
+                score: { X: 0, O: 0, draw: 0 },
+                round: game.round + 1,
+              })
+            }
+            className="px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30"
+          >
+            {vsBot ? 'vs Bot' : '2 Players'}
+          </button>
+        )}
         <button
           type="button"
           onClick={reset}
+          disabled={!canStartNextRound}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 text-[#1e1b18] font-bold hover:bg-amber-400"
         >
           <RotateCcw className="w-3 h-3" /> New
@@ -156,8 +237,6 @@ function TicTacToe({ playerName }: { playerName: string }) {
 // ────────────────────────────────────────────────────────────────
 // 2. CHECKERS (8x8)
 // ────────────────────────────────────────────────────────────────
-
-type CheckerPiece = { c: 'r' | 'b'; k: boolean } | null;
 
 function initCheckers(): CheckerPiece[][] {
   const g: CheckerPiece[][] = Array.from({ length: 8 }, () => Array(8).fill(null));
@@ -195,11 +274,23 @@ function checkersMoves(board: CheckerPiece[][], r: number, c: number) {
   return out;
 }
 
-function Checkers() {
-  const [board, setBoard] = useState<CheckerPiece[][]>(initCheckers);
-  const [turn, setTurn] = useState<'r' | 'b'>('r');
+function Checkers({
+  playerId,
+  session,
+  onChange,
+}: {
+  playerId: string;
+  session: TableGamesSession;
+  onChange: (game: TableGamesSession['games']['checkers']) => void;
+}) {
+  const game = session.games.checkers;
+  const { board, turn } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const isMyTurn = session.participants.length < 2 || mySeat === (turn === 'r' ? 0 : 1);
   const [sel, setSel] = useState<[number, number] | null>(null);
 
+  useEffect(() => setSel(null), [board, turn]);
   const moves = useMemo(() => (sel ? checkersMoves(board, sel[0], sel[1]) : []), [board, sel]);
   const counts = useMemo(() => {
     let r = 0, b = 0;
@@ -208,9 +299,10 @@ function Checkers() {
   }, [board]);
 
   const winner = counts.r === 0 ? 'Dark' : counts.b === 0 ? 'Warm Red' : null;
+  const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || !!winner;
 
   const click = (r: number, c: number) => {
-    if (winner) return;
+    if (winner || !isMyTurn) return;
     const mv = moves.find((m) => m.r === r && m.c === c);
     if (sel && mv) {
       const next = board.map((row) => row.slice());
@@ -220,9 +312,8 @@ function Checkers() {
       if (piece.c === 'r' && r === 0) piece.k = true;
       if (piece.c === 'b' && r === 7) piece.k = true;
       next[r][c] = piece;
-      setBoard(next);
+      onChange({ ...game, board: next, turn: turn === 'r' ? 'b' : 'r' });
       setSel(null);
-      setTurn(turn === 'r' ? 'b' : 'r');
       return;
     }
     const p = board[r][c];
@@ -233,12 +324,19 @@ function Checkers() {
   return (
     <div className="flex flex-col items-center gap-2.5">
       <div className="flex items-center gap-3 text-xs font-mono text-amber-100">
-        <span>{winner ? `${winner} wins!` : `Turn: ${turn === 'r' ? 'Red' : 'Dark'}`}</span>
+        <span>
+          {winner
+            ? `${winner} wins!`
+            : isMyTurn
+              ? 'Your turn'
+              : `Waiting for ${seats[turn === 'r' ? 0 : 1].name}`}
+        </span>
         <span className="text-rose-300">● {counts.r}</span>
         <span className="text-stone-300">● {counts.b}</span>
         <button
           type="button"
-          onClick={() => { setBoard(initCheckers()); setTurn('r'); setSel(null); }}
+          onClick={() => { onChange({ ...game, board: initCheckers(), turn: 'r', round: game.round + 1 }); setSel(null); }}
+          disabled={!canStartNextRound}
           className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500 text-[#1e1b18] font-bold"
         >
           <RotateCcw className="w-3 h-3" /> Reset
@@ -255,6 +353,7 @@ function Checkers() {
                 key={`${r}-${c}`}
                 type="button"
                 onClick={() => click(r, c)}
+                disabled={!isMyTurn || !!winner}
                 className={`w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center relative ${
                   dark ? 'bg-[#6b4423]' : 'bg-[#ebd9b8]'
                 } ${isSel ? 'ring-2 ring-inset ring-amber-300' : ''}`}
@@ -287,19 +386,33 @@ function Checkers() {
 const LADDERS: Record<number, number> = { 4: 25, 13: 46, 33: 49, 42: 63, 50: 69, 62: 81, 74: 92 };
 const SNAKES: Record<number, number> = { 27: 5, 40: 3, 43: 18, 54: 31, 66: 45, 76: 58, 89: 53, 99: 41 };
 
-function SnakesAndLadders({ playerName }: { playerName: string }) {
-  const [pos, setPos] = useState<[number, number]>([1, 1]);
-  const [turn, setTurn] = useState<0 | 1>(0);
-  const [die, setDie] = useState<number | null>(null);
-  const [msg, setMsg] = useState('Roll the die to start!');
-  const [vsBot, setVsBot] = useState(true);
-
+function SnakesAndLadders({
+  playerName,
+  playerId,
+  session,
+  onChange,
+}: {
+  playerName: string;
+  playerId: string;
+  session: TableGamesSession;
+  onChange: (game: TableGamesSession['games']['snakes']) => void;
+}) {
+  const game = session.games.snakes;
+  const { pos, turn, die, msg, vsBot } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const pNames = [seats[0].name || playerName || 'AJ', vsBot ? 'Lucy Bot' : seats[1].name || 'Player 2'];
+  const mySeat = seats.findIndex((player) => player.id === playerId);
   const winner = pos[0] === 100 ? 0 : pos[1] === 100 ? 1 : null;
-  const pNames = [playerName || 'AJ', vsBot ? 'Lucy Bot' : 'Patricia'];
+  const canRoll = winner === null &&
+    (vsBot ? turn === 0 : session.participants.length < 2 || mySeat === turn);
+  const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || winner !== null;
+  const botTimerRef = useRef<number | undefined>(undefined);
 
-  const applyRoll = (who: 0 | 1, cur: [number, number]): [number, number] => {
-    const roll = 1 + Math.floor(Math.random() * 6);
-    setDie(roll);
+  useEffect(() => () => {
+    if (botTimerRef.current !== undefined) window.clearTimeout(botTimerRef.current);
+  }, []);
+
+  const applyRoll = (who: 0 | 1, cur: [number, number], roll: number) => {
     let next = cur[who] + roll;
     let note = `${pNames[who]} rolled ${roll}`;
     if (next > 100) {
@@ -314,31 +427,36 @@ function SnakesAndLadders({ playerName }: { playerName: string }) {
     }
     const out: [number, number] = [cur[0], cur[1]];
     out[who] = next;
-    setPos(out);
-    setMsg(next === 100 ? `🎉 ${pNames[who]} reached 100 and won!` : note);
-    return out;
+    return {
+      pos: out,
+      die: roll,
+      msg: next === 100 ? `🎉 ${pNames[who]} reached 100 and won!` : note,
+    };
   };
 
   const roll = () => {
-    if (winner !== null) return;
-    const after = applyRoll(turn, pos);
-    if (after[turn] === 100) return;
+    if (!canRoll) return;
+    const after = applyRoll(turn, pos, 1 + Math.floor(Math.random() * 6));
+    const firstTurn: 0 | 1 = turn === 0 ? 1 : 0;
+    const afterPlayer = { ...game, ...after, turn: firstTurn };
+    if (after.pos[turn] === 100) {
+      onChange({ ...afterPlayer, turn });
+      return;
+    }
     if (vsBot && turn === 0) {
-      setTurn(1);
-      window.setTimeout(() => {
-        const afterBot = applyRoll(1, after);
-        if (afterBot[1] !== 100) setTurn(0);
+      onChange(afterPlayer);
+      botTimerRef.current = window.setTimeout(() => {
+        const afterBot = applyRoll(1, after.pos, 1 + Math.floor(Math.random() * 6));
+        onChange({ ...afterPlayer, ...afterBot, turn: afterBot.pos[1] === 100 ? 1 : 0 });
       }, 450);
     } else {
-      setTurn(turn === 0 ? 1 : 0);
+      onChange(afterPlayer);
     }
   };
 
   const reset = () => {
-    setPos([1, 1]);
-    setTurn(0);
-    setDie(null);
-    setMsg('Roll the die to start!');
+    if (botTimerRef.current !== undefined) window.clearTimeout(botTimerRef.current);
+    onChange({ ...game, pos: [1, 1], turn: 0, die: null, msg: 'Roll the die to start!', round: game.round + 1 });
   };
 
   // Build rows from 100 down to 1 in serpentine order
@@ -359,13 +477,18 @@ function SnakesAndLadders({ playerName }: { playerName: string }) {
         <span className="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200">
           ● {pNames[1]}: {pos[1]}
         </span>
-        <button
-          type="button"
-          onClick={() => { setVsBot((v) => !v); reset(); }}
-          className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-400/25"
-        >
-          {vsBot ? 'vs Bot' : '2 Players'}
-        </button>
+        {session.participants.length < 2 && (
+          <button
+            type="button"
+            onClick={() => {
+              if (botTimerRef.current !== undefined) window.clearTimeout(botTimerRef.current);
+              onChange({ ...game, vsBot: !vsBot, pos: [1, 1], turn: 0, die: null, msg: 'Roll the die to start!', round: game.round + 1 });
+            }}
+            className="px-2 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 border border-amber-400/25"
+          >
+            {vsBot ? 'vs Bot' : '2 Players'}
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-10 border-4 border-[#3a2214] rounded-xl overflow-hidden shadow-lg bg-[#f3e3c2]">
@@ -403,10 +526,13 @@ function SnakesAndLadders({ playerName }: { playerName: string }) {
       </div>
 
       <div className="flex items-center gap-2.5 text-xs font-mono text-amber-100">
+        {winner === null && (
+          <span className="text-[11px]">{canRoll ? 'Your turn' : `Waiting for ${pNames[turn]}`}</span>
+        )}
         <button
           type="button"
           onClick={roll}
-          disabled={winner !== null || (vsBot && turn === 1)}
+          disabled={!canRoll || winner !== null}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#1e1b18] font-bold disabled:opacity-45"
         >
           <Dices className="w-4 h-4" />
@@ -416,6 +542,7 @@ function SnakesAndLadders({ playerName }: { playerName: string }) {
         <button
           type="button"
           onClick={reset}
+          disabled={!canStartNextRound}
           className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20"
           title="Reset"
         >
@@ -429,8 +556,6 @@ function SnakesAndLadders({ playerName }: { playerName: string }) {
 // ────────────────────────────────────────────────────────────────
 // 4. CHESS (8x8 playable with legal moves & promotion)
 // ────────────────────────────────────────────────────────────────
-
-type ChessPiece = { c: 'w' | 'b'; t: 'k' | 'q' | 'r' | 'b' | 'n' | 'p' } | null;
 
 const PIECE_ICON: Record<string, string> = {
   wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙',
@@ -499,16 +624,28 @@ function chessMoves(board: ChessPiece[][], r: number, c: number): [number, numbe
   return out;
 }
 
-function Chess() {
-  const [board, setBoard] = useState<ChessPiece[][]>(initChess);
-  const [turn, setTurn] = useState<'w' | 'b'>('w');
+function Chess({
+  playerId,
+  session,
+  onChange,
+}: {
+  playerId: string;
+  session: TableGamesSession;
+  onChange: (game: TableGamesSession['games']['chess']) => void;
+}) {
+  const game = session.games.chess;
+  const { board, turn, winner } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const isMyTurn = session.participants.length < 2 || mySeat === (turn === 'w' ? 0 : 1);
+  const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || !!winner;
   const [sel, setSel] = useState<[number, number] | null>(null);
-  const [winner, setWinner] = useState<string | null>(null);
 
+  useEffect(() => setSel(null), [board, turn]);
   const moves = useMemo(() => (sel ? chessMoves(board, sel[0], sel[1]) : []), [board, sel]);
 
   const click = (r: number, c: number) => {
-    if (winner) return;
+    if (winner || !isMyTurn) return;
     if (sel && moves.some(([mr, mc]) => mr === r && mc === c)) {
       const next = board.map((row) => row.slice());
       const piece = { ...next[sel[0]][sel[1]]! };
@@ -516,12 +653,11 @@ function Chess() {
       next[sel[0]][sel[1]] = null;
       if (piece.t === 'p' && (r === 0 || r === 7)) piece.t = 'q';
       next[r][c] = piece;
-      setBoard(next);
       setSel(null);
       if (captured?.t === 'k') {
-        setWinner(turn === 'w' ? 'White' : 'Black');
+        onChange({ ...game, board: next, winner: turn === 'w' ? seats[0].name : seats[1].name });
       } else {
-        setTurn(turn === 'w' ? 'b' : 'w');
+        onChange({ ...game, board: next, turn: turn === 'w' ? 'b' : 'w' });
       }
       return;
     }
@@ -533,10 +669,17 @@ function Chess() {
   return (
     <div className="flex flex-col items-center gap-2.5">
       <div className="flex items-center gap-3 text-xs font-mono text-amber-100">
-        <span>{winner ? `👑 ${winner} wins!` : `Turn: ${turn === 'w' ? 'White' : 'Black'}`}</span>
+        <span>
+          {winner
+            ? `👑 ${winner} wins!`
+            : isMyTurn
+              ? `Your turn (${turn === 'w' ? 'White' : 'Black'})`
+              : `Waiting for ${seats[turn === 'w' ? 0 : 1].name}`}
+        </span>
         <button
           type="button"
-          onClick={() => { setBoard(initChess()); setTurn('w'); setSel(null); setWinner(null); }}
+          onClick={() => { onChange({ ...game, board: initChess(), turn: 'w', winner: null, round: game.round + 1 }); setSel(null); }}
+          disabled={!canStartNextRound}
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500 text-[#1e1b18] font-bold"
         >
           <RotateCcw className="w-3 h-3" /> Reset
@@ -553,6 +696,7 @@ function Chess() {
                 key={`${r}-${c}`}
                 type="button"
                 onClick={() => click(r, c)}
+                disabled={!isMyTurn || !!winner}
                 className={`w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center relative text-2xl leading-none ${
                   dark ? 'bg-[#8d613c]' : 'bg-[#f1dfc0]'
                 } ${isSel ? 'ring-2 ring-inset ring-amber-300 bg-amber-300/40' : ''}`}
@@ -579,7 +723,7 @@ function Chess() {
 
 const MEMORY_ICONS = ['🐱', '☕', '🔥', '📖', '💖', '🎵', '🌙', '🌊'];
 
-function shuffleDeck() {
+function shuffleDeck(): MemoryCard[] {
   const arr = [...MEMORY_ICONS, ...MEMORY_ICONS].map((icon, id) => ({ id, icon, matched: false }));
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -588,36 +732,96 @@ function shuffleDeck() {
   return arr;
 }
 
-function MemoryMatch() {
-  const [deck, setDeck] = useState(shuffleDeck);
-  const [flipped, setFlipped] = useState<number[]>([]);
-  const [moves, setMoves] = useState(0);
+export function createTableGamesSession(participants: TableGamePlayer[]): TableGamesSession {
+  return {
+    tab: 'ttt',
+    participants: participants.slice(0, 3),
+    games: {
+      ttt: { board: Array(9).fill(null), turn: 'X', score: { X: 0, O: 0, draw: 0 }, vsBot: participants.length < 2, round: 0 },
+      checkers: { board: initCheckers(), turn: 'r', round: 0 },
+      snakes: { pos: [1, 1], turn: 0, die: null, msg: 'Roll the die to start!', vsBot: participants.length < 2, round: 0 },
+      chess: { board: initChess(), turn: 'w', winner: null, round: 0 },
+      memory: { deck: shuffleDeck(), flipped: [], moves: 0, scores: [0, 0], turn: 0, round: 0 },
+    },
+  };
+}
 
+function MemoryMatch({
+  playerId,
+  session,
+  onChange,
+}: {
+  playerId: string;
+  session: TableGamesSession;
+  onChange: (game: TableGamesSession['games']['memory']) => void;
+}) {
+  const game = session.games.memory;
+  const { deck, flipped, moves, scores, turn } = game;
+  const seats = roundSeats(session.participants, game.round);
+  const mySeat = seats.findIndex((player) => player.id === playerId);
+  const isMyTurn = session.participants.length < 2 || mySeat === turn;
   const won = deck.every((c) => c.matched);
+  const canStartNextRound = session.participants.length < 3 || mySeat >= 0 || won;
+  const onChangeRef = useRef(onChange);
+  const gameRef = useRef(game);
+  onChangeRef.current = onChange;
+  gameRef.current = game;
+
+  useEffect(() => {
+    if (flipped.length !== 2 || deck[flipped[0]].icon === deck[flipped[1]].icon) return;
+    const playerCount = session.participants.length;
+    const resolvingTurn = turn;
+    const timer = window.setTimeout(() => {
+      onChangeRef.current({
+        ...gameRef.current,
+        flipped: [],
+        turn: playerCount < 2 ? resolvingTurn : resolvingTurn === 0 ? 1 : 0,
+      });
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [deck, flipped, session.participants.length, turn]);
 
   const flip = (idx: number) => {
-    if (flipped.length === 2 || flipped.includes(idx) || deck[idx].matched) return;
+    if (!isMyTurn || won || flipped.length === 2 || flipped.includes(idx) || deck[idx].matched) return;
     const next = [...flipped, idx];
-    setFlipped(next);
     if (next.length === 2) {
-      setMoves((m) => m + 1);
       const [a, b] = next;
       if (deck[a].icon === deck[b].icon) {
-        setDeck((d) => d.map((c, i) => (i === a || i === b ? { ...c, matched: true } : c)));
-        setFlipped([]);
+        onChange({
+          ...game,
+          deck: deck.map((card, i) => (i === a || i === b ? { ...card, matched: true } : card)),
+          flipped: [],
+          moves: moves + 1,
+          scores: [scores[0] + (turn === 0 ? 1 : 0), scores[1] + (turn === 1 ? 1 : 0)],
+        });
       } else {
-        window.setTimeout(() => setFlipped([]), 650);
+        onChange({ ...game, flipped: next, moves: moves + 1 });
       }
+    } else {
+      onChange({ ...game, flipped: next });
     }
   };
 
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex items-center gap-3 text-xs font-mono text-amber-100">
-        <span>{won ? `🎉 Matched all in ${moves} moves!` : `Moves: ${moves}`}</span>
+        <span>
+          {won
+            ? session.participants.length < 2
+              ? `🎉 Matched all in ${moves} moves!`
+              : scores[0] === scores[1]
+                ? `🎉 Draw! ${scores[0]} pairs each`
+                : `🎉 ${scores[0] > scores[1] ? seats[0].name : seats[1].name} wins!`
+            : session.participants.length < 2
+              ? `Moves: ${moves}`
+              : isMyTurn
+                ? `Your turn (${scores[turn]} pairs)`
+                : `Waiting for ${seats[turn].name}`}
+        </span>
         <button
           type="button"
-          onClick={() => { setDeck(shuffleDeck()); setFlipped([]); setMoves(0); }}
+          onClick={() => onChange({ deck: shuffleDeck(), flipped: [], moves: 0, scores: [0, 0], turn: 0, round: game.round + 1 })}
+          disabled={!canStartNextRound}
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-500 text-[#1e1b18] font-bold"
         >
           <RotateCcw className="w-3 h-3" /> Shuffle
@@ -631,6 +835,7 @@ function MemoryMatch() {
               key={card.id}
               type="button"
               onClick={() => flip(i)}
+              disabled={!isMyTurn || won || (flipped.length === 2 && deck[flipped[0]].icon !== deck[flipped[1]].icon)}
               className={`w-16 h-16 rounded-xl text-2xl flex items-center justify-center transition transform ${
                 open
                   ? 'bg-[#f4e5c3] border-2 border-amber-400 scale-100'
@@ -650,9 +855,21 @@ function MemoryMatch() {
 // MAIN MODAL
 // ────────────────────────────────────────────────────────────────
 
-export const TableGamesModal: React.FC<TableGamesModalProps> = ({ open, playerName, onClose }) => {
-  const [tab, setTab] = useState<GameTab>('ttt');
+export const TableGamesModal: React.FC<TableGamesModalProps> = ({
+  open,
+  playerName,
+  playerId,
+  session,
+  onSessionChange,
+  onClose,
+}) => {
   if (!open) return null;
+  const [firstSeat, secondSeat] = roundSeats(session.participants, session.games[session.tab].round);
+  const waitingPlayers = session.participants.filter((player) => player.id !== firstSeat.id && player.id !== secondSeat.id);
+  const secondSeatName =
+    (session.tab === 'ttt' && session.games.ttt.vsBot) || (session.tab === 'snakes' && session.games.snakes.vsBot)
+      ? 'Lucy Bot'
+      : secondSeat.name;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/55 backdrop-blur-[2px]">
@@ -682,9 +899,9 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({ open, playerNa
             <button
               key={g.id}
               type="button"
-              onClick={() => setTab(g.id)}
+              onClick={() => onSessionChange({ ...session, tab: g.id })}
               className={`px-2 py-1 rounded-lg text-[11px] font-mono transition ${
-                tab === g.id
+                session.tab === g.id
                   ? 'bg-amber-500 text-[#1e1b18] font-bold shadow'
                   : 'bg-amber-500/10 text-amber-200/85 hover:bg-amber-500/20'
               }`}
@@ -694,12 +911,50 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({ open, playerNa
           ))}
         </div>
 
+        <div className="px-3 py-1.5 border-b border-amber-400/15 text-center text-[10px] font-mono text-amber-200/75">
+          Playing: {firstSeat.name} &amp; {secondSeatName}
+          {waitingPlayers.length > 0 && ` · Waiting: ${waitingPlayers.map((player) => player.name).join(', ')}`}
+          {waitingPlayers.length > 0 && ' (start a new round to rotate seats)'}
+        </div>
+
         <div className="p-4 flex justify-center items-center min-h-[360px]">
-          {tab === 'ttt' && <TicTacToe playerName={playerName} />}
-          {tab === 'checkers' && <Checkers />}
-          {tab === 'snakes' && <SnakesAndLadders playerName={playerName} />}
-          {tab === 'chess' && <Chess />}
-          {tab === 'memory' && <MemoryMatch />}
+          {session.tab === 'ttt' && (
+            <TicTacToe
+              playerName={playerName}
+              playerId={playerId}
+              session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, ttt: game } })}
+            />
+          )}
+          {session.tab === 'checkers' && (
+            <Checkers
+              playerId={playerId}
+              session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, checkers: game } })}
+            />
+          )}
+          {session.tab === 'snakes' && (
+            <SnakesAndLadders
+              playerName={playerName}
+              playerId={playerId}
+              session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, snakes: game } })}
+            />
+          )}
+          {session.tab === 'chess' && (
+            <Chess
+              playerId={playerId}
+              session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, chess: game } })}
+            />
+          )}
+          {session.tab === 'memory' && (
+            <MemoryMatch
+              playerId={playerId}
+              session={session}
+              onChange={(game) => onSessionChange({ ...session, games: { ...session.games, memory: game } })}
+            />
+          )}
         </div>
       </div>
     </div>

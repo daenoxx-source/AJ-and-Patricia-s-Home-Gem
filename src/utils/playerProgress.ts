@@ -3,6 +3,7 @@ import { PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
 const PROGRESS_PREFIX = 'cozy-progress:';
+let sessionPlayerCode: string | null = null;
 
 export const DEFAULT_STATS: PlayerStats = {
   timesPetted: 0,
@@ -15,28 +16,25 @@ export function normalizePlayerCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24);
 }
 
-export function getLastPlayerCode(): string {
+export function getSessionPlayerCode(): string {
+  if (sessionPlayerCode) return sessionPlayerCode;
+  sessionPlayerCode = `PLAYER-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   try {
-    const saved = localStorage.getItem(LAST_CODE_KEY);
-    if (saved) {
-      const norm = normalizePlayerCode(saved);
-      if (norm) return norm;
-    }
+    localStorage.removeItem(LAST_CODE_KEY);
   } catch {
-    /* ignore */
+    // The generated code still works when storage is unavailable.
   }
-  const generated = `HOME-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  setLastPlayerCode(generated);
-  return generated;
+  return sessionPlayerCode;
 }
 
-export function setLastPlayerCode(code: string): void {
+export function setSessionPlayerCode(code: string): void {
   const norm = normalizePlayerCode(code);
   if (!norm) return;
+  sessionPlayerCode = norm;
   try {
-    localStorage.setItem(LAST_CODE_KEY, norm);
+    localStorage.removeItem(LAST_CODE_KEY);
   } catch {
-    /* ignore */
+    // The active code remains available for this session.
   }
 }
 
@@ -53,7 +51,7 @@ export function saveLocalProgress(progress: PlayerProgress): boolean {
   };
   try {
     localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(payload));
-    setLastPlayerCode(code);
+    setSessionPlayerCode(code);
   } catch {
     return false;
   }
@@ -110,7 +108,7 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
             } catch {
               /* ignore */
             }
-            setLastPlayerCode(code);
+            setSessionPlayerCode(code);
             return {
               ...remote,
               code,
@@ -123,6 +121,6 @@ export async function loadProgress(rawCode: string): Promise<PlayerProgress | nu
       /* table may not exist yet — fall back to localStorage */
     }
   }
-  if (local) setLastPlayerCode(code);
+  if (local) setSessionPlayerCode(code);
   return local;
 }

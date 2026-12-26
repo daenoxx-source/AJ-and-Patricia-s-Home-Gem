@@ -36,7 +36,12 @@ import { Context, COUPLE, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, isMusicPlayer } from './game/interactions';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, loadLocalBookProgress, Rect, saveLocalBookProgress } from './components/BookReader';
-import { TableGamesModal } from './components/TableGamesModal';
+import {
+  createTableGamesSession,
+  TableGamePlayer,
+  TableGamesModal,
+  TableGamesSession,
+} from './components/TableGamesModal';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { HeaderWallClock } from './components/HeaderWallClock';
@@ -46,7 +51,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import {
   DEFAULT_STATS,
-  getLastPlayerCode,
+  getSessionPlayerCode,
   loadLocalProgress,
   loadProgress,
   normalizePlayerCode,
@@ -55,13 +60,19 @@ import {
 import { playMeowSound, playPurrSound } from './utils/soundEffects';
 
 const MAX_PLAYERS = 3;
+const COUPLE_ONLY_ROOM = 'CODE-2P';
+
+function isAjOrPatriciaName(name: string | undefined): boolean {
+  const normalized = name?.trim().toLowerCase();
+  return normalized === 'aj' || normalized === 'patricia';
+}
 
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [roomCode, setRoomCode] = useState('COZY-2P');
   const [avatar, setAvatar] = useState<AvatarConfig>(() => {
     const base: AvatarConfig = {
-      name: 'AJ',
+      name: 'Guest',
       skinTone: '#efc596',
       hairColor: '#363430',
       shirtColor: '#edc9a8',
@@ -70,7 +81,7 @@ export default function App() {
       shoeColor: '#70452e',
     };
     try {
-      return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}') };
+      return { ...base, ...JSON.parse(localStorage.getItem('cozy-avatar') ?? '{}'), name: base.name };
     } catch {
       return base;
     }
@@ -113,26 +124,26 @@ export default function App() {
     }
   }, [furniture]);
 
-  const [playerCode, setPlayerCode] = useState<string>(() => getLastPlayerCode());
+  const [playerCode, setPlayerCode] = useState<string>(() => getSessionPlayerCode());
   const [readyPlayerCode, setReadyPlayerCode] = useState('');
   const progressLoadRequestRef = useRef(0);
   const autoLoadTimerRef = useRef<number | undefined>(undefined);
   const [progressStatus, setProgressStatus] = useState('');
   const [stats, setStats] = useState<PlayerStats>(() => {
-    const saved = loadLocalProgress(getLastPlayerCode());
+    const saved = loadLocalProgress(getSessionPlayerCode());
     return saved?.stats ?? DEFAULT_STATS;
   });
   const savedPosRef = useRef<{ x: number; y: number; face: Dir } | undefined>(
-    loadLocalProgress(getLastPlayerCode())?.position
+    loadLocalProgress(getSessionPlayerCode())?.position
   );
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
   const [spotifyUrl, setSpotifyUrl] = useState<string>(
-    () => loadLocalProgress(getLastPlayerCode())?.spotifyUrl ?? DEFAULT_SPOTIFY_URL
+    () => loadLocalProgress(getSessionPlayerCode())?.spotifyUrl ?? DEFAULT_SPOTIFY_URL
   );
 
   const [petState, setPetState] = useState<PetState>(() => {
-    const saved = loadLocalProgress(getLastPlayerCode());
+    const saved = loadLocalProgress(getSessionPlayerCode());
     if (saved?.petState) return saved.petState;
     return {
       id: 'lucy',
@@ -168,6 +179,7 @@ export default function App() {
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
   const [bookProgress, setBookProgress] = useState<BookProgress>(() => loadLocalBookProgress());
   const [gamesOpen, setGamesOpen] = useState(false);
+  const [tableGamesSession, setTableGamesSession] = useState<TableGamesSession | null>(null);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [actionMenu, setActionMenu] = useState<{
     item: FurnitureItem;
@@ -181,6 +193,11 @@ export default function App() {
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<HouseScene | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const tableGamesSessionRef = useRef<TableGamesSession | null>(null);
+  tableGamesSessionRef.current = tableGamesSession;
+  const gamesOpenRef = useRef(gamesOpen);
+  gamesOpenRef.current = gamesOpen;
+  const openTableGamesRef = useRef<() => void>(() => undefined);
   const latestRef = useRef({ avatar, petState, currentRoom, furniture });
   latestRef.current = { avatar, petState, currentRoom, furniture };
 
@@ -228,10 +245,88 @@ export default function App() {
     sceneRef.current?.updateRemotePlayers(list.slice(0, MAX_PLAYERS - 1));
   };
 
+  const isCoupleOnlyRoom = roomCode.trim().toUpperCase() === COUPLE_ONLY_ROOM;
+  const canUseGamesAndCalls = !isCoupleOnlyRoom || isAjOrPatriciaName(avatar.name);
+
+  useEffect(() => {
+    if (!canUseGamesAndCalls) {
+      gamesOpenRef.current = false;
+      setGamesOpen(false);
+      setInCall(false);
+    }
+  }, [canUseGamesAndCalls]);
+
   const remotePeerIds = useMemo(
-    () => remotePlayers.map((p) => p.peerId).filter(Boolean),
-    [remotePlayers]
+    () =>
+      remotePlayers
+        .filter((player) => !isCoupleOnlyRoom || isAjOrPatriciaName(player.config.name))
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(!isAjOrPatriciaName(a.config.name)) - Number(!isAjOrPatriciaName(b.config.name)) ||
+            a.peerId.localeCompare(b.peerId)
+        )
+        .map((player) => player.peerId)
+        .filter(Boolean),
+    [remotePlayers, isCoupleOnlyRoom]
   );
+
+  const currentGamePlayers = (): TableGamePlayer[] =>
+    [
+      { id: myPeerId, name: latestRef.current.avatar.name || 'Player' },
+      ...rosterRef.current.map((player) => ({ id: player.peerId, name: player.config.name || 'Player' })),
+    ]
+      .filter((player, index, players) => players.findIndex((candidate) => candidate.id === player.id) === index)
+      .filter((player) => !isCoupleOnlyRoom || isAjOrPatriciaName(player.name))
+      .sort(
+        (a, b) =>
+          Number(!isAjOrPatriciaName(a.name)) - Number(!isAjOrPatriciaName(b.name)) ||
+          a.id.localeCompare(b.id)
+      )
+      .slice(0, MAX_PLAYERS);
+
+  const sessionForCurrentPlayers = (session: TableGamesSession): TableGamesSession => {
+    const participants = currentGamePlayers();
+    return {
+      ...session,
+      participants,
+      games: {
+        ...session.games,
+        ttt: { ...session.games.ttt, vsBot: participants.length > 1 ? false : session.games.ttt.vsBot },
+        snakes: { ...session.games.snakes, vsBot: participants.length > 1 ? false : session.games.snakes.vsBot },
+      },
+    };
+  };
+
+  const updateTableGamesSession = (session: TableGamesSession) => {
+    if (!canUseGamesAndCalls) return;
+    tableGamesSessionRef.current = session;
+    setTableGamesSession(session);
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'table_games_state',
+      payload: { peerId: myPeerId, session },
+    });
+  };
+
+  const openTableGames = () => {
+    if (!canUseGamesAndCalls) return;
+    const currentPlayers = currentGamePlayers();
+    const existing = tableGamesSessionRef.current;
+    const session = existing
+      ? sessionForCurrentPlayers(existing)
+      : createTableGamesSession(currentPlayers);
+    tableGamesSessionRef.current = session;
+    setTableGamesSession(session);
+    gamesOpenRef.current = true;
+    setGamesOpen(true);
+    void channelRef.current?.send({
+      type: 'broadcast',
+      event: 'table_games_open',
+      payload: { peerId: myPeerId, session },
+    });
+  };
+  openTableGamesRef.current = openTableGames;
 
   // Supabase presence + furniture
   useEffect(() => {
@@ -296,6 +391,16 @@ export default function App() {
         showPlayers();
         sendState(); // tell a newcomer where we are
         sendMedia();
+        if (canUseGamesAndCalls && gamesOpenRef.current && tableGamesSessionRef.current) {
+          const session = sessionForCurrentPlayers(tableGamesSessionRef.current);
+          tableGamesSessionRef.current = session;
+          setTableGamesSession(session);
+          void channel.send({
+            type: 'broadcast',
+            event: 'table_games_open',
+            payload: { peerId: myPeerId, session },
+          });
+        }
       })
       .on('broadcast', { event: 'state' }, ({ payload }) => {
         if (!payload?.peerId || payload.peerId === myPeerId) return;
@@ -311,6 +416,20 @@ export default function App() {
           );
         }
         showPlayers();
+      })
+      .on('broadcast', { event: 'table_games_open' }, ({ payload }) => {
+        if (!canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
+        const session = payload.session as TableGamesSession;
+        tableGamesSessionRef.current = session;
+        setTableGamesSession(session);
+        gamesOpenRef.current = true;
+        setGamesOpen(true);
+      })
+      .on('broadcast', { event: 'table_games_state' }, ({ payload }) => {
+        if (!canUseGamesAndCalls || payload?.peerId === myPeerId || !payload?.session) return;
+        const session = payload.session as TableGamesSession;
+        tableGamesSessionRef.current = session;
+        setTableGamesSession(session);
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (payload?.peerId !== myPeerId && payload?.text) {
@@ -428,8 +547,10 @@ export default function App() {
           return;
         }
         if (item.item_type === 'coffee_table' && item.room === 'living') {
-          setGamesOpen(true);
-          scene.doAction('game');
+          if (canUseGamesAndCalls) {
+            openTableGamesRef.current();
+            scene.doAction('game');
+          }
           return;
         }
         if (item.item_type === 'bookshelf_classics') {
@@ -853,7 +974,8 @@ export default function App() {
         payload: { url: spotifyUrl, open: true },
       });
     } else if (kind === 'game') {
-      setGamesOpen(true);
+      if (!canUseGamesAndCalls) return;
+      openTableGames();
       if (scene.doAction('game')) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
       }
@@ -912,6 +1034,13 @@ export default function App() {
 
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
+  const actionContext = canUseGamesAndCalls
+    ? context
+    : {
+        ...context,
+        near: context.near.filter((kind) => kind !== 'game'),
+        room: context.room.filter((kind) => kind !== 'game'),
+      };
 
   return (
     <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]">
@@ -945,7 +1074,11 @@ export default function App() {
           )}
           <button
             type="button"
-            onClick={() => setInHouse(false)}
+            onClick={() => {
+              gamesOpenRef.current = false;
+              setGamesOpen(false);
+              setInHouse(false);
+            }}
             className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 hover:bg-amber-900/60"
             title="Back to Sunset Lobby"
           >
@@ -954,8 +1087,8 @@ export default function App() {
         </div>
       </header>
 
-      <ActionBubble context={context} onAction={act} />
-      <ActionPanel context={context} gait={gait} onAction={act} />
+      <ActionBubble context={actionContext} onAction={act} />
+      <ActionPanel context={actionContext} gait={gait} onAction={act} />
 
       {theater && (
         <div className="cinema-bar absolute left-1/2 -translate-x-1/2 top-3 z-40 flex gap-2 whitespace-nowrap">
@@ -1317,11 +1450,12 @@ export default function App() {
       {/* Bottom toolbar (single line with Build, Basket/Storage, Call, Theater, Chat) */}
       <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
+          {canUseGamesAndCalls && (
             <TheaterCallControls
               myPeerId={myPeerId}
               remotePeerIds={remotePeerIds}
               expanded={showTheater}
-              partnerMedia={partnerMedia && remotePeerIds.includes(partnerMedia.peerId) ? partnerMedia : null}
+              partnerMedia={partnerMedia?.peerId === remotePeerIds[0] ? partnerMedia : null}
               onMedia={(media) => {
                 mediaRef.current = media;
                 sendMedia();
@@ -1330,6 +1464,7 @@ export default function App() {
               onCallChange={setInCall}
               onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
             />
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -1347,27 +1482,31 @@ export default function App() {
               <Package className="w-3.5 h-3.5" />
               Storage
             </button>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new Event('cozy-call'))}
-              className={`px-3 py-2 rounded-xl text-xs font-mono border ${
-                inCall ? 'bg-rose-700/85 text-white border-rose-400' : 'bg-emerald-700/85 text-white border-emerald-400'
-              }`}
-            >
-              {inCall ? '📞 Hang up' : '📞 Call'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTheater((v) => !v)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
-                showTheater
-                  ? 'bg-purple-600/85 text-white border-purple-400'
-                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" />
-              Theater
-            </button>
+            {canUseGamesAndCalls && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event('cozy-call'))}
+                  className={`px-3 py-2 rounded-xl text-xs font-mono border ${
+                    inCall ? 'bg-rose-700/85 text-white border-rose-400' : 'bg-emerald-700/85 text-white border-emerald-400'
+                  }`}
+                >
+                  {inCall ? '📞 Hang up' : '📞 Call'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTheater((v) => !v)}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
+                    showTheater
+                      ? 'bg-purple-600/85 text-white border-purple-400'
+                      : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" />
+                  Theater
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setShowChat((v) => !v)}
@@ -1465,11 +1604,19 @@ export default function App() {
         onClose={() => setBookOpen(false)}
       />
 
-      <TableGamesModal
-        open={gamesOpen}
-        playerName={avatar.name}
-        onClose={() => setGamesOpen(false)}
-      />
+      {tableGamesSession && (
+        <TableGamesModal
+          open={gamesOpen && canUseGamesAndCalls}
+          playerName={avatar.name}
+          playerId={myPeerId}
+          session={tableGamesSession}
+          onSessionChange={updateTableGamesSession}
+          onClose={() => {
+            gamesOpenRef.current = false;
+            setGamesOpen(false);
+          }}
+        />
+      )}
 
       <SpotifyPlayer
         open={spotifyOpen}
