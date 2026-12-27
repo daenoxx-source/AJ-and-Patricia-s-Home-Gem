@@ -170,7 +170,7 @@ export default function App() {
   const [partnerMedia, setPartnerMedia] = useState<(MediaState & { peerId: string }) | null>(null);
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
-  const [callControlsVisible, setCallControlsVisible] = useState(false);
+  const [, setCallControlsVisible] = useState(false);
   const [gait, setGait] = useState('walk');
   const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>(() => {
     try {
@@ -181,6 +181,8 @@ export default function App() {
     }
   });
   const [showReactions, setShowReactions] = useState(false);
+  const [actionPanelTab, setActionPanelTab] = useState<'here' | 'emotes' | 'us' | 'move' | null>(null);
+  const [worldTime, setWorldTime] = useState(() => getWorldTimeState());
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
@@ -189,6 +191,12 @@ export default function App() {
   const [tableGamesSession, setTableGamesSession] = useState<TableGamesSession | null>(null);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [remotePlayers, setRemotePlayers] = useState<PlayerPresenceState[]>([]);
+
+  useEffect(() => {
+    if (!inHouse) return;
+    const timer = window.setInterval(() => setWorldTime(getWorldTimeState()), 1000);
+    return () => window.clearInterval(timer);
+  }, [inHouse]);
 
   const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 9)}`, []);
   const phaserContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1377,6 +1385,26 @@ export default function App() {
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
   const totals = meters(daily);
+  const day = dayNumber(daily.start, todayKey());
+  const todayPlan = planFor(day);
+  const cozyTasks: CozyTask[] = [
+    { id: 'solo', title: TASKS[todayPlan.solo], category: 'JUST YOU', done: valueOf(daily, day, 'solo', who) !== null },
+    { id: 'c1', title: TASKS[todayPlan.c1], category: 'TOGETHER', done: valueOf(daily, day, 'c1', who) !== null },
+    { id: 'c2', title: TASKS[todayPlan.c2], category: 'TOGETHER', done: valueOf(daily, day, 'c2', who) !== null },
+    { id: 'lucy', title: TASKS[todayPlan.lucy], category: 'LUCY', done: valueOf(daily, day, 'lucy', who) !== null },
+  ];
+  const cozyAnswers: CozyAnswer[] = PEOPLE.flatMap((person) => {
+    const id = `${day}|qotd|${person}`;
+    const entry = daily.done[id];
+    if (!entry?.v) return [];
+    return [{
+      id,
+      author: person === 'aj' ? 'AJ' : 'PATRICIA',
+      answer: entry.v,
+      createdAt: new Date(entry.at).toLocaleString(),
+    }];
+  });
+  const cozyMood: CozyMood = MOOD_LABELS[selectedMood === 'auto' ? 'happy' : selectedMood];
   const actionContext = canUseGamesAndCalls
     ? context
     : {
@@ -1593,12 +1621,7 @@ export default function App() {
                     type="button"
                     className="h-8 w-8 rounded-lg border border-amber-300/20 bg-amber-100/10 text-xl hover:bg-amber-300/30"
                     onClick={() => {
-                      sceneRef.current?.reaction(emoji);
-                      channelRef.current?.send({
-                        type: 'broadcast',
-                        event: 'reaction',
-                        payload: { peerId: myPeerId, emoji },
-                      });
+                      sendReaction(emoji);
                       setShowReactions(false);
                     }}
                   >

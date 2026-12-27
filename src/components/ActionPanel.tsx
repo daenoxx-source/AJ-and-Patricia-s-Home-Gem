@@ -32,13 +32,23 @@ export function ActionPanel({
   gait,
   onAction,
   onReactions,
+  activeTab,
+  onActiveTabChange,
 }: {
   context: Context;
   gait: string;
   onAction: (kind: string) => void;
   onReactions: () => void;
+  activeTab?: Tab | null;
+  onActiveTabChange?: (tab: Tab | null) => void;
 }) {
-  const [tab, setTab] = useState<Tab | null>(null);
+  const [internalTab, setInternalTab] = useState<Tab | null>(null);
+  const controlled = activeTab !== undefined;
+  const tab = controlled ? activeTab : internalTab;
+  const setTab = (nextTab: Tab | null) => {
+    if (controlled) onActiveTabChange?.(nextTab);
+    else setInternalTab(nextTab);
+  };
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
 
   const items: Record<Tab, string[]> = {
