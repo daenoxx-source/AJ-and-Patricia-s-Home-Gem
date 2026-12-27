@@ -103,10 +103,20 @@ body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
 }
 
 /* the action menu scrolls rather than covering the arrows */
+.daily-panel {
+  top: var(--hud-top, 72px);
+  bottom: var(--hud-bottom, 128px);
+  width: min(320px, calc(100vw - 110px));
+}
+.action-panel { top: var(--scaled-hud-top, 72px); }
 .action-flyout { max-height: calc(100dvh - 18rem); }
 
 /* sideways phones: tabs in a row, arrows out of their way */
 @media (max-height: 500px) {
+  header .house-greeting, .daily-panel-kicker { display: none; }
+  .daily-panel-header { padding-top: 4px; padding-bottom: 4px; }
+  .daily-panel-header dl { margin-top: 2px; }
+  .daily-panel-header dl > div { padding-top: 0; padding-bottom: 0; }
   .action-tabs { flex-direction: row; width: auto; }
   .action-panel { flex-direction: column-reverse; align-items: flex-end; }
   .action-flyout { max-height: calc(100dvh - 11rem); }

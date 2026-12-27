@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { mock, test } from 'node:test';
 import { supabase } from '../src/lib/supabaseClient';
 import { PlayerProgress } from '../src/types/game';
+import { createDaily, mark, valueOf } from '../src/utils/daily';
 import {
   acceptCloudProgress,
   createDefaultProgress,
@@ -103,6 +104,61 @@ test('shared progress syncs between devices without sharing avatars', async () =
     assert.equal(second.getItem('cozy-avatar'), '{"name":"Second"}');
     assert.equal('avatar' in cloud.rows.get('SHARED')!.data, false);
     assert.equal(first.getItem('cozy-avatar'), '{"name":"First"}');
+  } finally { from.mock.restore(); }
+});
+
+test('sync merges the other device’s daily answers into the cloud and local snapshot', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    const remote = { ...snapshot('living', '2020-01-01T00:00:00.000Z'), daily: mark(createDaily(), 1, 'qotd', 'pat', 'Patricia answer') };
+    cloud.rows.set('SHARED', { code: 'SHARED', data: remote, updated_at: remote.stats.lastSavedAt });
+    const local = { ...snapshot('kitchen'), daily: mark(createDaily(), 1, 'qotd', 'aj', 'AJ answer') };
+    saveLocalProgress(local, { syncRemote: false });
+    const result = await syncPendingProgress('shared');
+    assert.equal(result.status, 'synced');
+    if (result.status !== 'synced' || !result.daily) throw new Error('Expected merged daily state');
+    for (const daily of [result.daily, loadLocalProgress('shared')!.daily!, cloud.rows.get('SHARED')!.data.daily!]) {
+      assert.equal(valueOf(daily, 1, 'qotd', 'aj'), 'AJ answer');
+      assert.equal(valueOf(daily, 1, 'qotd', 'pat'), 'Patricia answer');
+    }
+  } finally { from.mock.restore(); }
+});
+
+test('loading a newer cloud snapshot preserves and queues local daily answers', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    const local = { ...snapshot('kitchen'), daily: mark(createDaily(), 1, 'qotd', 'aj', 'AJ answer') };
+    saveLocalProgress(local, { syncRemote: false });
+    const remote = { ...snapshot('living', '2099-01-01T00:00:00.000Z'), daily: mark(createDaily(), 1, 'qotd', 'pat', 'Patricia answer') };
+    cloud.rows.set('SHARED', { code: 'SHARED', data: remote, updated_at: remote.stats.lastSavedAt });
+    const loaded = (await loadProgress('shared'))!;
+    assert.equal(valueOf(loaded.daily!, 1, 'qotd', 'aj'), 'AJ answer');
+    assert.equal(valueOf(loaded.daily!, 1, 'qotd', 'pat'), 'Patricia answer');
+    assert.equal(hasPendingProgress('shared'), true);
+    assert.equal((await syncPendingProgress('shared')).status, 'synced');
+    assert.equal(valueOf(cloud.rows.get('SHARED')!.data.daily!, 1, 'qotd', 'aj'), 'AJ answer');
+    assert.equal(hasPendingProgress('shared'), false);
+  } finally { from.mock.restore(); }
+});
+
+test('loading an older cloud snapshot preserves its daily answers alongside newer local progress', async () => {
+  useStorage();
+  const cloud = new FakeCloud();
+  const from = useCloud(cloud);
+  try {
+    const local = { ...snapshot('kitchen'), daily: mark(createDaily(), 1, 'qotd', 'aj', 'AJ answer') };
+    saveLocalProgress(local, { syncRemote: false });
+    const remote = { ...snapshot('living', '2020-01-01T00:00:00.000Z'), daily: mark(createDaily(), 1, 'qotd', 'pat', 'Patricia answer') };
+    cloud.rows.set('SHARED', { code: 'SHARED', data: remote, updated_at: remote.stats.lastSavedAt });
+    const loaded = (await loadProgress('shared'))!;
+    assert.equal(loaded.lastRoom, 'kitchen');
+    assert.equal(valueOf(loaded.daily!, 1, 'qotd', 'aj'), 'AJ answer');
+    assert.equal(valueOf(loaded.daily!, 1, 'qotd', 'pat'), 'Patricia answer');
+    assert.equal(hasPendingProgress('shared'), true);
   } finally { from.mock.restore(); }
 });
 

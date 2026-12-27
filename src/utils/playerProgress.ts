@@ -1,6 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import { DEFAULT_FURNITURE } from '../data/defaultHouse';
-import { mergeDaily } from './daily';
+import { DailyState, mergeDaily } from './daily';
 import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
@@ -11,7 +11,7 @@ let sessionPlayerCode: string | null = null;
 const pendingSyncs = new Map<string, Promise<ProgressSyncResult>>();
 
 export type ProgressSyncResult =
-  | { status: 'synced' }
+  | { status: 'synced'; daily?: DailyState }
   | { status: 'cloud-newer'; progress: PlayerProgress; localVersion: string };
 
 export const DEFAULT_STATS: PlayerStats = {
@@ -216,8 +216,11 @@ export function syncPendingProgress(rawCode: string): Promise<ProgressSyncResult
       }
       if (!written?.length) continue;
       if (JSON.stringify(loadLocalProgress(code)) !== localVersion) continue;
+      if (JSON.stringify(data) !== localVersion) {
+        localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(data));
+      }
       localStorage.removeItem(`${PENDING_PREFIX}${code}`);
-      return { status: 'synced' };
+      return JSON.stringify(data) === localVersion ? { status: 'synced' } : { status: 'synced', daily: data.daily };
     }
     throw new Error('Cloud progress changed repeatedly; retry synchronization');
   };
@@ -262,15 +265,29 @@ export async function loadProgress(
           const remoteTime = new Date(remote.stats?.lastSavedAt ?? 0).getTime();
           const localTime = new Date(local?.stats?.lastSavedAt ?? 0).getTime();
           if (!local || remoteTime >= localTime) {
+            const remoteDaily = JSON.stringify(remote.daily);
             if (local?.daily) remote.daily = mergeDaily(local.daily, remote.daily);
+            const needsDailySync = JSON.stringify(remote.daily) !== remoteDaily;
+            if (needsDailySync) {
+              remote.stats.lastSavedAt = new Date(Math.max(Date.now(), Number.isFinite(remoteTime) ? remoteTime + 1 : 0)).toISOString();
+            }
             try {
               localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(remote));
-              localStorage.removeItem(`${PENDING_PREFIX}${code}`);
+              if (needsDailySync) localStorage.setItem(`${PENDING_PREFIX}${code}`, '1');
+              else localStorage.removeItem(`${PENDING_PREFIX}${code}`);
             } catch {
               /* ignore */
             }
             setSessionPlayerCode(code);
             return remote;
+          }
+          if (remote.daily) {
+            const merged = mergeDaily(local.daily, remote.daily);
+            if (JSON.stringify(merged) !== JSON.stringify(local.daily)) {
+              local = { ...local, daily: merged };
+              localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(local));
+              localStorage.setItem(`${PENDING_PREFIX}${code}`, '1');
+            }
           }
         }
       }

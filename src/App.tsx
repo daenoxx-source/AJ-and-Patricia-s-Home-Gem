@@ -140,7 +140,11 @@ export default function App() {
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
-  const [showDaily, setShowDaily] = useState(false);
+  const [showDaily, setShowDaily] = useState(true);
+  const [hudTop, setHudTop] = useState(72);
+  const [hudBottom, setHudBottom] = useState(128);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const bottomToolbarRef = useRef<HTMLDivElement | null>(null);
   const dailyRef = useRef(daily);
   dailyRef.current = daily;
   // a task waiting for the character to start its action
@@ -150,6 +154,21 @@ export default function App() {
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
 
   const [view, setView] = useViewSettings();
+  useEffect(() => {
+    if (!inHouse || !headerRef.current || !bottomToolbarRef.current) return;
+    const header = headerRef.current;
+    const toolbar = bottomToolbarRef.current;
+    const measure = () => {
+      setHudTop(Math.ceil(header.getBoundingClientRect().bottom + 8));
+      setHudBottom(Math.max(72, Math.ceil(window.innerHeight - toolbar.getBoundingClientRect().top + 8)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(toolbar);
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [inHouse, view.ui]);
   const [buildMode, setBuildMode] = useState(false);
   const [selectedBuildItem, setSelectedBuildItem] = useState<FurnitureItem | null>(null);
   const [snapMode, setSnapMode] = useState<SnapMode>('fine');
@@ -868,6 +887,7 @@ export default function App() {
   syncResultRef.current = (code, result, notify) => {
     if (readyPlayerCodeRef.current !== code) return;
     if (result.status === 'synced') {
+      if (result.daily) setDaily((current) => mergeDaily(current, result.daily));
       if (notify) showProgressStatus('Progress synced to cloud', 4000);
       return;
     }
@@ -1214,9 +1234,9 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
   };
 
-  const act = (kind: string, furnitureId?: string) => {
+  const act = (kind: string, furnitureId?: string, onCancel?: () => void) => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!scene) { onCancel?.(); return; }
     if (kind === 'getup') scene.getUp();
     else if (kind === 'close_fridge') scene.closeFridge();
     else if (kind === 'pet') scene.petLucy();
@@ -1231,7 +1251,7 @@ export default function App() {
     } else if (kind === 'listen') {
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
-      scene.doAction('listen', furnitureId);
+      if (!scene.doAction('listen', furnitureId, undefined, onCancel)) onCancel?.();
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'spotify',
@@ -1250,9 +1270,9 @@ export default function App() {
       scene.setGait(next);
       sendState();
     } else if (kind === 'floor' || ACTIVITIES.some((a) => a[0] === kind) || COUPLE.includes(kind as PlayerAction)) {
-      if (scene.doAction(kind as PlayerAction, furnitureId)) {
+      if (scene.doAction(kind as PlayerAction, furnitureId, undefined, onCancel)) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
-      }
+      } else onCancel?.();
     } else move(kind);
   };
 
@@ -1263,7 +1283,10 @@ export default function App() {
     setDaily(next);
     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
   };
-  markTaskRef.current = (day, slot, value) => shareDaily(mark(dailyRef.current, day, slot, who, value));
+  markTaskRef.current = (day, slot, value) => {
+    if (pendingTaskRef.current?.day === day && pendingTaskRef.current.slot === slot) pendingTaskRef.current = null;
+    shareDaily(mark(dailyRef.current, day, slot, who, value));
+  };
 
   // Tasks without an entry show a speech bubble instead
   const TASK_ACTIONS: Record<string, string> = {
@@ -1278,18 +1301,20 @@ export default function App() {
   };
 
   const goToTask = (id: string, day: number, slot: Slot) => {
-    setShowDaily(false);
     pendingTaskRef.current = null;
     if (id.startsWith('SM') || id.startsWith('CM')) return act('game');
     if (id.startsWith('SB') || id.startsWith('CB')) return act('read');
     const action = TASK_ACTIONS[id];
     if (!action) {
       sceneRef.current?.setBubble(id === 'K02' ? '💧 Fresh water for Lucy' : '🧹 Cleaning Lucy’s litter');
-      return setShowDaily(true);
+      return;
     }
     // Shared tasks and Lucy care are confirmed by hand; solo actions tick themselves off.
-    if (slot === 'solo') pendingTaskRef.current = { action, day, slot };
-    act(action);
+    const pending = slot === 'solo' ? { action, day, slot } : null;
+    pendingTaskRef.current = pending;
+    act(action, undefined, () => {
+      if (pendingTaskRef.current === pending) pendingTaskRef.current = null;
+    });
   };
 
   const hold = (dx: number, dy: number) => ({
@@ -1343,11 +1368,12 @@ export default function App() {
       };
 
   return (
-    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]">
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]"
+      style={{ '--hud-top': `${hudTop}px`, '--scaled-hud-top': `${hudTop / view.ui}px`, '--hud-bottom': `${hudBottom}px` } as React.CSSProperties}>
       <div id="phaser-house-root" ref={phaserContainerRef} className="w-full h-full" />
 
-      <header className="ui-scale absolute top-3 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
+      <header ref={headerRef} className="ui-scale absolute top-3 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div className="house-greeting pointer-events-auto hidden sm:flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
           <span className="text-xs sm:text-sm font-bold text-amber-100">
             Welcome to our Cozy House - AJ &amp; Patricia&apos;s
           </span>
@@ -1355,12 +1381,13 @@ export default function App() {
             {offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
           </span>
         </div>
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <HeaderWallClock />
           <ViewSettings view={view} onChange={setView} />
           <button
             type="button"
-            onClick={() => setShowDaily(true)}
+            onClick={() => setShowDaily((open) => !open)}
+            aria-expanded={showDaily}
             className="p-2.5 rounded-xl bg-amber-500 text-[#1e1b18] text-xs font-mono font-bold"
           >
             Today
@@ -1374,11 +1401,6 @@ export default function App() {
             <Save className="w-4 h-4" />
             <span className="text-xs font-mono">Save</span>
           </button>
-          {progressStatus && (
-            <span role="status" className="text-[10px] font-mono text-emerald-200">
-              {progressStatus}
-            </span>
-          )}
           <button
             type="button"
             onClick={() => {
@@ -1391,6 +1413,11 @@ export default function App() {
           >
             <LogOut className="w-4 h-4" />
           </button>
+          {progressStatus && (
+            <span role="status" className="basis-full sm:basis-auto text-[10px] font-mono text-emerald-200">
+              {progressStatus}
+            </span>
+          )}
         </div>
       </header>
 
@@ -1743,7 +1770,7 @@ export default function App() {
       )}
 
       {/* Bottom toolbar (single line with Build, Basket/Storage, Call, Theater, Chat) */}
-      <div className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
+      <div ref={bottomToolbarRef} className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-col gap-2">
           {canUseGamesAndCalls && (
             <TheaterCallControls
