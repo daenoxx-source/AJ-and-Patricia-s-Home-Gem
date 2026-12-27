@@ -6,7 +6,7 @@ import { CUSTOM_FURNITURE_SPRITES } from '../src/data/customFurnitureSprites';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { ALL_DIRECTIONAL_TEXTURES } from '../src/data/directionalSprites';
-import { furnitureCollisionCells, furnitureGeometry } from '../src/game/spatial';
+import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, furnitureCollisionCells, furnitureGeometry } from '../src/game/spatial';
 import { makeWalkable, pickSpot, spotsFor } from '../src/game/interactions';
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -101,4 +101,31 @@ test('standing actions favor a nearby approach over a distant search-ring tile',
   const choice = pickSpot(spots, { x: 15, y: 8 }, 'library', [fireplace], []);
   assert.equal(typeof choice, 'object');
   if (typeof choice === 'object') assert.equal(choice.spot.approachDistance, 1);
+});
+
+test('surface effect targets follow rotation, flip, and sprite size', () => {
+  const desk = DEFAULT_FURNITURE.find((item) => item.id === 'v6_bedroom_5_')!;
+  const art = { x: 200, y: 300, width: 122, height: 128, angle: 0, flipX: false, directional: false };
+  const point = artworkSurfaceClosestPoint(desk, art, 'top', { x: 300, y: 300 });
+  assert.ok(point);
+  const rotated = artworkSurfaceClosestPoint(desk, { ...art, angle: 90 }, 'top', { x: 200, y: 400 });
+  assert.ok(rotated);
+  assert.ok(Math.abs(rotated.x - (art.x - (point.y - art.y))) < 1e-8);
+  assert.ok(Math.abs(rotated.y - (art.y + (point.x - art.x))) < 1e-8);
+  const flipped = artworkSurfaceClosestPoint(desk, { ...art, flipX: true }, 'top', { x: 100, y: 300 });
+  assert.ok(flipped);
+  assert.ok(Math.abs(flipped.x - (2 * art.x - point.x)) < 1e-8);
+  assert.ok(Math.abs(flipped.y - point.y) < 1e-8);
+  assert.equal(artworkSurfaceClosestPoint(desk, art, 'door', { x: 200, y: 300 }), undefined);
+});
+
+test('fridge door measurements scale with the rendered artwork', () => {
+  const fridge = DEFAULT_FURNITURE.find((item) => item.id === 'v6_kitchen_2_')!;
+  const art = { x: 0, y: 0, width: 155, height: 280, angle: 0, flipX: false, directional: false };
+  const door = artworkSurfaceBounds(fridge, art, 'door');
+  assert.ok(door);
+  assert.ok(Math.abs(door.x + 17.5) < 1e-8 && Math.abs(door.y - 7) < 1e-8);
+  assert.ok(Math.abs(door.width - 88) < 1e-8 && Math.abs(door.height - 115) < 1e-8);
+  assert.equal(artworkSurfaceRise(fridge, art, 'door'), 37);
+  assert.equal(artworkSurfaceRise(fridge, { ...art, height: 140 }, 'door'), 18.5);
 });

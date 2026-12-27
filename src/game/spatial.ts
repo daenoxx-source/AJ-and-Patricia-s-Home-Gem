@@ -1,6 +1,5 @@
 import { getCustomSpriteSpec } from '../data/customFurnitureSprites';
 import { SIZES } from '../data/defaultHouse';
-import { SPRITE_ATLAS } from './spriteAtlas';
 import measurements from '../data/furnitureMeasurements.json';
 import { getDirectionalOverride, rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, FurnitureType, PlayerAction } from '../types/game';
@@ -10,17 +9,6 @@ export const KITCHEN_DINING_SEAT_RISE = 0.3;
 
 export function diningSeatDepth(seatDepth: number, tableDepth: number, behindTable: boolean): number {
   return Math.max(seatDepth + 0.3, tableDepth + (behindTable ? -0.5 : 0.5));
-}
-
-export interface CharacterDimensions {
-  originalWidth: number;
-  originalHeight: number;
-  renderedWidth: number;
-  renderedHeight: number;
-  scale: number;
-  collisionWidth: number;
-  collisionHeight: number;
-  origin: 'bottom-center';
 }
 
 export interface GridRect {
@@ -50,7 +38,7 @@ interface FurnitureMeasurement {
   src: string;
   sourceWidth: number;
   sourceHeight: number;
-  surfaces: { kind: string; bounds: ArtworkRect }[];
+  surfaces: { kind: string; bounds: ArtworkRect; rise?: number }[];
   projectedCollision: ArtworkRect[];
 }
 
@@ -125,6 +113,33 @@ export function artworkSurfaceBounds(f: FurnitureItem, art: SeatArtwork, kind: s
     width: rect.w * WORLD_TILE_SIZE, height: rect.h * WORLD_TILE_SIZE };
 }
 
+export function artworkSurfaceRise(f: FurnitureItem, art: SeatArtwork, kind: string): number | undefined {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
+  if (!measurement || !surface) return undefined;
+  return (surface.rise ?? 0) * art.height / measurement.sourceHeight;
+}
+
+export function artworkSurfaceClosestPoint(
+  f: FurnitureItem, art: SeatArtwork, kind: string, point: { x: number; y: number },
+): { x: number; y: number } | undefined {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
+  if (!measurement || !surface || art.width <= 0 || art.height <= 0) return undefined;
+  const radians = art.angle * Math.PI / 180;
+  const dx = point.x - art.x;
+  const dy = point.y - art.y;
+  const localX = (dx * Math.cos(radians) + dy * Math.sin(radians)) / art.width;
+  const localY = (-dx * Math.sin(radians) + dy * Math.cos(radians)) / art.height;
+  const sourceX = (art.flipX ? 0.5 - localX : 0.5 + localX) * measurement.sourceWidth;
+  const sourceY = (0.5 + localY) * measurement.sourceHeight;
+  const { x, y, width, height } = surface.bounds;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  return artworkPoint(art,
+    clamp(sourceX, x + width * 0.15, x + width * 0.85) / measurement.sourceWidth,
+    clamp(sourceY, y + height * 0.15, y + height * 0.85) / measurement.sourceHeight);
+}
+
 export function furnitureSurfaceBottom(f: FurnitureItem, kind: string): number | undefined {
   const spec = getCustomSpriteSpec(f);
   const measurement = measurementFor(f, !!spec && !!getDirectionalOverride(spec.key, f.rotation));
@@ -195,22 +210,6 @@ export function seatSurfacePosition(
   const ny = sideView && count > 1 ? 0.45 + fraction * 0.25 : seatY;
   if (art.flipX) nx = 1 - nx;
   return artworkPoint({ ...art, flipX: false }, nx, ny);
-}
-
-export function characterDimensions(who: 'aj' | 'pat'): CharacterDimensions {
-  const frame = who === 'aj' ? 'aj_down' : 'pat_down';
-  const [, , originalWidth, originalHeight] = SPRITE_ATLAS[frame];
-  const scale = 0.43;
-  return {
-    originalWidth,
-    originalHeight,
-    renderedWidth: originalWidth * scale,
-    renderedHeight: originalHeight * scale,
-    scale,
-    collisionWidth: 18,
-    collisionHeight: 10,
-    origin: 'bottom-center',
-  };
 }
 
 export function sizeOf(f: FurnitureItem): [number, number] {

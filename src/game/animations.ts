@@ -31,6 +31,7 @@ export function animate(
   diningMealOnTable = false,
   seatedReading = false,
   bathingSkinColor = 0xe8b088,
+  furnitureTarget?: { x: number; y: number },
 ) {
   const away = face === 'up';
   const towardViewer = face === 'down';
@@ -40,6 +41,8 @@ export function animate(
   const dirY = away ? -1 : towardViewer ? 1 : 0;
   const scaleX = body.displayWidth / 44;
   const scaleY = body.displayHeight / 66;
+  const target = furnitureTarget && scaleX > 0 && scaleY > 0
+    ? { x: furnitureTarget.x / scaleX, y: furnitureTarget.y / scaleY } : undefined;
   // For couple actions, the partner on the left faces right
   const pairSide = right ? 1 : -1;
 
@@ -292,9 +295,11 @@ export function animate(
     case 'sweep': {
       const swing = Math.sin(t / 220) * 10;
       body.x = (swing / 8) * scaleX;
-      px(0x8a5530, swing / 2 + dirX * 6, -12, 2, 20);
-      px(0xd1a13a, swing - 4 + dirX * 6, 6, 10, 4);
-      rise(0xcbb89a, 3, dirX * 6, 10, 2, 24, 8);
+      const ox = target?.x ?? dirX * 6;
+      const oy = target?.y ?? 10;
+      px(0x8a5530, swing / 2 + ox, oy - 22, 2, 20);
+      px(0xd1a13a, swing - 4 + ox, oy - 4, 10, 4);
+      rise(0xcbb89a, 3, ox, oy, 2, 24, 8);
       break;
     }
     case 'water': {
@@ -302,7 +307,13 @@ export function animate(
       px(0x3f6b8a, to * 8, -10, 10, 7);
       px(0x3f6b8a, to * (left ? 13 : 17), -12, 5, 2);
       for (let i = 0; i < 3; i++) {
-        px(0x8cc7d8, to * (19 + i * 2), -8 + ((t / 10 + i * 8) % 16), 2, 3);
+        if (target) {
+          const progress = (t / 700 + i / 3) % 1;
+          px(0x8cc7d8, to * 19 + (target.x - to * 19) * progress,
+            -8 + (target.y + 8) * progress - Math.sin(progress * Math.PI) * 4, 2, 3);
+        } else {
+          px(0x8cc7d8, to * (19 + i * 2), -8 + ((t / 10 + i * 8) % 16), 2, 3);
+        }
       }
       break;
     }
@@ -313,9 +324,10 @@ export function animate(
       break;
     }
     case 'write': {
-      const ox = dirX * 10;
-      px(0xf4ead2, ox - 8, -6, 16, 8);
-      hand(ox + Math.sin(t / 90) * 4, -5);
+      const ox = target?.x ?? dirX * 10;
+      const oy = target?.y ?? -2;
+      px(0xf4ead2, ox - 8, oy - 4, 16, 8);
+      hand(ox + Math.sin(t / 90) * 4, oy - 3);
       break;
     }
     case 'admire': {
@@ -362,9 +374,10 @@ export function animate(
       break;
     }
     case 'tidy': {
-      const ox = dirX * 10;
-      px(0x3f6b8a, ox - 6 + step(380) * 8, -12, 8, 6);
-      hand(ox - 4 + step(380) * 8, -8);
+      const ox = target?.x ?? dirX * 10;
+      const oy = target?.y ?? -9;
+      px(0x3f6b8a, ox - 6 + step(380) * 8, oy - 3, 8, 6);
+      hand(ox - 4 + step(380) * 8, oy + 1);
       break;
     }
     case 'laundry': {

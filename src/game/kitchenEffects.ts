@@ -42,16 +42,17 @@ export function drawKitchenEffect(
   bounds: { x: number; y: number; width: number; height: number },
   elapsed: number,
   surface?: Bounds,
+  doorRise?: number,
 ) {
   const { x, y, width: w, height: h } = bounds;
   if (kind === 'open_fridge') {
     const open = fridgeOpenAmount(elapsed);
     if (!open) return;
-    const left = x + w * 0.39;
-    const top = y + h * 0.28;
-    const width = w * 0.57;
-    const height = h * 0.67;
-    const rise = h * 0.14;
+    const left = surface?.x ?? x + w * 0.39;
+    const top = surface?.y ?? y + h * 0.28;
+    const width = surface?.width ?? w * 0.57;
+    const height = surface?.height ?? h * 0.67;
+    const rise = doorRise ?? h * 0.14;
     const panel = (px: number, inset: number) => [
       { x: px + inset, y: top + inset },
       { x: px + width - inset, y: top - rise + inset },

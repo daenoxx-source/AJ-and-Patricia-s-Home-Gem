@@ -20,8 +20,9 @@ import {
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
+import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { artworkSurfaceBounds, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, seatSurfacePosition } from './spatial';
+import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, seatSurfacePosition } from './spatial';
 import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
@@ -703,10 +704,26 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawFire() {
+    if (this.textures.exists('house')) {
+      this.fire?.clear();
+      for (const f of this.furniture.filter((item) => item.item_type === 'fireplace')) {
+        const container = this.furnitureContainers.get(f.id);
+        const art = container?.getByName('art');
+        const fx = container?.getByName('fire-fx');
+        if (!container || !(art instanceof Phaser.GameObjects.Image) || !(fx instanceof Phaser.GameObjects.Graphics)) continue;
+        const geometry = this.localArtworkGeometry(container, art);
+        const hearth = artworkSurfaceBounds(f, geometry, 'hearth');
+        fx.clear().setPosition(art.x, art.y).setRotation(art.rotation).setScale(art.flipX ? -1 : 1, 1);
+        if (hearth) drawFireplaceEffect(fx, hearth, this.time.now);
+      }
+      return;
+    }
     const f = this.furniture.find((i) => i.item_type === 'fireplace');
-    if (!f) return;
+    if (!f) {
+      this.fire?.clear();
+      return;
+    }
     const spec = getCustomSpriteSpec(f);
-    if (this.textures.exists('house') && !spec) return;
     this.fire ??= this.add.graphics();
     const g = this.fire.clear().setDepth((spec?.depth ?? 14) + 0.1);
     const x = f.grid_x * T + (spec ? 32 : 26);
@@ -2002,6 +2019,7 @@ export class HouseScene extends Phaser.Scene {
       action === 'eat' && !!this.diningMealTarget(c),
       action === 'read' && this.isFurnitureSeat(c),
       Phaser.Display.Color.HexStringToColor((c.getData('cfg') as AvatarConfig).skinTone).color,
+      this.actionSurfaceOffset(c, action),
     );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('eight_'))
@@ -2066,6 +2084,24 @@ export class HouseScene extends Phaser.Scene {
     };
   }
 
+  private localArtworkGeometry(container: Phaser.GameObjects.Container, art: Phaser.GameObjects.Image) {
+    return { ...this.artworkGeometry(container, art), x: 0, y: 0, angle: 0, flipX: false };
+  }
+
+  private actionSurfaceOffset(c: Phaser.GameObjects.Container, action: PlayerAction) {
+    const kind = action === 'sweep' ? 'floor' : action === 'water' ? 'watering'
+      : action === 'write' || action === 'tidy' ? 'top' : undefined;
+    if (!kind) return undefined;
+    const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+    const item = this.furniture.find((f) => f.id === id);
+    const container = id ? this.furnitureContainers.get(id) : undefined;
+    const art = container?.getByName('art');
+    if (!item || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
+    const point = artworkSurfaceClosestPoint(item, this.artworkGeometry(container, art), kind, { x: c.x, y: c.y });
+    if (!point || Math.hypot(point.x - c.x, point.y - c.y) > 48) return undefined;
+    return { x: point.x - c.x, y: point.y - c.y };
+  }
+
   private seatVisualPosition(c: Phaser.GameObjects.Container, action: PlayerAction, seat: FurnitureItem, face: Dir) {
     const container = this.furnitureContainers.get(seat.id);
     const art = container?.getByName('art');
@@ -2112,15 +2148,17 @@ export class HouseScene extends Phaser.Scene {
       if (!player) continue;
       const action = player.getData('action') as 'open_fridge' | 'close_fridge' | 'cook' | 'wash_dishes';
       const elapsed = this.time.now - (player.getData('since') ?? this.time.now);
-      const top = artworkSurfaceBounds(item, this.artworkGeometry(container, art), 'top');
+      const geometry = this.localArtworkGeometry(container, art);
+      const surfaceKind = item.item_type === 'fridge' ? 'door' : 'top';
+      const surface = artworkSurfaceBounds(item, geometry, surfaceKind);
+      fx.setPosition(art.x, art.y).setRotation(art.rotation).setScale(art.flipX ? -1 : 1, 1);
       drawKitchenEffect(fx, action === 'close_fridge' ? 'open_fridge' : action, {
-        x: art.x - art.displayWidth / 2,
-        y: art.y - art.displayHeight / 2,
+        x: -art.displayWidth / 2,
+        y: -art.displayHeight / 2,
         width: art.displayWidth,
         height: art.displayHeight,
-      }, action === 'close_fridge' ? FRIDGE_DURATION - 900 + elapsed : elapsed, top && {
-        ...top, x: top.x - container.x, y: top.y - container.y,
-      });
+      }, action === 'close_fridge' ? FRIDGE_DURATION - 900 + elapsed : elapsed, surface,
+      item.item_type === 'fridge' ? artworkSurfaceRise(item, geometry, 'door') : undefined);
     }
   }
 
@@ -2930,6 +2968,9 @@ export class HouseScene extends Phaser.Scene {
         container.add(art);
         if (['fridge', 'stove', 'sink'].includes(item.item_type)) {
           container.add(this.add.graphics().setName('kitchen-fx'));
+        }
+        if (item.item_type === 'fireplace') {
+          container.add(this.add.graphics().setName('fire-fx'));
         }
         if (item.item_type === 'bathtub') {
           const cropY = Math.round(tex.height * (furnitureSurfaceBottom(item, 'interior') ?? 0.53));

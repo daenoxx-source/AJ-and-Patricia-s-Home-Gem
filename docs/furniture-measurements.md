@@ -10,8 +10,10 @@ All rectangles use source PNG pixels, with `(0, 0)` at the top left. The
 bounding box of pixels with nonzero alpha. These are measured from the artwork.
 
 `surfaces` and `projectedCollision` are **visual estimates**, not measured 3D
-dimensions. A surface marks a visible seat cushion, mattress, tabletop,
-interior, or floor covering. Multiple rectangles describe separate areas, such
+dimensions. A surface can mark a visible seat cushion, mattress, tabletop,
+interior, floor covering, fireplace hearth, refrigerator door, or estimated
+watering target. Door `rise` records the estimated upward slope of an
+isometric door in source pixels. Multiple rectangles describe separate areas, such
 as the theater sectional. An empty surface list means there is no visible
 usable surface; for example, the backs of storage sofas do not show cushions.
 
@@ -26,7 +28,10 @@ approaches. They are estimates on the 2D screen plane, not exact 3D collision
 volumes, and the walk grid rounds them to tiles.
 
 Visible seat, mattress, bathtub, and worktop surfaces position the corresponding
-avatars or effects. For a view with no visible surface (such as a sofa back),
+avatars or effects. Fireplace and refrigerator effects follow their artwork's
+hearth and door, including scale, flip and rotation. Writing, tidying, sweeping
+and watering effects use their target surfaces when close enough; otherwise
+they retain their avatar-relative positioning. For a view with no visible surface (such as a sofa back),
 the game retains the existing fallback positioning. Artwork without a
 measurement also retains its existing grid footprint.
 
