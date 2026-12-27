@@ -29,10 +29,12 @@ export function ViewSettings({
   view,
   onChange,
   onExit,
+  onOpenChange,
 }: {
   view: ReturnType<typeof defaults>;
   onChange: (v: ReturnType<typeof defaults>) => void;
   onExit: () => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const row = (name: string, key: 'zoom' | 'ui', steps: number[]) => {
@@ -49,15 +51,15 @@ export function ViewSettings({
   };
   return (
     <div className="relative">
-      <button type="button" title="View settings" aria-expanded={open} onClick={() => setOpen(!open)} className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 text-xs leading-4">⚙</button>
+      <button type="button" title="View settings" aria-expanded={open} onClick={() => { setOpen(!open); onOpenChange?.(!open); }} className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 text-xs leading-4">⚙</button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-max space-y-1 p-2 rounded-2xl bg-[#1e1b18]/95 border border-amber-400/30 text-xs font-mono text-amber-100">
+        <div className="hud-settings-menu space-y-1 p-2 rounded-xl bg-[#1e1b18] border border-amber-400/30 text-xs font-mono text-amber-100">
           {row('Zoom', 'zoom', ZOOMS)}
           {row('Menus', 'ui', SIZES)}
           <button type="button" className={`${btn} w-full`} onClick={() => onChange({ ...view, lighting: !view.lighting })}>
             Lighting: {view.lighting ? 'on' : 'off'}
           </button>
-          <button type="button" className={`${btn} w-full text-rose-200`} onClick={() => { setOpen(false); onExit(); }}>
+          <button type="button" className={`${btn} w-full text-rose-200`} onClick={() => { setOpen(false); onOpenChange?.(false); onExit(); }}>
             Exit to lobby
           </button>
         </div>

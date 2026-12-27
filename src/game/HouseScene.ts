@@ -457,7 +457,6 @@ export class HouseScene extends Phaser.Scene {
     if (this.playerContainer) this.drawMouth(this.playerContainer, 'me');
     this.remoteContainers.forEach((c, id) => this.drawMouth(c, id));
     this.checkNearby();
-    this.placeMenu();
     if (this.playerContainer) this.drawFrame(this.playerContainer);
     this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawBathroomEffects();
@@ -958,55 +957,13 @@ export class HouseScene extends Phaser.Scene {
     const bottom = (gy1 * T - cam.worldView.y) * cam.zoom;
     const w = Math.max(220, right - left);
     const h = Math.max(220, bottom - top);
+    const canvasBounds = this.game.canvas.getBoundingClientRect();
     return {
-      left: Math.round(left),
-      top: Math.round(top),
+      left: Math.round(canvasBounds.left + left),
+      top: Math.round(canvasBounds.top + top),
       width: Math.round(w),
       height: Math.round(h),
     };
-  }
-
-  private placeMenu() {
-    const el = document.getElementById('action-bubble');
-    const c = this.playerContainer;
-    if (!el || !c) return;
-    const cam = this.cameras.main;
-    // beside the head: choose left or right so it never blocks the other player, Lucy, or the screen edge
-    const head = (c.x - cam.worldView.x) * cam.zoom;
-    const y = (c.y - 34 - cam.worldView.y) * cam.zoom;
-    const gap = Math.max(16, 18 * cam.zoom);
-    const bw = el.offsetWidth || 88;
-    const bh = el.offsetHeight || 28;
-
-    const catRight = (this.localAction === 'pet' || this.localAction === 'feed') && this.face !== 'left';
-    const catLeft = (this.localAction === 'pet' || this.localAction === 'feed') && this.face === 'left';
-
-    // Check if the other player is directly to our right or left
-    const partnerObj = this.remoteContainers.values().next().value as Phaser.GameObjects.Container | undefined;
-    let blockRight = false;
-    let blockLeft = false;
-    if (partnerObj) {
-      const px = (partnerObj.x - cam.worldView.x) * cam.zoom;
-      const py = (partnerObj.y - cam.worldView.y) * cam.zoom;
-      if (Math.abs(py - y) < 110) {
-        if (px >= head && px - head < bw + gap + 36) blockRight = true;
-        if (px < head && head - px < bw + gap + 36) blockLeft = true;
-      }
-    }
-
-    const fitsRight = head + gap + bw < this.scale.width - 84;
-    const fitsLeft = head - gap - bw > 8;
-
-    let goRight = fitsRight;
-    if (catRight || blockRight) {
-      goRight = fitsLeft ? false : fitsRight;
-    } else if (catLeft || blockLeft) {
-      goRight = fitsRight ? true : !fitsLeft;
-    }
-
-    const targetLeft = goRight ? head + gap : head - gap - bw;
-    el.style.left = `${Phaser.Math.Clamp(targetLeft, 8, Math.max(8, this.scale.width - bw - 8))}px`;
-    el.style.top = `${Phaser.Math.Clamp(y - 12, 8, Math.max(8, this.scale.height - bh - 8))}px`;
   }
 
   private checkNearby() {

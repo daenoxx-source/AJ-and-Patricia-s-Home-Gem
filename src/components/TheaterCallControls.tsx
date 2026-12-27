@@ -31,6 +31,7 @@ export interface TheaterCallControlsProps {
   ) => void;
   onTalking: (who: string, talking: boolean) => void;
   onCallChange: (inCall: boolean) => void;
+  onPanelVisibilityChange?: (visible: boolean) => void;
 }
 
 export const isAndroid =
@@ -1237,6 +1238,11 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
         }
       : null,
   ].filter((video) => !!video);
+
+  useEffect(() => {
+    props.onPanelVisibilityChange?.(Boolean(incoming || inCall || expanded || videos.length));
+    return () => props.onPanelVisibilityChange?.(false);
+  }, [incoming, inCall, expanded, videos.length, props.onPanelVisibilityChange]);
 
   return (
     <>

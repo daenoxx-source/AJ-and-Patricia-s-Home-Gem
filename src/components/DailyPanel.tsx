@@ -88,8 +88,9 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
     .sort((a, b) => b.day - a.day || b.person.localeCompare(a.person));
 
   return (
-    <aside aria-label="Daily journal" className="daily-panel absolute left-3 z-30 flex flex-col overflow-hidden rounded-xl border-2 border-[#65452d] bg-[#f7e7c2] font-mono shadow-[3px_4px_0_#30201680]"
+    <aside aria-label="Daily journal" className="daily-panel absolute z-30 overflow-y-auto overscroll-contain font-mono"
       onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <div className="daily-tasks-card">
       <div className="daily-panel-header shrink-0 border-b-2 border-[#a97d4b] bg-[#76533a] px-3 py-2 text-[#fff1d2]">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -98,7 +99,7 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
           <button type="button" aria-label="Close daily journal" className="rounded-md p-1 hover:bg-[#96704c]" onClick={onClose}><X className="h-4 w-4" /></button>
         </div>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">
+      <div className="daily-tasks-body px-2 pb-2">
         <div className="py-2">
           <h3 className="text-xs font-bold text-[#5b3b26]">Today&apos;s tasks</h3>
           <p className="mt-1 text-[10px] leading-snug text-[#806246]">{plan.bonus[1]}: finish everything for +25 {plan.bonus[0]}.</p>
@@ -110,7 +111,13 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
           {row('c2', plan.c2, 'Together')}
           {row('lucy', plan.lucy, 'Lucy')}
         </ul>
-        <section className="mt-2 rounded-lg border-2 border-[#c7a77a] bg-[#fff8e6] px-2 py-2" aria-labelledby="daily-question">
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[#f4d5a5]">
+          Day 1 (Thursday)
+          <input type="date" value={daily.start} max={date} onChange={(e) => e.target.value && onStart(lastThursday(e.target.value))} className="rounded border border-[#b9986d] bg-[#fff8e6] px-1 text-[#47301f]" />
+        </label>
+      </div>
+      </div>
+        <section className="daily-question-card mt-2 rounded-lg border-2 border-[#c7a77a] bg-[#fff8e6] px-2 py-2" aria-labelledby="daily-question">
           <h3 id="daily-question" className="text-xs font-bold text-[#5b3b26]">Question of the day</h3>
           <p className="mt-1 text-xs leading-snug text-[#47301f]">{QUESTIONS[plan.question]}</p>
           <dl className="mt-2 space-y-1.5">
@@ -146,11 +153,6 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
             <p className="mt-2 text-[10px] font-bold text-[#657c4d]">Answer saved</p>
           )}
         </section>
-        <label className="mt-4 flex flex-wrap items-center gap-2 text-[10px] text-[#806246]">
-          Day 1 (Thursday)
-          <input type="date" value={daily.start} max={date} onChange={(e) => e.target.value && onStart(lastThursday(e.target.value))} className="rounded border border-[#b9986d] bg-[#fff8e6] px-1 text-[#47301f]" />
-        </label>
-      </div>
     </aside>
   );
 }

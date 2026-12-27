@@ -36,7 +36,7 @@ import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
 import { currentEmotion, isEmotion, MOOD_LABELS, MOODS } from './game/personality';
-import { ActionBubble, ActionPanel } from './components/ActionPanel';
+import { ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
 import {
   createTableGamesSession,
@@ -138,7 +138,8 @@ export default function App() {
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
-  const [showDaily, setShowDaily] = useState(true);
+  const [showDaily, setShowDaily] = useState(() => window.innerWidth > 700);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [hudTop, setHudTop] = useState(72);
   const [hudBottom, setHudBottom] = useState(128);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -187,6 +188,7 @@ export default function App() {
   const [partnerMedia, setPartnerMedia] = useState<(MediaState & { peerId: string }) | null>(null);
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
+  const [callControlsVisible, setCallControlsVisible] = useState(false);
   const [gait, setGait] = useState('walk');
   const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>(() => {
     try {
@@ -603,6 +605,7 @@ export default function App() {
     let cancelled = false;
     let game: Phaser.Game | undefined;
     let clockInterval: number | undefined;
+    let viewportObserver: ResizeObserver | undefined;
     setGameLoadError(false);
 
     const boot = async () => {
@@ -618,6 +621,15 @@ export default function App() {
       const config = createGameConfig('phaser-house-root', [scene]);
       game = new Phaser.Game(config);
       gameRef.current = game;
+      viewportObserver = new ResizeObserver(([entry]) => {
+        const width = Math.floor(entry.contentRect.width);
+        const height = Math.floor(entry.contentRect.height);
+        if (game && width > 0 && height > 0 &&
+            (game.scale.width !== width || game.scale.height !== height)) {
+          game.scale.setParentSize(width, height);
+        }
+      });
+      viewportObserver.observe(phaserContainerRef.current);
 
       scene.setCallbacks({
         onSelectFurniture: (item) => {
@@ -780,6 +792,7 @@ export default function App() {
       if (cancelled) return;
       console.error('Unable to load the house.', error);
       window.clearInterval(clockInterval);
+      viewportObserver?.disconnect();
       game?.destroy(true);
       game = undefined;
       gameRef.current = null;
@@ -792,6 +805,7 @@ export default function App() {
     return () => {
       cancelled = true;
       window.clearInterval(clockInterval);
+      viewportObserver?.disconnect();
       game?.destroy(true);
       sceneReadyRef.current = false;
       incomingGamePending.current = false;
@@ -1276,8 +1290,6 @@ export default function App() {
     else if (kind === 'cupboard') {
       setBuildMode(true);
       setShowStorage(true);
-    } else if (kind === 'wander') {
-      scene.setBubble('Wandering around the house');
     }
     else if (kind === 'feed') {
       const problem = scene.feedLucy();
@@ -1404,11 +1416,11 @@ export default function App() {
       };
 
   return (
-    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]"
-      style={{ '--hud-top': `${hudTop}px`, '--scaled-hud-top': `${hudTop / view.ui}px`, '--hud-bottom': `${hudBottom}px` } as React.CSSProperties}>
-      <div id="phaser-house-root" ref={phaserContainerRef} className="w-full h-full" />
+    <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showDaily && !showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
+      style={{ '--hud-top': `${hudTop}px`, '--hud-bottom': `${hudBottom}px` } as React.CSSProperties}>
+      <div id="phaser-house-root" ref={phaserContainerRef} className="game-viewport" />
 
-      <header ref={headerRef} className="ui-scale absolute top-3 left-3 right-3 z-40 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <header ref={headerRef} className="hud-header absolute top-2 left-2 right-2 z-40 flex items-center justify-between gap-2">
         <div className="house-greeting pointer-events-auto hidden sm:flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
           <span className="text-xs sm:text-sm font-bold text-amber-100">
             Welcome to our Cozy House - AJ &amp; Patricia&apos;s
@@ -1419,11 +1431,11 @@ export default function App() {
         </div>
         <div className="pointer-events-auto hidden lg:flex items-center gap-2 rounded-2xl border-2 border-[#4f2918] bg-gradient-to-b from-[#9a552f] to-[#633720] px-3 py-1.5 text-xs font-mono text-amber-50 shadow-[inset_0_0_0_2px_#c47b3e,0_3px_0_#24140e]">
           <span>METERS:</span>
-          <span>AJ <span className="text-rose-300">{'♥'.repeat(totals.aj)}</span></span>
+          <span>AJ <span className="text-rose-300">♥ {totals.aj}</span></span>
           <span className="text-amber-200">|</span>
-          <span>PATRICIA <span className="text-rose-300">{'♥'.repeat(totals.pat)}</span></span>
+          <span>PATRICIA <span className="text-rose-300">♥ {totals.pat}</span></span>
           <span className="text-amber-200">|</span>
-          <span>LUCY 🐱 <span className="text-amber-300">{'▰'.repeat(totals.lucy)}</span></span>
+          <span>LUCY 🐱 <span className="text-amber-300">{totals.lucy}</span></span>
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <HeaderWallClock />
@@ -1442,6 +1454,7 @@ export default function App() {
           <ViewSettings
             view={view}
             onChange={setView}
+            onOpenChange={setSettingsOpen}
             onExit={() => {
               gamesOpenRef.current = false;
               setGamesOpen(false);
@@ -1484,13 +1497,50 @@ export default function App() {
         />
       )}
       {telescopeOrigin && <TelescopeView origin={telescopeOrigin} onClose={() => { setTelescopeOrigin(null); sceneRef.current?.getUp(); }} />}
-      <ActionBubble context={actionContext} onAction={act} />
       <ActionPanel
         context={actionContext}
         gait={gait}
         onAction={act}
         onReactions={() => setShowReactions(true)}
       />
+      {showReactions && (
+        <div data-reaction-picker className="hud-reaction-picker rounded-xl border-2 border-[#4f2918] bg-[#633720] p-2 shadow-xl" onPointerDown={(event) => event.stopPropagation()}>
+          {[
+            ['Happy', ['😊','😁','😄','😂','🤣','🥰','🤩','🥳']],
+            ['Love', ['❤️','💕','💖','💗','💓','💘','😘','😍']],
+            ['Sad', ['😢','😭','🥺','😔','💔']],
+            ['Playful', ['😜','😝','🤪','😋','😏']],
+            ['Surprise', ['😮','😲','😳','🤯']],
+            ['Sleepy', ['😴','🥱','💤']],
+            ['Celebration', ['🎉','🎊','🎁','⭐','✨','🙌']],
+            ['General', ['👍','👏','👋','🤗','💯','🌸']],
+          ].map(([category, emojis]) => (
+            <div key={category as string} className="mb-1.5">
+              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">{category as string}</p>
+              <div className="flex flex-wrap gap-1">
+                {(emojis as string[]).map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className="h-8 w-8 rounded-lg border border-amber-300/20 bg-amber-100/10 text-xl hover:bg-amber-300/30"
+                    onClick={() => {
+                      sceneRef.current?.reaction(emoji);
+                      channelRef.current?.send({
+                        type: 'broadcast',
+                        event: 'reaction',
+                        payload: { peerId: myPeerId, emoji },
+                      });
+                      setShowReactions(false);
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {theater && (
         <div className="cinema-bar absolute left-1/2 -translate-x-1/2 top-3 z-40 flex gap-2 whitespace-nowrap">
@@ -1539,9 +1589,9 @@ export default function App() {
         </div>
       )}
 
-      <div className="ui-scale dpad absolute right-3 bottom-24 z-30 grid-cols-3 gap-1 select-none touch-none">
+      <div className="dpad hud-dpad absolute z-30 grid-cols-3 gap-1 select-none touch-none">
         {([['▲', 0, -1, 2, 1], ['◀', -1, 0, 1, 2], ['▼', 0, 1, 2, 2], ['▶', 1, 0, 3, 2]] as const).map(([icon, dx, dy, col, row]) => (
-          <button key={icon} type="button" aria-label={`Move ${icon}`} {...hold(dx, dy)} style={{ gridColumn: col, gridRow: row }} className="w-12 h-12 rounded-xl bg-[#1e1b18]/80 border border-amber-400/50 text-amber-100">
+          <button key={icon} type="button" aria-label={`Move ${icon}`} {...hold(dx, dy)} style={{ gridColumn: col, gridRow: row }} className="rounded-lg bg-[#63351f] border border-amber-400/50 text-amber-100">
             {icon}
           </button>
         ))}
@@ -1571,7 +1621,7 @@ export default function App() {
 
       {/* Floating selected-item inspector & Storage drawer (low opacity, click-through wrapper) */}
       {buildMode && (selectedBuildItem || showStorage) && (
-        <div className="ui-scale absolute bottom-[calc(4rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 flex flex-col-reverse items-center gap-1.5 pointer-events-none max-w-[96vw]">
+        <div className="build-drawer absolute z-40 flex flex-col-reverse items-stretch gap-1.5 pointer-events-none">
           {selectedBuildItem && (
             <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 bg-[#1e1b18]/55 hover:bg-[#1e1b18]/88 focus-within:bg-[#1e1b18]/88 transition-colors border border-amber-400/35 rounded-2xl px-3 py-1.5 backdrop-blur-sm shadow-xl text-[11px] font-mono text-amber-100">
               <span className="font-bold text-amber-200 max-w-[130px] truncate">
@@ -1818,32 +1868,36 @@ export default function App() {
         </div>
       )}
 
+      {canUseGamesAndCalls && (
+        <div className="hud-call-controls">
+          <TheaterCallControls
+            myPeerId={myPeerId}
+            remotePeerIds={remotePeerIds}
+            expanded={showTheater}
+            partnerMedia={partnerMedia?.peerId === remotePeerIds[0] ? partnerMedia : null}
+            onMedia={(media) => {
+              mediaRef.current = media;
+              sendMedia();
+            }}
+            onTheaterStream={handleTheaterStream}
+            onCallChange={setInCall}
+            onPanelVisibilityChange={setCallControlsVisible}
+            onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
+          />
+        </div>
+      )}
+
       {/* Bottom toolbar (single line with Build, Basket/Storage, Call, Theater, Chat) */}
-      <div ref={bottomToolbarRef} className="ui-scale absolute bottom-[calc(0.75rem+env(safe-area-inset-bottom))] left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex flex-col gap-2">
-          {canUseGamesAndCalls && (
-            <TheaterCallControls
-              myPeerId={myPeerId}
-              remotePeerIds={remotePeerIds}
-              expanded={showTheater}
-              partnerMedia={partnerMedia?.peerId === remotePeerIds[0] ? partnerMedia : null}
-              onMedia={(media) => {
-                mediaRef.current = media;
-                sendMedia();
-              }}
-              onTheaterStream={handleTheaterStream}
-              onCallChange={setInCall}
-              onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
-            />
-          )}
-          <div className="flex flex-wrap items-center gap-1.5">
+      <div ref={bottomToolbarRef} className="hud-toolbar absolute bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-2 right-2 z-20 flex items-end justify-between gap-2">
+        <div className="hud-utilities pointer-events-auto flex flex-col gap-2">
+          <div className="hud-utility-row flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 if (!buildMode) setBuildMode(true);
                 setShowStorage((v) => !v);
               }}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
+              className={`hud-storage flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
                 showStorage
                   ? 'bg-emerald-500/85 text-white border-emerald-400 font-bold'
                   : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-emerald-200 border-emerald-400/35'
@@ -1878,7 +1932,7 @@ export default function App() {
                 </button>
               </>
             )}
-            <label className="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-mono text-amber-50 border-2 border-[#4f2918] shadow-[inset_0_0_0_2px_#c47b3e,inset_0_-5px_0_#4a2818,0_3px_0_#24140e] bg-gradient-to-b from-[#9a552f] to-[#643720]">
+            <label className="hud-mood relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-mono text-amber-50 border-2 border-[#4f2918] shadow-[inset_0_0_0_2px_#c47b3e,inset_0_-5px_0_#4a2818,0_3px_0_#24140e] bg-gradient-to-b from-[#9a552f] to-[#643720]">
               <span aria-hidden="true">
                 {selectedMood === 'auto' ? '😊' : MOOD_LABELS[selectedMood].emoji}
               </span>
@@ -1902,7 +1956,7 @@ export default function App() {
                 ))}
               </select>
             </label>
-            <div className="relative flex items-center gap-1.5" data-reaction-picker>
+            <div className="hud-reactions relative flex items-center gap-1.5" data-reaction-picker>
               {[
                 ['😊', 'happy'],
                 ['❤️', 'love'],
@@ -1925,44 +1979,6 @@ export default function App() {
                   {emoji}
                 </button>
               ))}
-              {showReactions && (
-                <div className="absolute bottom-full right-0 mb-2 w-[270px] max-h-72 overflow-y-auto rounded-2xl border-2 border-[#4f2918] bg-[#633720]/95 p-2 shadow-xl" onPointerDown={(event) => event.stopPropagation()}>
-                  {[
-                    ['Happy', ['😊','😁','😄','😂','🤣','🥰','🤩','🥳']],
-                    ['Love', ['❤️','💕','💖','💗','💓','💘','😘','😍']],
-                    ['Sad', ['😢','😭','🥺','😔','💔']],
-                    ['Playful', ['😜','😝','🤪','😋','😏']],
-                    ['Surprise', ['😮','😲','😳','🤯']],
-                    ['Sleepy', ['😴','🥱','💤']],
-                    ['Celebration', ['🎉','🎊','🎁','⭐','✨','🙌']],
-                    ['General', ['👍','👏','👋','🤗','💯','🌸']],
-                  ].map(([category, emojis]) => (
-                    <div key={category as string} className="mb-1.5">
-                      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">{category as string}</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(emojis as string[]).map((emoji) => (
-                          <button
-                            key={emoji}
-                            type="button"
-                            className="h-8 w-8 rounded-lg border border-amber-300/20 bg-amber-100/10 text-xl hover:bg-amber-300/30"
-                            onClick={() => {
-                              sceneRef.current?.reaction(emoji);
-                              channelRef.current?.send({
-                                type: 'broadcast',
-                                event: 'reaction',
-                                payload: { peerId: myPeerId, emoji },
-                              });
-                              setShowReactions(false);
-                            }}
-                          >
-                            {emoji}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
             {remotePlayers.slice(0, MAX_PLAYERS - 1).map((player) => (
               <span key={player.peerId} className="px-2 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
@@ -2017,21 +2033,21 @@ export default function App() {
                 return !v;
               });
             }}
-            className={`flex w-fit items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-mono border transition-colors ${
+            className={`hud-arrange flex w-fit items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-mono border transition-colors ${
               buildMode
                 ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
                 : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
             }`}
           >
             <Hammer className="w-3 h-3" />
-            {buildMode ? 'Build ON' : 'Build'}
+            {buildMode ? 'Arrange ON' : 'Arrange'}
           </button>
         </div>
 
         {showChat && (
           <form
             onSubmit={sendChat}
-            className="pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl px-3 py-2 w-full max-w-md"
+            className="hud-chat pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl px-3 py-2 w-full max-w-md"
           >
             <input
               value={chatInput}

@@ -76,7 +76,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
     <>
       {/* Minimized floating pill so Spotify continues playing uninterrupted */}
       {minimized && (
-        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[#121212]/95 border border-[#1ed760]/60 px-3.5 py-2 shadow-xl text-xs font-mono text-amber-50">
+        <div className="hud-spotify-pill fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[#121212]/95 border border-[#1ed760]/60 px-3.5 py-2 shadow-xl text-xs font-mono text-amber-50">
           <Disc3 className="w-4 h-4 text-[#1ed760] animate-spin" style={{ animationDuration: '3s' }} />
           <button type="button" onClick={() => onMinimize(false)} className="hover:text-[#1ed760] transition">
             Spotify Playing
@@ -94,7 +94,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
 
       {/* Main panel stays mounted (hidden when minimized) so playback never stops */}
       <div
-        className={`fixed bottom-4 right-4 z-40 w-[330px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#181512]/95 border border-[#1ed760]/50 shadow-2xl p-3 space-y-2.5 backdrop-blur-md transition-all ${
+        className={`hud-spotify-panel fixed bottom-4 right-4 z-40 w-[330px] max-w-[calc(100vw-24px)] rounded-2xl bg-[#181512]/95 border border-[#1ed760]/50 shadow-2xl p-3 space-y-2.5 backdrop-blur-md transition-all ${
           minimized ? 'hidden' : 'block'
         }`}
       >

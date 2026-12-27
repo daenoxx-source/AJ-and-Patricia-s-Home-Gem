@@ -42,7 +42,7 @@ export function ActionPanel({
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
 
   const items: Record<Tab, string[]> = {
-    here: [...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.room, ...context.near.filter((k) => k === 'pick' || k === 'put')],
+    here: [...new Set([...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.near, ...context.room, ...(context.partner ? TOGETHER : []), ...EMOTES])],
     emotes: EMOTES,
     us: TOGETHER,
     move: ['gait', 'jump', 'floor'],
@@ -50,20 +50,21 @@ export function ActionPanel({
   const label = (kind: string) =>
     kind === 'gait' ? `Gait: ${gait}` : kind === 'floor' ? 'Sit floor' : LABELS[kind] ?? kind;
 
-  const tabs: [Tab | 'map' | 'wander' | 'look' | 'cupboard', string, string][] = [
+  const tabs: [Tab | 'map' | 'look' | 'cupboard', string, string][] = [
     ['here', "I'm Here", '🏠'],
     ['emotes', 'Feelings', '😊'],
-    ['wander', 'Wander', '🐾'],
+    ['move', 'Wander', '🐾'],
     ['look', 'Look Around', '🔭'],
     ['cupboard', 'Cupboard', '🗄️'],
     ['map', 'Map', '🗺️'],
   ];
 
   return (
-    <div className="ui-scale action-panel absolute top-16 right-3 z-30 flex items-start gap-1.5"
+    <div className="action-panel"
       onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
       {shown && (
-        <div key={shown} className="action-flyout flex flex-col gap-1 w-[132px] overflow-y-auto overscroll-contain p-1.5 rounded-2xl bg-[#1e1b18]/80 border border-amber-400/30">
+        <div key={shown} className="action-flyout flex flex-col gap-1 overflow-y-auto overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30">
+          <button type="button" className={chip} onClick={() => setTab(null)}>← Back</button>
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>
           )}
@@ -84,7 +85,7 @@ export function ActionPanel({
           ))}
         </div>
       )}
-      <div className="action-tabs flex flex-col gap-1.5 w-[72px]">
+      {!shown && <div className="action-tabs flex flex-col gap-1.5">
         {tabs.map(([id, name, icon]) => (
           <button
             key={id}
@@ -94,9 +95,8 @@ export function ActionPanel({
             onClick={(e) => {
               e.currentTarget.blur();
               if (id === 'map') return onAction('map');
-              if (id === 'wander') return onAction('wander');
               if (id === 'cupboard') return onAction('cupboard');
-              if (id === 'look') return onAction('floor');
+              if (id === 'look') { setTab('here'); return; }
               if (id === 'emotes') {
                 onReactions();
                 setTab(null);
@@ -109,40 +109,7 @@ export function ActionPanel({
             <span>{name}</span>
           </button>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** the few things within reach, floating tightly beside the character */
-export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
-  const wardrobe = context.near.includes('dress') ? ['dress'] : [];
-  const near = context.busy
-    ? [context.fridge ? 'close_fridge' : 'getup', ...wardrobe, ...(context.dining ? ['eat', 'sip'] : [])]
-    : [...wardrobe, ...context.near.filter((kind) => kind !== 'dress'), ...(context.close ? ['hug', 'wave'] : [])];
-  const visible = near
-    .filter((kind) => kind !== 'sweep' && kind !== 'tidy')
-    .slice(0, context.dining ? 3 : 2);
-  return (
-    <div
-      id="action-bubble"
-      className="absolute z-20 flex flex-col gap-0.5 w-fit max-w-[116px] p-0.5 rounded-lg border-[1.5px] border-[#2a1810] bg-[#fff3d6]/95 shadow-md empty:hidden"
-      onMouseDown={(e) => e.stopPropagation()}
-      onMouseUp={(e) => e.stopPropagation()}
-    >
-      {visible.map((kind) => (
-        <button
-          key={kind}
-          type="button"
-          className="px-2 py-0.5 rounded-md text-[10.5px] leading-tight font-mono font-medium text-[#2a1810] whitespace-nowrap hover:bg-amber-300/90 transition-colors"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onAction(kind);
-          }}
-        >
-          {LABELS[kind] ?? kind}
-        </button>
-      ))}
+      </div>}
     </div>
   );
 }
