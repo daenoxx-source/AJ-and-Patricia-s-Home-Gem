@@ -1,6 +1,8 @@
 import { getCustomSpriteSpec } from '../data/customFurnitureSprites';
 import { SIZES } from '../data/defaultHouse';
 import { SPRITE_ATLAS } from './spriteAtlas';
+import measurements from '../data/furnitureMeasurements.json';
+import { getDirectionalOverride, rotationToFacing } from '../data/directionalSprites';
 import { Dir, FurnitureItem, FurnitureType, PlayerAction } from '../types/game';
 
 export const WORLD_TILE_SIZE = 32;
@@ -32,9 +34,113 @@ export interface FurnitureGeometry {
   footprint: GridRect;
   renderedWidth: number;
   renderedHeight: number;
-  collision: GridRect;
+  collisions: GridRect[];
   origin: 'bottom-center';
   rotation: number;
+}
+
+interface ArtworkRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface FurnitureMeasurement {
+  src: string;
+  sourceWidth: number;
+  sourceHeight: number;
+  surfaces: { kind: string; bounds: ArtworkRect }[];
+  projectedCollision: ArtworkRect[];
+}
+
+const furnitureMeasurements: Record<string, FurnitureMeasurement> = measurements;
+
+function measurementFor(f: FurnitureItem, directional = false): FurnitureMeasurement | undefined {
+  const spec = getCustomSpriteSpec(f);
+  if (!spec) return undefined;
+  const override = directional ? getDirectionalOverride(spec.key, f.rotation) : undefined;
+  if (override) return furnitureMeasurements[override.texKey];
+  const measurement = furnitureMeasurements[f.spriteKey ?? f.id] ?? furnitureMeasurements[f.id];
+  return measurement?.src === spec.src ? measurement : undefined;
+}
+
+function measuredArtwork(f: FurnitureItem) {
+  const spec = getCustomSpriteSpec(f);
+  if (!spec) return undefined;
+  const directional = getDirectionalOverride(spec.key, f.rotation);
+  const measurement = measurementFor(f, !!directional);
+  if (!measurement) return undefined;
+  const scale = f.scale ?? 1;
+  const boxWidth = directional ? Math.max(spec.drawW, spec.drawH) : spec.drawW;
+  const factor = Math.min(boxWidth / measurement.sourceWidth, spec.drawH / measurement.sourceHeight);
+  const width = (spec.mode === 'stretch' ? spec.drawW : measurement.sourceWidth * factor) * scale;
+  const height = (spec.mode === 'stretch' ? spec.drawH : measurement.sourceHeight * factor) * scale;
+  const [baseWidth, baseHeight] = sizeOf({ ...f, rotation: 0, scale: 1 });
+  return {
+    measurement,
+    art: {
+      x: f.grid_x * WORLD_TILE_SIZE + baseWidth * WORLD_TILE_SIZE / 2 + (spec.offsetX ?? 0),
+      y: f.grid_y * WORLD_TILE_SIZE + baseHeight * WORLD_TILE_SIZE + (spec.offsetY ?? 0) - height / 2,
+      width,
+      height,
+      angle: directional ? 0 : f.rotation ?? 0,
+      flipX: Boolean(spec.flipX) !== Boolean(f.flipX),
+      directional: !!directional,
+    },
+  };
+}
+
+function artworkPoint(art: SeatArtwork, x: number, y: number) {
+  const dx = (art.flipX ? 0.5 - x : x - 0.5) * art.width;
+  const dy = (y - 0.5) * art.height;
+  const radians = art.angle * Math.PI / 180;
+  return {
+    x: art.x + dx * Math.cos(radians) - dy * Math.sin(radians),
+    y: art.y + dx * Math.sin(radians) + dy * Math.cos(radians),
+  };
+}
+
+function artworkRect(art: SeatArtwork, measurement: FurnitureMeasurement, rect: ArtworkRect): GridRect {
+  const points = [
+    artworkPoint(art, rect.x / measurement.sourceWidth, rect.y / measurement.sourceHeight),
+    artworkPoint(art, (rect.x + rect.width) / measurement.sourceWidth, rect.y / measurement.sourceHeight),
+    artworkPoint(art, rect.x / measurement.sourceWidth, (rect.y + rect.height) / measurement.sourceHeight),
+    artworkPoint(art, (rect.x + rect.width) / measurement.sourceWidth, (rect.y + rect.height) / measurement.sourceHeight),
+  ];
+  const minX = Math.min(...points.map((point) => point.x));
+  const maxX = Math.max(...points.map((point) => point.x));
+  const minY = Math.min(...points.map((point) => point.y));
+  const maxY = Math.max(...points.map((point) => point.y));
+  return { x: minX / WORLD_TILE_SIZE, y: minY / WORLD_TILE_SIZE,
+    w: (maxX - minX) / WORLD_TILE_SIZE, h: (maxY - minY) / WORLD_TILE_SIZE };
+}
+
+export function artworkSurfaceBounds(f: FurnitureItem, art: SeatArtwork, kind: string): ArtworkRect | undefined {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
+  if (!measurement || !surface) return undefined;
+  const rect = artworkRect(art, measurement, surface.bounds);
+  return { x: rect.x * WORLD_TILE_SIZE, y: rect.y * WORLD_TILE_SIZE,
+    width: rect.w * WORLD_TILE_SIZE, height: rect.h * WORLD_TILE_SIZE };
+}
+
+export function furnitureSurfaceBottom(f: FurnitureItem, kind: string): number | undefined {
+  const spec = getCustomSpriteSpec(f);
+  const measurement = measurementFor(f, !!spec && !!getDirectionalOverride(spec.key, f.rotation));
+  const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
+  if (!measurement || !surface) return undefined;
+  return (surface.bounds.y + surface.bounds.height) / measurement.sourceHeight;
+}
+
+export function furnitureSurfacePosition(f: FurnitureItem, kind: string): { x: number; y: number } | undefined {
+  const measured = measuredArtwork(f);
+  const surface = measured?.measurement.surfaces.find((entry) => entry.kind === kind);
+  if (!measured || !surface) return undefined;
+  const bounds = surface.bounds;
+  const point = artworkPoint(measured.art, (bounds.x + bounds.width / 2) / measured.measurement.sourceWidth,
+    (bounds.y + bounds.height / 2) / measured.measurement.sourceHeight);
+  return { x: point.x / WORLD_TILE_SIZE - 0.5, y: point.y / WORLD_TILE_SIZE - 0.5 };
 }
 
 export interface InteractionAnchor {
@@ -65,6 +171,17 @@ export function seatSurfacePosition(
   face: Dir,
 ): { x: number; y: number } {
   const key = getCustomSpriteSpec(f)?.key;
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces
+    .filter((entry) => entry.kind === 'cushion' || entry.kind === 'seat')
+    .sort((a, b) => b.bounds.width - a.bounds.width)[0]?.bounds;
+  if (measurement && surface) {
+    const fraction = count > 1 ? Math.max(0, Math.min(1, slot / (count - 1))) : 0.5;
+    const side = art.directional && (face === 'left' || face === 'right');
+    const x = surface.x + surface.width * (side || count === 1 ? 0.5 : 0.3 + fraction * 0.4);
+    const y = surface.y + surface.height * (side && count > 1 ? 0.3 + fraction * 0.4 : 0.5);
+    return artworkPoint(art, x / measurement.sourceWidth, y / measurement.sourceHeight);
+  }
   const seatY = art.directional ? 0.62
     : key === 'furn_theater_sectional_sofa' ? 0.4
       : key === 'furn_deck_swing' ? 0.72
@@ -77,13 +194,7 @@ export function seatSurfacePosition(
       : 0.28 + fraction * 0.44;
   const ny = sideView && count > 1 ? 0.45 + fraction * 0.25 : seatY;
   if (art.flipX) nx = 1 - nx;
-  const dx = (nx - 0.5) * art.width;
-  const dy = (ny - 0.5) * art.height;
-  const radians = art.angle * Math.PI / 180;
-  return {
-    x: art.x + dx * Math.cos(radians) - dy * Math.sin(radians),
-    y: art.y + dx * Math.sin(radians) + dy * Math.cos(radians),
-  };
+  return artworkPoint({ ...art, flipX: false }, nx, ny);
 }
 
 export function characterDimensions(who: 'aj' | 'pat'): CharacterDimensions {
@@ -118,18 +229,53 @@ export function furnitureGeometry(f: FurnitureItem): FurnitureGeometry {
   const scale = f.scale ?? 1;
   let renderedWidth = width * WORLD_TILE_SIZE;
   let renderedHeight = height * WORLD_TILE_SIZE;
-  if (spec) {
+  const measured = measuredArtwork(f);
+  if (measured) {
+    renderedWidth = measured.art.width;
+    renderedHeight = measured.art.height;
+  } else if (spec) {
     renderedWidth = spec.drawW * scale;
     renderedHeight = spec.drawH * scale;
   }
+  const collisions = measured
+    ? measured.measurement.projectedCollision.map((rect) => artworkRect(measured.art, measured.measurement, rect))
+    : [{ x: f.grid_x, y: f.grid_y, w: width, h: height }];
   return {
     footprint: { x: f.grid_x, y: f.grid_y, w: width, h: height },
     renderedWidth,
     renderedHeight,
-    collision: { x: f.grid_x, y: f.grid_y, w: width, h: height },
+    collisions,
     origin: 'bottom-center',
     rotation: f.rotation ?? 0,
   };
+}
+
+export function furnitureCollisionCells(f: FurnitureItem): GridRect[] {
+  return furnitureGeometry(f).collisions.map((rect) => {
+    const minX = Math.ceil(rect.x - 0.5);
+    const minY = Math.ceil(rect.y - 0.5);
+    const maxX = Math.ceil(rect.x + rect.w - 0.5);
+    const maxY = Math.ceil(rect.y + rect.h - 0.5);
+    return {
+      x: minX < maxX ? minX : Math.floor(rect.x + rect.w / 2),
+      y: minY < maxY ? minY : Math.floor(rect.y + rect.h / 2),
+      w: Math.max(1, maxX - minX),
+      h: Math.max(1, maxY - minY),
+    };
+  });
+}
+
+export function furnitureApproachBounds(f: FurnitureItem): GridRect {
+  const cells = furnitureCollisionCells(f);
+  if (!cells.length) {
+    const [w, h] = sizeOf(f);
+    return { x: Math.floor(f.grid_x), y: Math.floor(f.grid_y),
+      w: Math.ceil(f.grid_x + w) - Math.floor(f.grid_x), h: Math.ceil(f.grid_y + h) - Math.floor(f.grid_y) };
+  }
+  const x = Math.min(...cells.map((rect) => rect.x));
+  const y = Math.min(...cells.map((rect) => rect.y));
+  return { x, y, w: Math.max(...cells.map((rect) => rect.x + rect.w)) - x,
+    h: Math.max(...cells.map((rect) => rect.y + rect.h)) - y };
 }
 
 export function gridToWorld(gridX: number, gridY: number): { x: number; y: number } {
@@ -146,13 +292,12 @@ export function furnitureContains(
   gridY: number,
   margin = 0.15,
 ): boolean {
-  const c = geometry.collision;
-  return (
+  return geometry.collisions.some((c) => (
     gridX >= c.x + margin &&
     gridX < c.x + c.w - margin &&
     gridY >= c.y + margin &&
     gridY < c.y + c.h - margin
-  );
+  ));
 }
 
 export function facingToward(fromX: number, fromY: number, toX: number, toY: number): Dir {
@@ -174,6 +319,17 @@ function addAnchor(
 }
 
 export function bedAnchors(f: FurnitureItem): InteractionAnchor[] {
+  const measured = measuredArtwork(f);
+  const mattress = measured?.measurement.surfaces.find((surface) => surface.kind === 'mattress')?.bounds;
+  if (measured && mattress) {
+    const side = measured.art.directional && (rotationToFacing(f.rotation) === 'left' || rotationToFacing(f.rotation) === 'right');
+    return [0, 1].map((slot) => {
+      const x = mattress.x + mattress.width * (side ? 0.5 : slot === 0 ? 0.3 : 0.7);
+      const y = mattress.y + mattress.height * (side ? slot === 0 ? 0.35 : 0.65 : 0.35);
+      const point = artworkPoint(measured.art, x / measured.measurement.sourceWidth, y / measured.measurement.sourceHeight);
+      return addAnchor(f, slot, point.x / WORLD_TILE_SIZE - 0.5, point.y / WORLD_TILE_SIZE - 0.5, 'down');
+    });
+  }
   const g = furnitureGeometry(f);
   const { x, y, w, h } = g.footprint;
   if (w >= h) {

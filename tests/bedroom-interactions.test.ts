@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { sleepMotion, sleepZSize } from '../src/game/animations';
 import { ACTIVITIES, spotsFor } from '../src/game/interactions';
+import { bedAnchors, furnitureSurfacePosition } from '../src/game/spatial';
 
 test('the bed offers sleep on two separate spots and no nap option', () => {
   const actions = ACTIVITIES.filter(([, , types]) => types.includes('bed')).map(([kind]) => kind);
@@ -40,6 +41,22 @@ test('sleep animation rocks solo avatars and pairs them into a kissing pose', ()
   assert.ok(rightKiss.angle < 0);
   assert.ok(leftKiss.x > 0);
   assert.ok(rightKiss.x < 0);
+});
+
+test('sleep slots follow the estimated mattress when a bed is moved or flipped', () => {
+  const bed = DEFAULT_FURNITURE.find((f) => f.item_type === 'bed')!;
+  const center = furnitureSurfacePosition(bed, 'mattress');
+  assert.ok(center);
+  const [left, right] = bedAnchors(bed);
+  assert.ok(left.x < right.x);
+  assert.ok(Math.abs((left.x + right.x) / 2 - center.x) < 1e-9);
+  const [moved] = bedAnchors({ ...bed, grid_x: bed.grid_x + 2, grid_y: bed.grid_y + 1 });
+  assert.ok(Math.abs(moved.x - left.x - 2) < 1e-9);
+  assert.ok(Math.abs(moved.y - left.y - 1) < 1e-9);
+  const [flippedLeft, flippedRight] = bedAnchors({ ...bed, flipX: true });
+  assert.ok(flippedLeft.x > flippedRight.x);
+  const [sideFirst, sideSecond] = bedAnchors({ ...bed, rotation: 90 });
+  assert.ok(sideFirst.y < sideSecond.y);
 });
 
 test('sleep Zs shrink as they rise', () => {

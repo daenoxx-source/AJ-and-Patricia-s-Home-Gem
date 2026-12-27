@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
-import { drawDiningMeal, fridgeOpenAmount, FRIDGE_DURATION } from '../src/game/kitchenEffects';
+import { drawDiningMeal, fridgeOpenAmount, FRIDGE_DURATION, kitchenEffectPosition } from '../src/game/kitchenEffects';
 import { chairAnchors, diningSeatDepth } from '../src/game/spatial';
 import { diningSeatCropHeight, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y } from '../src/game/avatarViews';
 
@@ -77,6 +77,13 @@ test('meals are placed on the table near each diner', () => {
   assert.ok(ellipses.every((ellipse) => ellipse.width > 0 && ellipse.height > 0));
 });
 
+test('cooking and washing effects use the measured work surface when available', () => {
+  const art = { x: 0, y: 0, width: 100, height: 100 };
+  const surface = { x: 20, y: 30, width: 40, height: 20 };
+  assert.deepEqual(kitchenEffectPosition('wash_dishes', art, surface), { x: 40, y: 40 });
+  assert.deepEqual(kitchenEffectPosition('cook', art, surface), { x: 45.6, y: 40 });
+  assert.deepEqual(kitchenEffectPosition('cook', art), { x: 64, y: 43 });
+});
 test('kitchen appliance actions approach from the front facing their furniture', () => {
   for (const [kind, type] of [['open_fridge', 'fridge'], ['cook', 'stove'], ['wash_dishes', 'sink']] as const) {
     const furniture = item(type);

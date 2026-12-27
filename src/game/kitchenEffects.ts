@@ -6,6 +6,19 @@ export function fridgeOpenAmount(elapsed: number): number {
   return Math.max(0, Math.min(1, elapsed / 700, (FRIDGE_DURATION - elapsed) / 900));
 }
 
+type Bounds = { x: number; y: number; width: number; height: number };
+
+export function kitchenEffectPosition(kind: 'cook' | 'wash_dishes', bounds: Bounds, surface?: Bounds) {
+  if (surface) return {
+    x: surface.x + surface.width * (kind === 'cook' ? 0.64 : 0.5),
+    y: surface.y + surface.height * 0.5,
+  };
+  return {
+    x: bounds.x + bounds.width * (kind === 'cook' ? 0.64 : 0.52),
+    y: bounds.y + bounds.height * (kind === 'cook' ? 0.43 : 0.42),
+  };
+}
+
 export function drawDiningMeal(
   g: { fillStyle(color: number): { fillEllipse(x: number, y: number, width: number, height: number): unknown } },
   bounds: { x: number; y: number; width: number; height: number },
@@ -28,6 +41,7 @@ export function drawKitchenEffect(
   kind: 'open_fridge' | 'cook' | 'wash_dishes',
   bounds: { x: number; y: number; width: number; height: number },
   elapsed: number,
+  surface?: Bounds,
 ) {
   const { x, y, width: w, height: h } = bounds;
   if (kind === 'open_fridge') {
@@ -57,8 +71,7 @@ export function drawKitchenEffect(
     return;
   }
   if (kind === 'cook') {
-    const cx = x + w * 0.64;
-    const cy = y + h * 0.43;
+    const { x: cx, y: cy } = kitchenEffectPosition(kind, bounds, surface);
     const flicker = Math.sin(elapsed / 120) * 2;
     g.fillStyle(0xb72d19).fillTriangle(cx - 6, cy + 2, cx + 6, cy + 2, cx, cy - 9 - flicker);
     g.fillStyle(0xff9d24).fillTriangle(cx - 4, cy + 2, cx + 4, cy + 2, cx + 1, cy - 6 + flicker);
@@ -70,8 +83,7 @@ export function drawKitchenEffect(
     }
     return;
   }
-  const cx = x + w * 0.52;
-  const cy = y + h * 0.42;
+  const { x: cx, y: cy } = kitchenEffectPosition(kind, bounds, surface);
   g.fillStyle(0xdffaff, 0.8);
   for (let i = 0; i < 7; i++) {
     const phase = (elapsed / 1300 + i / 7) % 1;

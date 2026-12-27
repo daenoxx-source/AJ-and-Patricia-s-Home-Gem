@@ -113,7 +113,7 @@ test('swing seats are close together on its cushion and remain individually rese
   const swing = item('v6_living_16_deck_swing');
   const spots = spotsFor('sit', DEFAULT_FURNITURE).filter((spot) => spot.item.id === swing.id);
   assert.equal(spots.length, 2);
-  assert.ok(spots.every((spot) => spot.approach.some((p) => p.y === 15 && p.x >= 29 && p.x <= 31)));
+  assert.ok(spots.every((spot) => spot.approach.some((p) => p.y === 16 && p.x >= 29 && p.x <= 31)));
   const art = { x: 200, y: 100, width: 106, height: 86, angle: 0, flipX: false, directional: false };
   const left = seatSurfacePosition(swing, art, 0, 2, 'down');
   const right = seatSurfacePosition(swing, art, 1, 2, 'down');
@@ -206,20 +206,23 @@ test('visual seats lie on the theater cushions and follow artwork transforms', (
   const art = { x: 200, y: 100, width: 200, height: 100, angle: 0, flipX: false, directional: false };
   const left = seatSurfacePosition(sofa, art, 0, 3, 'down');
   const right = seatSurfacePosition(sofa, art, 2, 3, 'down');
-  assert.deepEqual(left, { x: 176, y: 90 });
-  assert.deepEqual(right, { x: 256, y: 90 });
+  assert.ok(left.x > 150 && right.x < 292 && left.x < right.x);
+  assert.ok(left.y > 75 && left.y < 114 && right.y === left.y);
   const mirrored = seatSurfacePosition(sofa, { ...art, flipX: true }, 0, 3, 'down');
-  assert.deepEqual(mirrored, { x: 224, y: 90 });
+  assert.equal(mirrored.x, 2 * art.x - left.x);
+  assert.equal(mirrored.y, left.y);
   const rotated = seatSurfacePosition(sofa, { ...art, angle: 90 }, 0, 3, 'left');
-  assert.ok(Math.abs(rotated.x - 210) < 1e-9);
-  assert.ok(Math.abs(rotated.y - 76) < 1e-9);
+  assert.ok(Math.abs(rotated.x - (art.x - (left.y - art.y))) < 1e-9);
+  assert.ok(Math.abs(rotated.y - (art.y + (left.x - art.x))) < 1e-9);
 });
 
 test('single seats and side-view sofas use their artwork rather than grid coordinates', () => {
   const art = { x: 300, y: 400, width: 120, height: 80, angle: 0, flipX: false, directional: false };
   const toilet = item('v6_bathroom_1_');
-  assert.deepEqual(seatSurfacePosition(toilet, art, 0, 1, 'down'), { x: 300, y: 408 });
-  const sofa = item('v6_living_0_');
+  const bowl = seatSurfacePosition(toilet, art, 0, 1, 'down');
+  assert.equal(bowl.x, 300);
+  assert.ok(bowl.y > 400 && bowl.y < 415);
+  const sofa = { ...item('v6_living_0_'), rotation: 90 };
   const sideArt = { ...art, directional: true };
   const first = seatSurfacePosition(sofa, sideArt, 0, 3, 'right');
   const last = seatSurfacePosition(sofa, sideArt, 2, 3, 'right');

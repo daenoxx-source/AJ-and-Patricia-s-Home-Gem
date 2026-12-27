@@ -11,7 +11,9 @@ import { findPathAStar, GridPoint } from './pathfinding';
 import {
   bedAnchors,
   chairAnchors,
-  furnitureGeometry,
+  furnitureApproachBounds,
+  furnitureCollisionCells,
+  furnitureSurfacePosition,
   sofaAnchors,
   sizeOf,
 } from './spatial';
@@ -98,6 +100,8 @@ export interface Spot {
   approach: GridPoint[];
   /** lower is preferred */
   rank: number;
+  /** Distance from a standing interaction point to the furniture. */
+  approachDistance?: number;
 }
 
 export { sizeOf } from './spatial';
@@ -116,12 +120,9 @@ export function makeWalkable(
   const solid = new Set<string>();
   for (const f of furniture) {
     if (f.item_type === 'rug') continue;
-    const c = furnitureGeometry(f).collision;
-    const x0 = Math.floor(c.x + 0.15);
-    const y0 = Math.floor(c.y + 0.15);
-    const x1 = Math.ceil(c.x + c.w - 0.15);
-    const y1 = Math.ceil(c.y + c.h - 0.15);
-    for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) solid.add(`${x},${y}`);
+    for (const c of furnitureCollisionCells(f)) {
+      for (let x = c.x; x < c.x + c.w; x++) for (let y = c.y; y < c.y + c.h; y++) solid.add(`${x},${y}`);
+    }
   }
   for (const point of extraOccupied) solid.add(`${Math.round(point.x)},${Math.round(point.y)}`);
   return (x: number, y: number) =>
@@ -176,23 +177,23 @@ export const screenFor = (seat: FurnitureItem, furniture: FurnitureItem[]) =>
       f.grid_y < seat.grid_y
   );
 
-/** closest ring of free tiles around an item, inside the same room */
+/** Free approach tiles around an item, inside the same room. */
 function around(f: FurnitureItem, walkable: (x: number, y: number) => boolean): GridPoint[] {
-  const [w, h] = sizeOf(f);
-  const fx0 = Math.floor(f.grid_x);
-  const fy0 = Math.floor(f.grid_y);
-  const fx1 = Math.ceil(f.grid_x + w) - 1;
-  const fy1 = Math.ceil(f.grid_y + h) - 1;
-  for (let ring = 1; ring <= 3; ring++) {
-    const out: GridPoint[] = [];
+  const bounds = furnitureApproachBounds(f);
+  const fx0 = bounds.x;
+  const fy0 = bounds.y;
+  const fx1 = bounds.x + bounds.w - 1;
+  const fy1 = bounds.y + bounds.h - 1;
+  const out: GridPoint[] = [];
+  const maxRing = furnitureCollisionCells(f).length ? 3 : 5;
+  for (let ring = 1; ring <= maxRing; ring++) {
     for (let x = fx0 - ring; x <= fx1 + ring; x++)
       for (let y = fy0 - ring; y <= fy1 + ring; y++) {
         const dist = Math.max(fx0 - x, 0, x - fx1) + Math.max(fy0 - y, 0, y - fy1);
         if (dist === ring && roomAt(x, y) === f.room && walkable(x, y)) out.push({ x, y });
       }
-    if (out.length) return out;
   }
-  return [];
+  return out;
 }
 
 export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[] {
@@ -207,11 +208,20 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     if (!isAvailableForItem(kind, f)) continue;
     const [w, h] = sizeOf(f);
     const approach = around(f, walkable);
-    const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
-      if (ap.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: ap, rank });
+    const bounds = furnitureApproachBounds(f);
+    const addStanding = (id: string, p: GridPoint, face: Dir, rank = 0) => {
+      const approachDistance = Math.max(bounds.x - p.x, 0, p.x - (bounds.x + bounds.w - 1))
+        + Math.max(bounds.y - p.y, 0, p.y - (bounds.y + bounds.h - 1));
+      out.push({ id, item: f, x: p.x, y: p.y, face, approach: [p], rank, approachDistance });
     };
     const seatUse = kind === 'sit' || kind === 'watch' || kind === 'read' || kind === 'eat'
       || (kind === 'sip' && f.item_type === 'chair');
+    const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
+      const available = seatUse
+        ? ap.filter((p) => p.x !== Math.round(x) || p.y !== Math.round(y))
+        : ap;
+      if (available.length) out.push({ id: `${f.id}#${slot}`, item: f, x, y, face, approach: available, rank });
+    };
     const rotFacing = rotationToFacing(f.rotation ?? 0);
     const rotDir: Dir = rotFacing === 'back' ? 'up' : rotFacing === 'front' ? 'down' : rotFacing;
     if (f.item_type === 'bed') {
@@ -231,11 +241,12 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
       }
     } else if (kind === 'bathe' || kind === 'shower' || kind === 'relax') {
-      add(0, f.grid_x + (w - 1) / 2, f.grid_y + (h - 1) / 2 + 0.2, 'down');
+      const surface = furnitureSurfacePosition(f, 'interior');
+      add(0, surface?.x ?? f.grid_x + (w - 1) / 2, surface?.y ?? f.grid_y + (h - 1) / 2 + 0.2, 'down');
     } else if (f.room === 'kitchen' && (kind === 'cook' || kind === 'wash_dishes' || kind === 'open_fridge')) {
-      const front = approach.filter((p) => p.y >= f.grid_y + h);
+      const front = approach.filter((p) => p.y >= f.grid_y + h && toward(p, centre(f)) === 'up');
       for (const p of front.length ? front : approach) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
+        addStanding(`${f.id}#0`, p, toward(p, centre(f)));
       }
     } else if (kind === 'toilet') {
       const face = seatFacing(f);
@@ -249,18 +260,18 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     } else if (kind === 'pee') {
       const frontApproach = approach.filter((p) => p.y >= f.grid_y + h);
       for (const p of frontApproach.length ? frontApproach : approach) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: 'up', approach: [p], rank: 0 });
+        addStanding(`${f.id}#0`, p, 'up');
       }
     } else if (f.item_type === 'basin' && (kind === 'toothbrush' || kind === 'wash_face')) {
       for (const p of approach) {
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: 0 });
+        addStanding(`${f.id}#0`, p, toward(p, centre(f)));
       }
     } else if (kind === 'stargaze') {
       const direction = rotationToFacing(f.rotation);
       const eyepieceOnLeft = (direction === 'front' || direction === 'left') !== !!f.flipX;
       for (const p of approach) {
         const besideEyepiece = eyepieceOnLeft ? p.x < f.grid_x : p.x >= f.grid_x + w;
-        out.push({ id: `${f.id}#0`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank: besideEyepiece ? 0 : 1 });
+        addStanding(`${f.id}#0`, p, toward(p, centre(f)), besideEyepiece ? 0 : 1);
       }
     } else {
       // standing beside it, one spot per free tile, facing straight toward the item center
@@ -268,7 +279,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       const list = front.length ? front : approach;
       const rank = kind === 'read' ? 1 : 0;
       for (const p of list) {
-        out.push({ id: `${f.id}@${p.x},${p.y}`, item: f, x: p.x, y: p.y, face: toward(p, centre(f)), approach: [p], rank });
+        addStanding(`${f.id}@${p.x},${p.y}`, p, toward(p, centre(f)), rank);
       }
     }
   }
@@ -321,14 +332,25 @@ export function pickSpot(
   let best: (Choice & { score: number }) | undefined;
   // nearest first, so most candidates never need a path search
   const candidates = pool
-    .flatMap((spot) => spot.approach.map((stand) => ({ spot, stand, guess: (options?.ignoreRank ? 0 : spot.rank * 1000) + Math.abs(stand.x - from.x) + Math.abs(stand.y - from.y) })))
+    .flatMap((spot) => {
+      return spot.approach.map((stand) => {
+        const gap = Math.max(spot.approachDistance ?? 0, Math.abs(spot.x - stand.x) + Math.abs(spot.y - stand.y));
+        return {
+          spot,
+          stand,
+          gap,
+          guess: (options?.ignoreRank ? 0 : spot.rank * 1000)
+            + Math.abs(stand.x - from.x) + Math.abs(stand.y - from.y) + gap,
+        };
+      });
+    })
     .sort((a, b) => a.guess - b.guess);
-  for (const { spot, stand, guess } of candidates) {
+  for (const { spot, stand, guess, gap } of candidates) {
     if (best && guess >= best.score) break;
     const at = stand.x === from.x && stand.y === from.y;
     const path = at ? [] : findPathAStar(from, stand, walkable, 2000);
     if (!at && !path.length) continue;
-    const score = (options?.ignoreRank ? 0 : spot.rank * 1000) + path.length + Math.abs(spot.x - stand.x) * 0.01 + Math.abs(spot.y - stand.y) * 0.01;
+    const score = (options?.ignoreRank ? 0 : spot.rank * 1000) + path.length + gap * 1.01;
     if (!best || score < best.score) best = { spot, stand, path, score };
   }
   return best ?? 'unreachable';

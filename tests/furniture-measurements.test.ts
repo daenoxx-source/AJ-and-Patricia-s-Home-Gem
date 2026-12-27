@@ -5,6 +5,9 @@ import measurements from '../src/data/furnitureMeasurements.json';
 import { CUSTOM_FURNITURE_SPRITES } from '../src/data/customFurnitureSprites';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
+import { ALL_DIRECTIONAL_TEXTURES } from '../src/data/directionalSprites';
+import { furnitureCollisionCells, furnitureGeometry } from '../src/game/spatial';
+import { makeWalkable, pickSpot, spotsFor } from '../src/game/interactions';
 
 type Rect = { x: number; y: number; width: number; height: number };
 const entries: Record<string, {
@@ -27,6 +30,7 @@ test('measurements cover all house and storage sprites and fit their source imag
   const expected = new Map([
     ...Object.entries(CUSTOM_FURNITURE_SPRITES).map(([id, spec]) => [id, spec.src] as const),
     ...STORAGE_CATALOG.map((entry) => [entry.id, entry.src] as const),
+    ...ALL_DIRECTIONAL_TEXTURES.map((entry) => [entry.texKey, entry.src] as const),
   ]);
   assert.deepEqual(new Set(Object.keys(entries)), new Set(expected.keys()));
   for (const item of DEFAULT_FURNITURE) {
@@ -53,4 +57,48 @@ test('cushions, mattress, swing and walkable decorations have distinct estimated
   assert.equal(entries.storage_rug.projectedCollision.length, 0);
   assert.equal(entries.storage_hanging_plant.projectedCollision.length, 0);
   assert.equal(entries.storage_sofa_pink_back.surfaces.length, 0);
+});
+
+test('measured collision regions follow furniture movement, scaling and directional art', () => {
+  const swing = DEFAULT_FURNITURE.find((item) => item.id === 'v6_living_16_deck_swing')!;
+  const initial = furnitureGeometry(swing).collisions[0];
+  const moved = furnitureGeometry({ ...swing, grid_x: swing.grid_x + 2, grid_y: swing.grid_y + 1 }).collisions[0];
+  assert.ok(Math.abs(moved.x - initial.x - 2) < 1e-9);
+  assert.ok(Math.abs(moved.y - initial.y - 1) < 1e-9);
+  const scaled = furnitureGeometry({ ...swing, scale: 1.5 }).collisions[0];
+  assert.ok(Math.abs(scaled.w - initial.w * 1.5) < 1e-9);
+  assert.ok(Math.abs(scaled.h - initial.h * 1.5) < 1e-9);
+  const sofa = DEFAULT_FURNITURE.find((item) => item.id === 'v6_living_0_')!;
+  assert.notDeepEqual(furnitureGeometry({ ...sofa, rotation: 90 }).collisions, furnitureGeometry(sofa).collisions);
+  assert.equal(furnitureGeometry(DEFAULT_FURNITURE.find((item) => item.id === 'v6_theater_2_back')!).collisions.length, 2);
+  const wallArt = { ...DEFAULT_FURNITURE.find((item) => item.id === 'v6_living_15_art')!, grid_x: 20, grid_y: 17 };
+  assert.deepEqual(furnitureCollisionCells(wallArt), []);
+  assert.equal(makeWalkable([wallArt])(20, 17), true);
+  const cells = furnitureCollisionCells(swing);
+  assert.ok(cells.length);
+  assert.equal(makeWalkable([swing])(cells[0].x, cells[0].y), false);
+});
+
+test('representative furniture actions remain reachable from the living room', () => {
+  const cases = [
+    ['sit', 'v6_living_0_'], ['sit', 'v6_living_16_deck_swing'], ['lie', 'v6_bedroom_1_'],
+    ['sit', 'v6_theater_2_back'], ['sit', 'v6_library_3_'], ['cook', 'v6_kitchen_0_'],
+    ['open_fridge', 'v6_kitchen_2_'], ['wash_dishes', 'v6_kitchen_3_'],
+    ['toilet', 'v6_bathroom_1_'], ['bathe', 'v6_bathroom_0_'],
+    ['water', 'v6_bedroom_8_plant_tl'], ['water', 'v6_living_19_deck_plant_br'],
+    ['admire', 'v6_bedroom_10_art'], ['tidy', 'v6_bedroom_0_'],
+  ] as const;
+  for (const [action, id] of cases) {
+    const spots = spotsFor(action, DEFAULT_FURNITURE).filter((spot) => spot.item.id === id);
+    const choice = pickSpot(spots, { x: 22, y: 20 }, 'living', DEFAULT_FURNITURE, [], { nearestAcrossRooms: true });
+    assert.equal(typeof choice, 'object', `${action} ${id}: ${choice}`);
+  }
+});
+
+test('standing actions favor a nearby approach over a distant search-ring tile', () => {
+  const fireplace = DEFAULT_FURNITURE.find((item) => item.id === 'v6_library_1_')!;
+  const spots = spotsFor('warm', [fireplace]);
+  const choice = pickSpot(spots, { x: 15, y: 8 }, 'library', [fireplace], []);
+  assert.equal(typeof choice, 'object');
+  if (typeof choice === 'object') assert.equal(choice.spot.approachDistance, 1);
 });

@@ -1,5 +1,5 @@
 import { FurnitureItem } from '../types/game';
-import { furnitureGeometry } from './spatial';
+import { furnitureApproachBounds } from './spatial';
 import { findPathAStar, GridPoint } from './pathfinding';
 
 export type LucyPose =
@@ -57,7 +57,7 @@ export function lucyFrame(pose: LucyPose, elapsedMs: number): number {
 
 /** Walkable tiles around a furniture footprint, including every side. */
 export function lucyFurnitureApproaches(furniture: FurnitureItem): GridPoint[] {
-  const rect = furnitureGeometry(furniture).collision;
+  const rect = furnitureApproachBounds(furniture);
   const left = Math.floor(rect.x);
   const top = Math.floor(rect.y);
   const right = Math.ceil(rect.x + rect.w) - 1;

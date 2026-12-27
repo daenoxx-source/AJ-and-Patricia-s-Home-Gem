@@ -21,7 +21,7 @@ import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { bedAnchors, diningSeatDepth, seatSurfacePosition } from './spatial';
+import { artworkSurfaceBounds, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, seatSurfacePosition } from './spatial';
 import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
@@ -1771,7 +1771,8 @@ export class HouseScene extends Phaser.Scene {
     let targetDepth = 11.6 + y;
     if (posed) {
       if (action === 'lie') {
-        const bed = this.furniture.find((f) => f.item_type === 'bed');
+        const bedId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
+        const bed = this.furniture.find((f) => f.id === bedId && f.item_type === 'bed');
         const bedDepth = bed ? (getCustomSpriteSpec(bed)?.depth ?? 16) : 16;
         targetDepth = bedDepth + 0.3;
       } else if (['toilet', 'bathe', 'shower', 'relax'].includes(action)) {
@@ -2050,16 +2051,11 @@ export class HouseScene extends Phaser.Scene {
     return this.furniture.find((f) => f.id === id && (SEATS.includes(f.item_type) || f.item_type === 'toilet'));
   }
 
-  private seatVisualPosition(c: Phaser.GameObjects.Container, action: PlayerAction, seat: FurnitureItem, face: Dir) {
-    const container = this.furnitureContainers.get(seat.id);
-    const art = container?.getByName('art');
-    if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
-    const slot = Number((c.getData('spot') as string).split('#')[1]) || 0;
-    const count = this.spots(action === 'game' ? 'sit' : action).filter((spot) => spot.item.id === seat.id).length || 1;
+  private artworkGeometry(container: Phaser.GameObjects.Container, art: Phaser.GameObjects.Image) {
     const originX = (0.5 - art.originX) * art.displayWidth;
     const originY = (0.5 - art.originY) * art.displayHeight;
     const cos = Math.cos(art.rotation), sin = Math.sin(art.rotation);
-    const surface = seatSurfacePosition(seat, {
+    return {
       x: container.x + art.x + originX * cos - originY * sin,
       y: container.y + art.y + originX * sin + originY * cos,
       width: art.displayWidth,
@@ -2067,7 +2063,16 @@ export class HouseScene extends Phaser.Scene {
       angle: art.angle,
       flipX: art.flipX,
       directional: art.texture.key.startsWith('dir_'),
-    }, slot, count, face);
+    };
+  }
+
+  private seatVisualPosition(c: Phaser.GameObjects.Container, action: PlayerAction, seat: FurnitureItem, face: Dir) {
+    const container = this.furnitureContainers.get(seat.id);
+    const art = container?.getByName('art');
+    if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
+    const slot = Number((c.getData('spot') as string).split('#')[1]) || 0;
+    const count = this.spots(action === 'game' ? 'sit' : action).filter((spot) => spot.item.id === seat.id).length || 1;
+    const surface = seatSurfacePosition(seat, this.artworkGeometry(container, art), slot, count, face);
     const cfg = c.getData('cfg') as AvatarConfig;
     const [, , , height] = SPRITE_ATLAS[`${whoFromConfig(cfg)}_down`];
     const hipOffset = this.canUseEightView(cfg, 'seated')
@@ -2083,8 +2088,9 @@ export class HouseScene extends Phaser.Scene {
     if (!spot || spot.item.room !== 'kitchen') return;
     const table = this.furniture.find((f) => f.item_type === 'dining_table'
       && f.room === spot.item.room && reach(f, { x: spot.item.grid_x, y: spot.item.grid_y }) <= 1);
-    const art = table && this.furnitureContainers.get(table.id)?.getByName('art');
-    if (art instanceof Phaser.GameObjects.Image) return { spot, art };
+    const container = table && this.furnitureContainers.get(table.id);
+    const art = container?.getByName('art');
+    if (table && container && art instanceof Phaser.GameObjects.Image) return { spot, table, container, art };
   }
 
   private drawKitchenEffects() {
@@ -2106,12 +2112,15 @@ export class HouseScene extends Phaser.Scene {
       if (!player) continue;
       const action = player.getData('action') as 'open_fridge' | 'close_fridge' | 'cook' | 'wash_dishes';
       const elapsed = this.time.now - (player.getData('since') ?? this.time.now);
+      const top = artworkSurfaceBounds(item, this.artworkGeometry(container, art), 'top');
       drawKitchenEffect(fx, action === 'close_fridge' ? 'open_fridge' : action, {
         x: art.x - art.displayWidth / 2,
         y: art.y - art.displayHeight / 2,
         width: art.displayWidth,
         height: art.displayHeight,
-      }, action === 'close_fridge' ? FRIDGE_DURATION - 900 + elapsed : elapsed);
+      }, action === 'close_fridge' ? FRIDGE_DURATION - 900 + elapsed : elapsed, top && {
+        ...top, x: top.x - container.x, y: top.y - container.y,
+      });
     }
   }
 
@@ -2136,8 +2145,9 @@ export class HouseScene extends Phaser.Scene {
       if (c.getData('action') !== 'eat') continue;
       const target = this.diningMealTarget(c);
       if (target) {
-        const { spot, art } = target;
-        drawDiningMeal(this.diningHands, art.getBounds(), { x: (spot.x + 0.5) * T, y: (spot.y + 0.5) * T });
+        const { spot, table, container, art } = target;
+        const bounds = artworkSurfaceBounds(table, this.artworkGeometry(container, art), 'top') ?? art.getBounds();
+        drawDiningMeal(this.diningHands, bounds, { x: (spot.x + 0.5) * T, y: (spot.y + 0.5) * T });
       }
     }
     for (const c of players) {
@@ -2192,13 +2202,18 @@ export class HouseScene extends Phaser.Scene {
       const [w, h] = this.size({ ...item, scale: 1, rotation: 0 });
       const scale = item.scale ?? 1;
       const p = this.gridToScreen(item.grid_x, item.grid_y);
-      const centerX = p.x + w * T / 2 + (spec?.offsetX ?? 0) * scale;
-      const centerY = p.y + h * T + (spec?.offsetY ?? 0) * scale
+      const container = this.furnitureContainers.get(item.id);
+      const art = container?.getByName('art');
+      const surface = container && art instanceof Phaser.GameObjects.Image
+        ? artworkSurfaceBounds(item, this.artworkGeometry(container, art), 'interior') : undefined;
+      const centerX = surface ? surface.x + surface.width / 2 : p.x + w * T / 2 + (spec?.offsetX ?? 0) * scale;
+      const centerY = surface ? surface.y + surface.height / 2 : p.y + h * T + (spec?.offsetY ?? 0) * scale
         - (spec?.drawH ?? 72) * scale / 2;
       this.bathFx.setDepth((spec?.depth ?? 14) + 0.4);
       for (let i = 0; i < (action === 'shower' ? 12 : 5); i++) {
         const phase = (this.time.now / (action === 'relax' ? 1900 : 1200) + i / 5) % 1;
-        const x = centerX + (action === 'shower' ? (i % 5 - 2) * 6 : Math.sin(phase * Math.PI * 2 + i) * 20);
+        const x = centerX + (action === 'shower' ? (i % 5 - 2) * 6
+          : Math.sin(phase * Math.PI * 2 + i) * Math.min(20, (surface?.width ?? 80) / 4));
         const y = action === 'shower' ? centerY - 65 + phase * 55 : centerY - 5 - phase * 8;
         this.bathFx.fillStyle(0xe9ffff, 0.7 * (1 - phase));
         this.bathFx.fillCircle(Math.round(x), Math.round(y), phase < 0.7 ? 1.5 : 2);
@@ -2762,16 +2777,8 @@ export class HouseScene extends Phaser.Scene {
     return { x: 22, y: 20 };
   }
 
-  private isCellOccupied(x: number, y: number, ignoreId?: string): boolean {
-    return this.furniture.some((f) => {
-      if (f.id === ignoreId || f.item_type === 'rug') return false;
-      const [w, h] = this.size(f);
-      return x >= f.grid_x && x < f.grid_x + w && y >= f.grid_y && y < f.grid_y + h;
-    });
-  }
-
   private isWalkable = (x: number, y: number): boolean =>
-    this.inWalkableBounds(x, y) && !this.isCellOccupied(x, y);
+    this.inWalkableBounds(x, y) && makeWalkable(this.furniture)(x, y);
 
   private isPlayerWalkable = (x: number, y: number): boolean =>
     this.isWalkable(x, y)
@@ -2925,7 +2932,7 @@ export class HouseScene extends Phaser.Scene {
           container.add(this.add.graphics().setName('kitchen-fx'));
         }
         if (item.item_type === 'bathtub') {
-          const cropY = Math.round(tex.height * 0.53);
+          const cropY = Math.round(tex.height * (furnitureSurfaceBottom(item, 'interior') ?? 0.53));
           const front = this.add.image(p.x + centerX, p.y + centerY, activeTexKey)
             .setOrigin(0.5).setDisplaySize(dispW, dispH).setAngle(activeAngle)
             .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
@@ -3565,11 +3572,11 @@ export class HouseScene extends Phaser.Scene {
     const container = item && this.furnitureContainers.get(item.id);
     const art = container?.getByName('art') as Phaser.GameObjects.Image | null | undefined;
     if (item && container && art) {
-      const surface = seatSurfacePosition(item, {
-        x: container.x + art.x, y: container.y + art.y,
-        width: art.displayWidth, height: art.displayHeight,
-        angle: art.angle, flipX: art.flipX, directional: false,
-      }, 0, 1, seatFacing(item));
+      const artwork = this.artworkGeometry(container, art);
+      const mattress = item.item_type === 'bed' ? artworkSurfaceBounds(item, artwork, 'mattress') : undefined;
+      const surface = mattress
+        ? { x: mattress.x + mattress.width / 2, y: mattress.y + mattress.height / 2 }
+        : seatSurfacePosition(item, artwork, 0, 1, seatFacing(item));
       x = surface.x;
       y = surface.y;
       depth = container.depth + 0.2;
