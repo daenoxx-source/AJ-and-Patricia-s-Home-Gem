@@ -7,7 +7,6 @@ import {
   FlipHorizontal,
   Grid3X3,
   Hammer,
-  MessageSquare,
   Package,
   RotateCcw,
   RotateCw,
@@ -17,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { DailyPanel } from './components/DailyPanel';
-import { createDaily, DailyState, mark, mergeDaily, Slot } from './utils/daily';
+import { createDaily, DailyState, mark, mergeDaily, meters, Slot } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -192,9 +191,9 @@ export default function App() {
   const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>(() => {
     try {
       const saved = localStorage.getItem('cozy-selected-mood');
-      return saved === 'auto' || (saved && isEmotion(saved)) ? saved : 'auto';
+      return saved === 'auto' || (saved && isEmotion(saved)) ? saved : 'happy';
     } catch {
-      return 'auto';
+      return 'happy';
     }
   });
   const [showReactions, setShowReactions] = useState(false);
@@ -848,6 +847,16 @@ export default function App() {
   }, [selectedMood]);
 
   useEffect(() => {
+    if (!showReactions) return;
+    const closePicker = (event: PointerEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest('[data-reaction-picker]')) setShowReactions(false);
+    };
+    window.addEventListener('pointerdown', closePicker);
+    return () => window.removeEventListener('pointerdown', closePicker);
+  }, [showReactions]);
+
+  useEffect(() => {
     sceneRef.current?.setAutonomyPaused(buildMode || showStorage || cinemaOpen || showTheater
       || bookOpen || gamesOpen || spotifyOpen || bookQuoteIndex !== null || (sceneReady && !askedToJoin && !inCall));
   }, [buildMode, showStorage, cinemaOpen, showTheater, bookOpen, gamesOpen, spotifyOpen, bookQuoteIndex, sceneReady, askedToJoin, inCall]);
@@ -1264,6 +1273,12 @@ export default function App() {
     else if (kind === 'play_lucy') scene.playLucy();
     else if (kind === 'pick' || kind === 'put') scene.carryItem();
     else if (kind === 'map') scene.toggleMap();
+    else if (kind === 'cupboard') {
+      setBuildMode(true);
+      setShowStorage(true);
+    } else if (kind === 'wander') {
+      scene.setBubble('Wandering around the house');
+    }
     else if (kind === 'feed') {
       const problem = scene.feedLucy();
       if (problem) scene.setBubble(problem);
@@ -1379,6 +1394,7 @@ export default function App() {
 
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
+  const totals = meters(daily);
   const actionContext = canUseGamesAndCalls
     ? context
     : {
@@ -1401,8 +1417,19 @@ export default function App() {
             {offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
           </span>
         </div>
+        <div className="pointer-events-auto hidden lg:flex items-center gap-2 rounded-2xl border-2 border-[#4f2918] bg-gradient-to-b from-[#9a552f] to-[#633720] px-3 py-1.5 text-xs font-mono text-amber-50 shadow-[inset_0_0_0_2px_#c47b3e,0_3px_0_#24140e]">
+          <span>METERS:</span>
+          <span>AJ <span className="text-rose-300">{'♥'.repeat(totals.aj)}</span></span>
+          <span className="text-amber-200">|</span>
+          <span>PATRICIA <span className="text-rose-300">{'♥'.repeat(totals.pat)}</span></span>
+          <span className="text-amber-200">|</span>
+          <span>LUCY 🐱 <span className="text-amber-300">{'▰'.repeat(totals.lucy)}</span></span>
+        </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <HeaderWallClock />
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#4f2918] bg-gradient-to-b from-[#e7a13b] to-[#9a552f] text-xl shadow-[inset_0_0_0_2px_#c47b3e,0_3px_0_#24140e]" title="Sunny">
+            ☀️
+          </span>
           <button
             type="button"
             onClick={() => setShowDaily((open) => !open)}
@@ -1458,7 +1485,12 @@ export default function App() {
       )}
       {telescopeOrigin && <TelescopeView origin={telescopeOrigin} onClose={() => { setTelescopeOrigin(null); sceneRef.current?.getUp(); }} />}
       <ActionBubble context={actionContext} onAction={act} />
-      <ActionPanel context={actionContext} gait={gait} onAction={act} />
+      <ActionPanel
+        context={actionContext}
+        gait={gait}
+        onAction={act}
+        onReactions={() => setShowReactions(true)}
+      />
 
       {theater && (
         <div className="cinema-bar absolute left-1/2 -translate-x-1/2 top-3 z-40 flex gap-2 whitespace-nowrap">
@@ -1846,17 +1878,12 @@ export default function App() {
                 </button>
               </>
             )}
-            <button
-              type="button"
-              onClick={() => setShowChat((v) => !v)}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border border-amber-400/30"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              Chat
-            </button>
-            <label className="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
+            <label className="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-mono text-amber-50 border-2 border-[#4f2918] shadow-[inset_0_0_0_2px_#c47b3e,inset_0_-5px_0_#4a2818,0_3px_0_#24140e] bg-gradient-to-b from-[#9a552f] to-[#643720]">
               <span aria-hidden="true">
-                {selectedMood === 'auto' ? '💭' : MOOD_LABELS[selectedMood].emoji}
+                {selectedMood === 'auto' ? '😊' : MOOD_LABELS[selectedMood].emoji}
+              </span>
+              <span className="font-bold">
+                {selectedMood === 'auto' ? 'Happy' : MOOD_LABELS[selectedMood].label}
               </span>
               <select
                 aria-label="Your mood"
@@ -1865,9 +1892,9 @@ export default function App() {
                   const value = event.target.value;
                   if (value === 'auto' || isEmotion(value)) setSelectedMood(value);
                 }}
-                className="max-w-28 bg-[#1e1b18] text-amber-100"
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               >
-                <option value="auto">Mood</option>
+                <option value="auto">😊 Happy</option>
                 {MOODS.map((mood) => (
                   <option key={mood} value={mood}>
                     {MOOD_LABELS[mood].emoji} {MOOD_LABELS[mood].label}
@@ -1875,38 +1902,64 @@ export default function App() {
                 ))}
               </select>
             </label>
-            <div className="relative">
-              <button
-                type="button"
-                aria-expanded={showReactions}
-                onClick={() => setShowReactions((open) => !open)}
-                className="px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30"
-              >
-                😊 Reactions
-              </button>
+            <div className="relative flex items-center gap-1.5" data-reaction-picker>
+              {[
+                ['😊', 'happy'],
+                ['❤️', 'love'],
+                ['🎁', 'gift'],
+              ].map(([emoji, name]) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={`${name} reaction`}
+                  className="reaction-hud-button"
+                  onClick={() => {
+                    sceneRef.current?.reaction(emoji);
+                    channelRef.current?.send({
+                      type: 'broadcast',
+                      event: 'reaction',
+                      payload: { peerId: myPeerId, emoji },
+                    });
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
               {showReactions && (
-                <div className="absolute bottom-full left-0 mb-2 w-[260px] max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-700/60 bg-[#2a2018]/95 p-2 shadow-xl">
+                <div className="absolute bottom-full right-0 mb-2 w-[270px] max-h-72 overflow-y-auto rounded-2xl border-2 border-[#4f2918] bg-[#633720]/95 p-2 shadow-xl" onPointerDown={(event) => event.stopPropagation()}>
                   {[
-                    '😊','😁','😄','😂','🤣','🥰','🤩','🥳','❤️','💕','💖','💗','💓','💘','😘','😍',
-                    '😢','😭','🥺','😔','💔','😜','😝','🤪','😋','😏','😮','😲','😳','🤯',
-                    '😴','🥱','💤','👍','👏','🙌','👋','✨','⭐','🎉',
-                  ].map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className="m-0.5 h-8 w-8 rounded-lg bg-amber-100/10 text-xl hover:bg-amber-300/30"
-                      onClick={() => {
-                        sceneRef.current?.reaction(emoji);
-                        channelRef.current?.send({
-                          type: 'broadcast',
-                          event: 'reaction',
-                          payload: { peerId: myPeerId, emoji },
-                        });
-                        setShowReactions(false);
-                      }}
-                    >
-                      {emoji}
-                    </button>
+                    ['Happy', ['😊','😁','😄','😂','🤣','🥰','🤩','🥳']],
+                    ['Love', ['❤️','💕','💖','💗','💓','💘','😘','😍']],
+                    ['Sad', ['😢','😭','🥺','😔','💔']],
+                    ['Playful', ['😜','😝','🤪','😋','😏']],
+                    ['Surprise', ['😮','😲','😳','🤯']],
+                    ['Sleepy', ['😴','🥱','💤']],
+                    ['Celebration', ['🎉','🎊','🎁','⭐','✨','🙌']],
+                    ['General', ['👍','👏','👋','🤗','💯','🌸']],
+                  ].map(([category, emojis]) => (
+                    <div key={category as string} className="mb-1.5">
+                      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-200">{category as string}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {(emojis as string[]).map((emoji) => (
+                          <button
+                            key={emoji}
+                            type="button"
+                            className="h-8 w-8 rounded-lg border border-amber-300/20 bg-amber-100/10 text-xl hover:bg-amber-300/30"
+                            onClick={() => {
+                              sceneRef.current?.reaction(emoji);
+                              channelRef.current?.send({
+                                type: 'broadcast',
+                                event: 'reaction',
+                                payload: { peerId: myPeerId, emoji },
+                              });
+                              setShowReactions(false);
+                            }}
+                          >
+                            {emoji}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}

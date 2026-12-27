@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { QUESTIONS, TASKS } from '../data/dailySchedule';
 import {
-  dayNumber, DailyState, lastThursday, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf, Who,
+  dayNumber, DailyState, lastThursday, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf, Who,
 } from '../utils/daily';
 
 interface Props {
@@ -30,7 +30,6 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
   useEffect(() => { setDraft(''); setEditing(false); }, [day, who]);
   const plan = planFor(day);
   const partner = PEOPLE.find((p) => p !== who)!;
-  const totals = meters(daily);
   const mine = valueOf(daily, day, 'qotd', who);
 
   const row = (slot: Slot, id: string, label: string) => {
@@ -73,19 +72,10 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
       <div className="daily-panel-header shrink-0 border-b-2 border-[#a97d4b] bg-[#76533a] px-3 py-2 text-[#fff1d2]">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <p className="daily-panel-kicker text-[10px] uppercase tracking-widest text-[#e9c890]">Our cozy home</p>
-            <h2 className="text-sm font-bold">Daily journal <span className="text-[#f6d692]">· Day {day}</span></h2>
+            <h2 className="text-sm font-bold">Daily Tasks <span className="text-[#f6d692]">· Day {day}</span></h2>
           </div>
           <button type="button" aria-label="Close daily journal" className="rounded-md p-1 hover:bg-[#96704c]" onClick={onClose}><X className="h-4 w-4" /></button>
         </div>
-        <dl aria-label="Daily meters" className="mt-2 grid grid-cols-4 gap-1 text-center">
-          {([['AJ', totals.aj], ['Patricia', totals.pat], ['Love', totals.love], ['Lucy', totals.lucy]] as const).map(([name, value]) => (
-            <div key={name} className="rounded-md border border-[#bb9568] bg-[#4d382b] px-1 py-1">
-              <dt className="text-[9px] text-[#f2d5a5]">{name}</dt>
-              <dd className="text-sm font-bold leading-tight text-[#fff5d8]">{value}</dd>
-            </div>
-          ))}
-        </dl>
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3">
         <div className="py-2">
@@ -99,7 +89,7 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
           {row('c2', plan.c2, 'Together')}
           {row('lucy', plan.lucy, 'Lucy')}
         </ul>
-        <section className="border-t-2 border-[#c7a77a] pt-3" aria-labelledby="daily-question">
+        <section className="mt-2 rounded-lg border-2 border-[#c7a77a] bg-[#fff8e6] px-2 py-2" aria-labelledby="daily-question">
           <h3 id="daily-question" className="text-xs font-bold text-[#5b3b26]">Question of the day</h3>
           <p className="mt-1 text-xs leading-snug text-[#47301f]">{QUESTIONS[plan.question]}</p>
           <dl className="mt-2 space-y-1.5">

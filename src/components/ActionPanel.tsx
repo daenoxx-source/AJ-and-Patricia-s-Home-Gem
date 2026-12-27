@@ -31,10 +31,12 @@ export function ActionPanel({
   context,
   gait,
   onAction,
+  onReactions,
 }: {
   context: Context;
   gait: string;
   onAction: (kind: string) => void;
+  onReactions: () => void;
 }) {
   const [tab, setTab] = useState<Tab | null>(null);
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
@@ -48,12 +50,13 @@ export function ActionPanel({
   const label = (kind: string) =>
     kind === 'gait' ? `Gait: ${gait}` : kind === 'floor' ? 'Sit floor' : LABELS[kind] ?? kind;
 
-  const tabs: [Tab | 'map', string][] = [
-    ['here', 'Here'],
-    ['emotes', 'Emotes'],
-    ...(context.partner ? ([['us', 'Us ♥']] as [Tab, string][]) : []),
-    ['move', 'Move'],
-    ['map', 'Map'],
+  const tabs: [Tab | 'map' | 'wander' | 'look' | 'cupboard', string, string][] = [
+    ['here', "I'm Here", '🏠'],
+    ['emotes', 'Feelings', '😊'],
+    ['wander', 'Wander', '🐾'],
+    ['look', 'Look Around', '🔭'],
+    ['cupboard', 'Cupboard', '🗄️'],
+    ['map', 'Map', '🗺️'],
   ];
 
   return (
@@ -82,19 +85,28 @@ export function ActionPanel({
         </div>
       )}
       <div className="action-tabs flex flex-col gap-1.5 w-[72px]">
-        {tabs.map(([id, name]) => (
+        {tabs.map(([id, name, icon]) => (
           <button
             key={id}
             type="button"
             aria-pressed={shown === id}
-            className={`${chip} ${shown === id ? '!bg-amber-500 !text-[#1e1b18] font-bold' : ''}`}
+            className={`${chip} action-hud-button ${shown === id ? '!bg-amber-500 !text-[#1e1b18] font-bold' : ''}`}
             onClick={(e) => {
               e.currentTarget.blur();
               if (id === 'map') return onAction('map');
+              if (id === 'wander') return onAction('wander');
+              if (id === 'cupboard') return onAction('cupboard');
+              if (id === 'look') return onAction('floor');
+              if (id === 'emotes') {
+                onReactions();
+                setTab(null);
+                return;
+              }
               setTab(shown === id ? null : id);
             }}
           >
-            {name}
+            <span aria-hidden="true" className="action-hud-icon">{icon}</span>
+            <span>{name}</span>
           </button>
         ))}
       </div>
