@@ -27,7 +27,7 @@ import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEI
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, COUPLE, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, selectionOptionsForAction, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, COUPLE, isNearFurniture, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, selectionOptionsForAction, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -202,6 +202,7 @@ export class HouseScene extends Phaser.Scene {
   private movementDestination?: GridPoint;
   private interactionPhase: 'moving' | 'arriving' | 'active' | 'cancelled' = 'cancelled';
   private nearby = '';
+  private nearbyFurnitureCache?: { furniture: FurnitureItem[]; room: RoomId; x: number; y: number; ids: Set<string> };
   /** what to do when the current walk ends */
   private goal?: () => void;
   private goalCancelled?: () => void;
@@ -457,6 +458,7 @@ export class HouseScene extends Phaser.Scene {
     if (this.playerContainer) this.drawMouth(this.playerContainer, 'me');
     this.remoteContainers.forEach((c, id) => this.drawMouth(c, id));
     this.checkNearby();
+    this.placeActionBubble();
     if (this.playerContainer) this.drawFrame(this.playerContainer);
     this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawBathroomEffects();
@@ -651,13 +653,6 @@ export class HouseScene extends Phaser.Scene {
   }
 
   // ─── Public API ──────────────────────────────────────────────
-
-  /** Closest piece of furniture within reach */
-  /** tiles between a spot and the nearest edge of an item */
-  private gap(f: FurnitureItem, at: { x: number; y: number }) {
-    const [w, h] = this.size(f);
-    return Math.max(f.grid_x - at.x, 0, at.x - (f.grid_x + w - 1)) + Math.max(f.grid_y - at.y, 0, at.y - (f.grid_y + h - 1));
-  }
 
   private near(types: string[], range = 2): FurnitureItem | undefined {
     const { x, y } = this.standPos ?? this.localPos;
@@ -966,6 +961,26 @@ export class HouseScene extends Phaser.Scene {
     };
   }
 
+  private placeActionBubble() {
+    const el = document.getElementById('action-bubble');
+    const player = this.playerContainer;
+    if (!el || !player || !this.scale.width || !this.scale.height) return;
+    const bounds = this.game.canvas.getBoundingClientRect();
+    const cam = this.cameras.main;
+    const scaleX = bounds.width / this.scale.width;
+    const scaleY = bounds.height / this.scale.height;
+    const x = bounds.left + (player.x - cam.worldView.x) * cam.zoom * scaleX;
+    const y = bounds.top + (player.y - 34 - cam.worldView.y) * cam.zoom * scaleY;
+    const gap = Math.max(16, 18 * cam.zoom * scaleX);
+    el.style.maxHeight = `${Math.max(0, bounds.height - 8)}px`;
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
+    const left = x + gap + width <= bounds.right - 4 ? x + gap : x - gap - width;
+    el.style.left = `${Phaser.Math.Clamp(left, bounds.left + 4, Math.max(bounds.left + 4, bounds.right - width - 4))}px`;
+    el.style.top = `${Phaser.Math.Clamp(y - 12, bounds.top + 4, Math.max(bounds.top + 4, bounds.bottom - height - 4))}px`;
+    el.style.visibility = 'visible';
+  }
+
   private checkNearby() {
     const context: Context = { near: [], room: [], busy: false, partner: false };
     if (!this.cinema) {
@@ -978,12 +993,20 @@ export class HouseScene extends Phaser.Scene {
       context.partner = this.nearPartner();
       context.close = this.nearPartner(1);
       if (this.nearLucy(1.5)) context.near.push('pet', 'play_lucy', 'feed');
+      let cache = this.nearbyFurnitureCache;
+      if (!cache || cache.furniture !== this.furniture || cache.room !== this.lastRoom || cache.x !== here.x || cache.y !== here.y) {
+        cache = this.nearbyFurnitureCache = {
+          furniture: this.furniture, room: this.lastRoom, x: here.x, y: here.y,
+          ids: new Set(this.furniture
+            .filter((item) => item.room === this.lastRoom && isNearFurniture(item, here))
+            .map((item) => item.id)),
+        };
+      }
       for (const [kind] of ACTIVITIES) {
         const spots = this.spots(kind).filter((s) => s.item.room === this.lastRoom);
         if (!spots.length) continue;
         context.room.push(kind);
-        // the pop-up wants you right at the object: on its use spot, or touching it
-        if (spots.some((s) => this.gap(s.item, here) <= 1 || s.approach.some((a) => a.x === here.x && a.y === here.y))) context.near.push(kind);
+        if (spots.some((s) => cache.ids.has(s.item.id))) context.near.push(kind);
       }
       context.room.push('call_lucy', 'play_lucy', 'pet', 'feed');
       context.room = [...new Set(context.room)];

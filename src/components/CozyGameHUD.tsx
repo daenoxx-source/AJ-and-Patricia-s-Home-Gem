@@ -37,6 +37,7 @@ type CozyGameHUDProps = {
   moodOptions: CozyMood[];
   settingsControl: ReactNode;
   actions: ReactNode;
+  nearbyActions?: ReactNode;
   buildControls: ReactNode;
   presence: ReactNode;
   journalExtras: ReactNode;
@@ -251,7 +252,7 @@ const CSS = `
 
 export function CozyGameHUD({
   map, tasks, answers, questionOfTheDay, roomName, dayLabel, meters,
-  currentMood, moodOptions, settingsControl, actions, onTaskToggle, onTaskGo, onTaskLoss, onMoodChange, onReaction,
+  currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskGo, onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
   arrangeActive, storageOpen, theaterActive,
@@ -357,6 +358,7 @@ export function CozyGameHUD({
       <main className="cozy-map-viewport" aria-label="Playable house map">
         <div ref={mapRef} className="cozy-map-content">{map}</div>
       </main>
+      {nearbyActions}
 
       <aside className={`cozy-left-rail ${mobileTasksOpen ? 'cozy-mobile-open' : ''}`} aria-label="Daily tasks and question">
         <section className="cozy-tasks-card">

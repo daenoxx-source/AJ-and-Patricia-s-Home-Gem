@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ActionPanel } from '../src/components/ActionPanel';
+import { ActionBubble, ActionPanel } from '../src/components/ActionPanel';
 import { CozyGameHUD } from '../src/components/CozyGameHUD';
 
 test('HUD renders actual daily meters and a single task panel', () => {
@@ -73,4 +73,33 @@ test('action buttons remain available when an action menu is open', () => {
   assert.match(html, /Feelings/);
   assert.match(html, /aria-expanded="true"[^>]*>.*Wander/);
   assert.match(html, />Map</);
+});
+
+test('nearby action bubble shows every available action without duplicates', () => {
+  const html = renderToStaticMarkup(<ActionBubble
+    context={{ near: ['sit', 'read', 'dress', 'sit'], room: ['cook'], busy: false, partner: false }}
+    onAction={() => {}}
+  />);
+  assert.match(html, /aria-label="Nearby actions"/);
+  assert.match(html, />Sit</);
+  assert.match(html, />Read a book</);
+  assert.match(html, />Change clothes</);
+  assert.doesNotMatch(html, />Cook</);
+  assert.equal((html.match(/>Sit</g) ?? []).length, 1);
+});
+
+test('nearby action bubble is absent when there are no actions', () => {
+  assert.equal(renderToStaticMarkup(<ActionBubble
+    context={{ near: [], room: ['sit'], busy: false, partner: false }}
+    onAction={() => {}}
+  />), '');
+});
+
+test('an open fridge offers its close action', () => {
+  const html = renderToStaticMarkup(<ActionBubble
+    context={{ near: [], room: [], busy: true, fridge: true, partner: false }}
+    onAction={() => {}}
+  />);
+  assert.match(html, />Close fridge</);
+  assert.doesNotMatch(html, />Get up</);
 });

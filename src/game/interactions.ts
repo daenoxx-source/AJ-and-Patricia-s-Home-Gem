@@ -138,6 +138,13 @@ export const reach = (f: FurnitureItem, p: GridPoint) => {
   );
 };
 
+export function isNearFurniture(f: FurnitureItem, p: GridPoint): boolean {
+  const bounds = furnitureApproachBounds(f);
+  const distance = Math.max(bounds.x - p.x, 0, p.x - (bounds.x + bounds.w - 1))
+    + Math.max(bounds.y - p.y, 0, p.y - (bounds.y + bounds.h - 1));
+  return reach(f, p) <= 1 || distance <= 1;
+}
+
 /** direction from one point to another */
 export const toward = (from: GridPoint, to: GridPoint): Dir => {
   const dx = to.x - from.x;

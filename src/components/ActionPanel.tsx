@@ -28,6 +28,29 @@ type Tab = 'here' | 'emotes' | 'us' | 'move';
 const chip =
   'min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-mono border bg-[#1e1b18]/90 border-amber-400/40 text-amber-100';
 
+export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
+  const actions = [...new Set([
+    ...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []),
+    ...context.near,
+    ...(context.busy && context.dining ? ['eat', 'sip'] : []),
+    ...(context.close && !context.busy ? ['hug', 'wave'] : []),
+  ])];
+  if (!actions.length) return null;
+  return (
+    <div id="action-bubble" role="group" aria-label="Nearby actions"
+      className="fixed z-[2] invisible flex flex-col gap-0.5 w-max max-w-[160px] overflow-y-auto overscroll-contain p-1 rounded-lg border-2 border-[#2a1810] bg-[#fff3d6]/95 shadow-md"
+      onPointerDown={(event) => event.stopPropagation()}>
+      {actions.map((kind) => (
+        <button key={kind} type="button"
+          className="min-h-[32px] px-2 py-1 rounded-md text-xs leading-tight font-mono text-left font-medium text-[#2a1810] hover:bg-amber-300/90"
+          onClick={(event) => { event.currentTarget.blur(); onAction(kind); }}>
+          {LABELS[kind] ?? kind}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ActionPanel({
   context,
   gait,

@@ -34,7 +34,7 @@ import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
 import { currentEmotion, isEmotion, MOOD_LABELS, MOODS } from './game/personality';
-import { ActionPanel } from './components/ActionPanel';
+import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
 import {
   createTableGamesSession,
@@ -1514,6 +1514,9 @@ export default function App() {
           />
         }
         actions={<ActionPanel context={actionContext} gait={gait} onAction={act} onReactions={() => setShowReactions(true)} />}
+        nearbyActions={sceneReady && !buildMode && !cinemaOpen && !showWardrobe && !telescopeOrigin
+          && !bookOpen && !gamesOpen && !showTheater && !spotifyOpen && bookQuoteIndex === null
+          && (askedToJoin || inCall) ? <ActionBubble context={actionContext} onAction={act} /> : null}
         journalExtras={<>
           <label>
             Day 1 (Thursday){' '}
