@@ -6,7 +6,7 @@ import { CUSTOM_FURNITURE_SPRITES } from '../src/data/customFurnitureSprites';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { ALL_DIRECTIONAL_TEXTURES } from '../src/data/directionalSprites';
-import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, furnitureCollisionCells, furnitureGeometry } from '../src/game/spatial';
+import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise, furnitureCollisionCells, furnitureGeometry } from '../src/game/spatial';
 import { makeWalkable, pickSpot, spotsFor } from '../src/game/interactions';
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -120,6 +120,20 @@ test('surface effect targets follow rotation, flip, and sprite size', () => {
   assert.ok(Math.abs(flipped.x - (2 * art.x - point.x)) < 1e-8);
   assert.ok(Math.abs(flipped.y - point.y) < 1e-8);
   assert.equal(artworkSurfaceClosestPoint(desk, art, 'door', { x: 200, y: 300 }), undefined);
+});
+
+test('cat bowl food surface follows its artwork and the legacy paired bowl food side', () => {
+  const paired = DEFAULT_FURNITURE.find((item) => item.spriteKey === 'storage_bowls')!;
+  const catBowl = { ...paired, id: 'cat-bowl-test', spriteKey: 'storage_cat_bowl' };
+  const art = { x: 200, y: 300, width: 60, height: 24, angle: 0, flipX: false, directional: false };
+  const center = artworkSurfacePoint(catBowl, art, 'interior')!;
+  assert.ok(Math.abs(center.x - 199.6) < 0.01);
+  const foodSide = artworkSurfacePoint(paired, art, 'interior', 0.75)!;
+  assert.ok(foodSide.x > art.x);
+  const flipped = artworkSurfacePoint(paired, { ...art, flipX: true }, 'interior', 0.75)!;
+  assert.ok(Math.abs(flipped.x - (2 * art.x - foodSide.x)) < 1e-8);
+  const rotated = artworkSurfacePoint(paired, { ...art, angle: 90 }, 'interior', 0.75)!;
+  assert.ok(Math.abs(rotated.y - (art.y + foodSide.x - art.x)) < 1e-8);
 });
 
 test('fridge door measurements scale with the rendered artwork', () => {

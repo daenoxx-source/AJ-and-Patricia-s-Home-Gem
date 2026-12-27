@@ -36,6 +36,7 @@ export const STORAGE_CATALOG: StorageSpriteEntry[] = [
   { id: 'storage_bowls', name: 'bowls', label: 'Bowls', src: 'furniture/storage/bowls.png', item_type: 'bowls', w: 1, h: 1, drawW: 58, drawH: 24 },
   { id: 'storage_braided_rug', name: 'braided_rug', label: 'Braided Rug', src: 'furniture/storage/braided_rug.png', item_type: 'rug', w: 4, h: 2, drawW: 128, drawH: 57 },
   { id: 'storage_cat_bed', name: 'cat_bed', label: 'Cat Bed', src: 'furniture/storage/cat_bed.png', item_type: 'cat_bed', w: 2, h: 1, drawW: 78, drawH: 54 },
+  { id: 'storage_cat_bowl', name: 'cat_bowl', label: 'Cat Bowl', src: 'furniture/storage/cat_bowl.png', item_type: 'bowls', w: 1, h: 1, drawW: 29, drawH: 24 },
   { id: 'storage_cat_tree', name: 'cat_tree', label: 'Cat Tree', src: 'furniture/storage/cat_tree.png', item_type: 'cat_tree', w: 1, h: 2, drawW: 73, drawH: 78 },
   { id: 'storage_chair', name: 'chair', label: 'Chair', src: 'furniture/storage/chair.png', item_type: 'chair', w: 1, h: 1, drawW: 30, drawH: 58 },
   { id: 'storage_coffee_table', name: 'coffee_table', label: 'Coffee Table', src: 'furniture/storage/coffee_table.png', item_type: 'coffee_table', w: 2, h: 1, drawW: 78, drawH: 55 },

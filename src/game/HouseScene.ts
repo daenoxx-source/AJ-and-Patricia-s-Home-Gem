@@ -22,7 +22,7 @@ import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront,
 import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
+import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
 import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
@@ -67,8 +67,8 @@ export interface LucyState {
   restingOn?: string;
   socialTarget?: GridPoint;
   facing?: number;
-  food?: { age: number; full: boolean } | null;
-  request?: 'wait' | 'call' | 'play' | 'food';
+  food?: { age: number; full: boolean; bowlId?: string } | null;
+  request?: 'wait' | 'call' | 'play' | 'food' | 'cancel_food';
   requester?: string;
   notice?: string;
   recipient?: string;
@@ -314,6 +314,7 @@ export class HouseScene extends Phaser.Scene {
   }
   private bowlStart?: number;
   private bowlFull = false;
+  private bowlId?: string;
   private bowlGfx?: Phaser.GameObjects.Graphics;
   private theaterEl?: HTMLVideoElement;
   private skyGfx?: Phaser.GameObjects.Graphics;
@@ -975,7 +976,9 @@ export class HouseScene extends Phaser.Scene {
     el.style.maxHeight = `${Math.max(0, bounds.height - 8)}px`;
     const width = el.offsetWidth;
     const height = el.offsetHeight;
-    const left = x + gap + width <= bounds.right - 4 ? x + gap : x - gap - width;
+    const bowl = this.localAction === 'feed' && this.bowlId ? this.furnitureContainers.get(this.bowlId) : undefined;
+    const preferLeft = bowl && bowl.x >= player.x && x - gap - width >= bounds.left + 4;
+    const left = !preferLeft && x + gap + width <= bounds.right - 4 ? x + gap : x - gap - width;
     el.style.left = `${Phaser.Math.Clamp(left, bounds.left + 4, Math.max(bounds.left + 4, bounds.right - width - 4))}px`;
     el.style.top = `${Phaser.Math.Clamp(y - 12, bounds.top + 4, Math.max(bounds.top + 4, bounds.bottom - height - 4))}px`;
     el.style.visibility = 'visible';
@@ -992,7 +995,7 @@ export class HouseScene extends Phaser.Scene {
         && this.spots('eat').some((spot) => spot.id === this.spotId));
       context.partner = this.nearPartner();
       context.close = this.nearPartner(1);
-      if (this.nearLucy(1.5)) context.near.push('pet', 'play_lucy', 'feed');
+      if (this.nearLucy(1.5)) context.near.push('pet', 'play_lucy');
       let cache = this.nearbyFurnitureCache;
       if (!cache || cache.furniture !== this.furniture || cache.room !== this.lastRoom || cache.x !== here.x || cache.y !== here.y) {
         cache = this.nearbyFurnitureCache = {
@@ -1001,6 +1004,9 @@ export class HouseScene extends Phaser.Scene {
             .filter((item) => item.room === this.lastRoom && isNearFurniture(item, here))
             .map((item) => item.id)),
         };
+      }
+      if (this.localAction !== 'feed' && this.furniture.some((item) => item.item_type === 'bowls' && cache.ids.has(item.id))) {
+        context.near.push('feed');
       }
       for (const [kind] of ACTIVITIES) {
         const spots = this.spots(kind).filter((s) => s.item.room === this.lastRoom);
@@ -1269,6 +1275,7 @@ export class HouseScene extends Phaser.Scene {
     if (!this.standPos) return;
     this.cancelSeatArrival();
     this.actionRevision++;
+    if (this.localAction === 'feed' && !this.bowlFull) this.cancelBowlFill();
     if (this.localAction === 'read') this.callbacks?.onBookOpen?.(false, null);
     if (this.localAction === 'stargaze') this.callbacks?.onTelescope?.(false);
     this.localPos = this.standPos;
@@ -1403,9 +1410,15 @@ export class HouseScene extends Phaser.Scene {
     if (this.bowlStart !== undefined) return this.bowlFull ? "Lucy's bowl is full!" : 'Already filling it';
     this.stand();
     this.cancelGoal();
-    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
-    const goal = bowl && this.besideTiles({ x: bowl.grid_x, y: bowl.grid_y })[0];
-    if (!bowl || !goal) return "I can't reach a cat bowl";
+    const choices = this.furniture.filter((f) => f.item_type === 'bowls').flatMap((bowl) => {
+      const goal = this.besideTiles({ x: bowl.grid_x, y: bowl.grid_y })[0];
+      return goal ? [{ bowl, goal }] : [];
+    }).sort((a, b) => a.goal.path.length - b.goal.path.length
+      || Math.hypot(a.bowl.grid_x - this.localPos.x, a.bowl.grid_y - this.localPos.y)
+      - Math.hypot(b.bowl.grid_x - this.localPos.x, b.bowl.grid_y - this.localPos.y));
+    const choice = choices[0];
+    if (!choice) return "I can't reach a cat bowl";
+    const { bowl, goal } = choice;
     this.walkTo(goal.path, () => {
       if (this.bowlStart !== undefined) {
         this.localAction = 'idle';
@@ -1413,46 +1426,84 @@ export class HouseScene extends Phaser.Scene {
         return this.say('Already filling it');
       }
       const from = this.localPos;
-      this.settle('feed', from.x, from.y, toward(from, { x: bowl.grid_x, y: bowl.grid_y }), 'bowl', from);
-      this.startBowlFill();
+      const current = this.furniture.find((f) => f.id === bowl.id && f.item_type === 'bowls'
+        && f.grid_x === bowl.grid_x && f.grid_y === bowl.grid_y);
+      if (!current) {
+        this.localAction = 'idle';
+        this.report();
+        return this.say('The cat bowl was moved');
+      }
+      this.settle('feed', from.x, from.y, toward(from, { x: bowl.grid_x, y: bowl.grid_y }), bowl.id, from);
+      this.startBowlFill(bowl.id);
     });
     return null;
   }
 
-  private startBowlFill() {
+  private startBowlFill(bowlId?: string) {
     if (this.bowlStart !== undefined) return;
+    const bowl = this.furniture.find((f) => f.item_type === 'bowls' && (!bowlId || f.id === bowlId));
+    if (!bowl) {
+      console.warn('Cannot fill missing cat bowl', bowlId);
+      return;
+    }
+    this.bowlId = bowl.id;
     this.bowlStart = this.time.now;
     this.bowlFull = false;
     if (this.lucyLeader) this.shareLucy();
-    else this.callbacks?.onLucy({ ...this.lucyPos, path: [], pose: 'idle', request: 'food' });
+    else this.callbacks?.onLucy({
+      ...this.lucyPos, path: [], pose: 'idle', request: 'food',
+      food: { age: 0, full: false, bowlId: bowl.id },
+    });
+  }
+
+  private cancelBowlFill() {
+    if (this.bowlStart === undefined) return;
+    const bowlId = this.bowlId;
+    this.bowlStart = undefined;
+    this.bowlFull = false;
+    this.bowlId = undefined;
+    this.bowlGfx?.clear();
+    if (this.lucyLeader) this.shareLucy();
+    else this.callbacks?.onLucy({ ...this.lucyPos, path: [], pose: 'idle', request: 'cancel_food', targetId: bowlId });
   }
 
   private updateBowl() {
     if (this.bowlStart === undefined) return;
-    const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+    const bowl = this.furniture.find((f) => f.id === this.bowlId && f.item_type === 'bowls');
     const age = this.time.now - this.bowlStart;
     this.bowlGfx ??= this.add.graphics().setDepth(45);
     const g = this.bowlGfx.clear();
     if (!bowl) {
       this.bowlStart = undefined;
       this.bowlFull = false;
+      this.bowlId = undefined;
       this.shareLucy();
       return;
     }
-    const { x, y } = this.gridToScreen(bowl.grid_x, bowl.grid_y);
+    const container = this.furnitureContainers.get(bowl.id);
+    const art = container?.getByName('art');
+    if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
+    const geometry = this.artworkGeometry(container, art);
+    const paired = (bowl.spriteKey ?? bowl.id) === 'storage_bowls';
+    const point = artworkSurfacePoint(bowl, geometry, 'interior', paired ? 0.75 : 0.5);
+    if (!point) return;
+    g.setPosition(point.x, point.y).setAngle(geometry.angle);
     const filled = Math.min(1, age / 4000);
     const eaten = this.lucyPose === 'eating' ? Math.min(1, this.lucyTimer / 5000) : 0;
     const food = filled * (1 - eaten);
-    g.fillStyle(0x8a5530).fillEllipse(x + 24, y + 18, 14 * food, 8 * food);
-    g.fillStyle(0x2a1810).fillRect(x, y - 12, 34, 7);
-    g.fillStyle(0xf4ead2).fillRect(x + 2, y - 10, 30 * filled, 3);
-    if (filled === 1 && !this.bowlFull) {
+    g.fillStyle(0x8a5530).fillEllipse(0, 0, geometry.width * (paired ? 0.3 : 0.55) * food, geometry.height * 0.18 * food);
+    if (filled < 1) {
+      g.fillStyle(0x2a1810).fillRect(-17, -20, 34, 7);
+      g.fillStyle(0xf4ead2).fillRect(-15, -18, 30 * filled, 3);
+    }
+    if (filled === 1) {
+      const newlyFull = !this.bowlFull;
       this.bowlFull = true;
-      if (this.localAction === 'feed') {
+      if (this.localAction === 'feed' && this.spotId === bowl.id) {
         this.stand();
         this.say('Bowl is full!');
       }
-      this.shareLucy();
+      if (newlyFull) this.shareLucy();
     }
   }
 
@@ -1547,7 +1598,7 @@ export class HouseScene extends Phaser.Scene {
       arrivalPose: this.lucyArrivalPose, targetId: this.lucyTargetId,
       restingOn: this.lucyRestingOn, socialTarget: this.lucySocialTarget,
       facing: this.lucyFacing,
-      food: this.bowlStart === undefined ? null : { age: this.time.now - this.bowlStart, full: this.bowlFull },
+      food: this.bowlStart === undefined ? null : { age: this.time.now - this.bowlStart, full: this.bowlFull, bowlId: this.bowlId },
     });
   }
 
@@ -1570,7 +1621,8 @@ export class HouseScene extends Phaser.Scene {
     }
     if (lucy.request) {
       if (!this.lucyLeader) return;
-      if (lucy.request === 'food') this.startBowlFill();
+      if (lucy.request === 'food') this.startBowlFill(lucy.food?.bowlId);
+      if (lucy.request === 'cancel_food' && !this.bowlFull && this.bowlId === lucy.targetId) this.cancelBowlFill();
       const failed = lucy.request === 'call'
         ? !this.routeLucyToPerson({ x: Math.round(lucy.x), y: Math.round(lucy.y) }, 'sitting')
         : lucy.request === 'play' ? !this.beginLucyPlay({ x: lucy.x, y: lucy.y }) : false;
@@ -1592,6 +1644,7 @@ export class HouseScene extends Phaser.Scene {
     if (lucy.food !== undefined) {
       this.bowlStart = lucy.food ? this.time.now - lucy.food.age : undefined;
       this.bowlFull = lucy.food?.full ?? false;
+      this.bowlId = lucy.food ? lucy.food.bowlId ?? this.furniture.find((f) => f.item_type === 'bowls')?.id : undefined;
       if (!lucy.food) this.bowlGfx?.clear();
     }
     this.lucyTimer = 0;
@@ -1981,7 +2034,7 @@ export class HouseScene extends Phaser.Scene {
         this.applyBodyTexture(body, c.getData('cfg'), 'pet', liveDir, 0);
       }
     } else if (c === this.playerContainer && action === 'feed') {
-      const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+      const bowl = this.furniture.find((f) => f.id === this.bowlId && f.item_type === 'bowls');
       if (bowl) {
         const liveDir = toward(this.localPos, { x: bowl.grid_x, y: bowl.grid_y });
         if (liveDir !== dir) {
@@ -2076,6 +2129,7 @@ export class HouseScene extends Phaser.Scene {
 
   private actionSurfaceOffset(c: Phaser.GameObjects.Container, action: PlayerAction) {
     const kind = action === 'sweep' ? 'floor' : action === 'water' ? 'watering' : action === 'stargaze' ? 'eyepiece'
+      : action === 'feed' ? 'interior'
       : action === 'write' || action === 'tidy' ? 'top' : undefined;
     if (!kind) return undefined;
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
@@ -2289,6 +2343,17 @@ export class HouseScene extends Phaser.Scene {
     });
     this.furniture = items.map((f) => ({ ...f }));
     this.spotCache.clear();
+    if (this.bowlId) {
+      const oldBowl = previous.get(this.bowlId);
+      const newBowl = this.furniture.find((f) => f.id === this.bowlId && f.item_type === 'bowls');
+      if (!newBowl || (!this.bowlFull && oldBowl && changed(oldBowl, newBowl))) {
+        this.cancelBowlFill();
+        if (this.localAction === 'feed') {
+          this.stand();
+          this.say('The cat bowl was moved');
+        }
+      }
+    }
     if (layoutChanged) {
       const target = this.lucyTargetId ?? this.lucyRestingOn;
       const old = target ? previous.get(target) : undefined;
@@ -2427,7 +2492,9 @@ export class HouseScene extends Phaser.Scene {
       if (p.config && JSON.stringify(c.getData('cfg')?.wardrobe) !== JSON.stringify(p.config.wardrobe)) {
         this.redress(c, p.config);
       }
-      if (p.action === 'feed' && c.getData('action') !== 'feed') this.startBowlFill();
+      if (p.action === 'feed' && c.getData('action') !== 'feed') {
+        this.startBowlFill(p.spot && p.spot !== 'bowl' ? p.spot.split(/[#@]/)[0] : undefined);
+      }
       c.setData('spot', p.spot ?? '');
       c.setData('emotion', p.emotion);
       this.pose(c, p.action, p.grid_x, p.grid_y, p.face);
@@ -3726,6 +3793,7 @@ export class HouseScene extends Phaser.Scene {
       if (this.lucyTimer < 5000) return;
       this.bowlStart = undefined;
       this.bowlFull = false;
+      this.bowlId = undefined;
       this.bowlGfx?.clear();
       this.lucyPose = 'sitting';
       this.lucyTargetId = undefined;
@@ -3738,7 +3806,7 @@ export class HouseScene extends Phaser.Scene {
     this.lucyTimer = 0;
 
     if (this.bowlFull) {
-      const bowl = this.furniture.find((f) => f.item_type === 'bowls');
+      const bowl = this.furniture.find((f) => f.id === this.bowlId && f.item_type === 'bowls');
       if (bowl && this.routeLucy(lucyFurnitureApproaches(bowl), 'eating', bowl.id)) return;
     }
     const activity = chooseLucyActivity(Math.random());

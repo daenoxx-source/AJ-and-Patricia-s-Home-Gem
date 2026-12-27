@@ -29,16 +29,21 @@ const chip =
   'min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-mono border bg-[#1e1b18]/90 border-amber-400/40 text-amber-100';
 
 export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
+  const priority = (kind: string) =>
+    kind === 'getup' || kind === 'close_fridge' ? 0
+      : kind === 'feed' ? 1
+        : kind === 'dress' ? 2
+          : kind === 'sweep' || kind === 'tidy' ? 4 : 3;
   const actions = [...new Set([
     ...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []),
     ...context.near,
     ...(context.busy && context.dining ? ['eat', 'sip'] : []),
     ...(context.close && !context.busy ? ['hug', 'wave'] : []),
-  ])];
+  ])].sort((a, b) => priority(a) - priority(b)).slice(0, 2);
   if (!actions.length) return null;
   return (
     <div id="action-bubble" role="group" aria-label="Nearby actions"
-      className="fixed z-[2] invisible flex flex-col gap-0.5 w-max max-w-[160px] overflow-y-auto overscroll-contain p-1 rounded-lg border-2 border-[#2a1810] bg-[#fff3d6]/95 shadow-md"
+      className="fixed z-[2] invisible flex flex-col gap-0.5 w-max max-w-[150px] p-1 rounded-lg border-2 border-[#2a1810] bg-[#fff3d6]/95 shadow-md"
       onPointerDown={(event) => event.stopPropagation()}>
       {actions.map((kind) => (
         <button key={kind} type="button"

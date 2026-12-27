@@ -420,30 +420,36 @@ export function animate(
       notes(3);
       break;
     }
-    case 'pet':
-    case 'feed': {
+    case 'pet': {
       // Crouch & reach directly toward Lucy / the bowl in the facing direction
       const stroke = Math.sin(t / 160);
       body.y = 10 + Math.max(0, stroke) * scaleY;
       if (left || right) {
         const to = left ? -1 : 1;
         hand(to * (14 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
-        if (kind === 'pet') hearts(2);
-        else {
-          for (let i = 0; i < 4; i++) {
-            px(0x8a5530, to * (17 + i), -2 + ((t / 9 + i * 6) % 12), 3, 3);
-          }
-        }
+        hearts(2);
       } else {
         // Reaching up or down when standing below/above Lucy or the bowl
         const toY = away ? -1 : 1;
         hand(stroke * 4 - 2, toY > 0 ? 4 + stroke * 3 : -14 + stroke * 3);
-        if (kind === 'pet') hearts(2);
-        else {
-          for (let i = 0; i < 4; i++) {
-            px(0x8a5530, -3 + i * 2, (toY > 0 ? 6 : -14) + ((t / 9 + i * 5) % 10), 2, 2);
-          }
-        }
+        hearts(2);
+      }
+      break;
+    }
+    case 'feed': {
+      const tx = target?.x ?? (dirX || 1) * 22;
+      const ty = target?.y ?? (away ? -5 : 8);
+      const bx = Math.max(-28, Math.min(28, tx * 0.65));
+      const by = Math.min(-12, ty - 22);
+      body.y = 11 * scaleY;
+      body.setAngle((tx < 0 ? -1 : 1) * 8);
+      hand(bx - 3, by + 5);
+      px(0x704427, bx - 6, by - 8, 12, 14);
+      px(0xd8ae6e, bx - 5, by - 7, 10, 10);
+      px(0xf4ead2, bx - 3, by - 4, 6, 4);
+      for (let i = 0; i < 4; i++) {
+        const p = (t / 700 + i / 4) % 1;
+        px(0x8a5530, bx + (tx - bx) * p - 1, by + 7 + (ty - by - 7) * p, 3, 3);
       }
       break;
     }

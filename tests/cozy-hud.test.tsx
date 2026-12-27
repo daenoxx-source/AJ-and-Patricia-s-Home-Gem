@@ -75,17 +75,34 @@ test('action buttons remain available when an action menu is open', () => {
   assert.match(html, />Map</);
 });
 
-test('nearby action bubble shows every available action without duplicates', () => {
+test('nearby action bubble shows at most two useful actions without duplicates', () => {
   const html = renderToStaticMarkup(<ActionBubble
     context={{ near: ['sit', 'read', 'dress', 'sit'], room: ['cook'], busy: false, partner: false }}
     onAction={() => {}}
   />);
   assert.match(html, /aria-label="Nearby actions"/);
   assert.match(html, />Sit</);
-  assert.match(html, />Read a book</);
+  assert.doesNotMatch(html, />Read a book</);
   assert.match(html, />Change clothes</);
   assert.doesNotMatch(html, />Cook</);
   assert.equal((html.match(/>Sit</g) ?? []).length, 1);
+});
+
+test('feeding and essential exit actions take priority over cleaning', () => {
+  const context = { near: ['sweep', 'tidy', 'sit', 'feed'], room: [], busy: false, partner: false };
+  const render = (busy: boolean) => renderToStaticMarkup(<ActionBubble
+    context={{ ...context, busy }}
+    onAction={() => {}}
+  />);
+  const idle = render(false);
+  assert.match(idle, />Feed Lucy</);
+  assert.match(idle, />Sit</);
+  assert.doesNotMatch(idle, />Sweep|>Tidy/);
+  assert.equal((idle.match(/<button/g) ?? []).length, 2);
+  const busy = render(true);
+  assert.match(busy, />Get up</);
+  assert.match(busy, />Feed Lucy</);
+  assert.equal((busy.match(/<button/g) ?? []).length, 2);
 });
 
 test('nearby action bubble is absent when there are no actions', () => {

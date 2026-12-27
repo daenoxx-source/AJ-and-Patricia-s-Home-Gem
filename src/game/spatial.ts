@@ -113,6 +113,17 @@ export function artworkSurfaceBounds(f: FurnitureItem, art: SeatArtwork, kind: s
     width: rect.w * WORLD_TILE_SIZE, height: rect.h * WORLD_TILE_SIZE };
 }
 
+export function artworkSurfacePoint(
+  f: FurnitureItem, art: SeatArtwork, kind: string, xFraction = 0.5, yFraction = 0.5,
+): { x: number; y: number } | undefined {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
+  if (!measurement || !surface) return undefined;
+  const { x, y, width, height } = surface.bounds;
+  return artworkPoint(art, (x + width * xFraction) / measurement.sourceWidth,
+    (y + height * yFraction) / measurement.sourceHeight);
+}
+
 export function artworkSurfaceRise(f: FurnitureItem, art: SeatArtwork, kind: string): number | undefined {
   const measurement = measurementFor(f, art.directional);
   const surface = measurement?.surfaces.find((entry) => entry.kind === kind);
