@@ -30,13 +30,22 @@ export function ViewSettings({
   onChange,
   onExit,
   onOpenChange,
+  open: controlledOpen,
+  hideTrigger = false,
 }: {
   view: ReturnType<typeof defaults>;
   onChange: (v: ReturnType<typeof defaults>) => void;
   onExit: () => void;
   onOpenChange?: (open: boolean) => void;
+  open?: boolean;
+  hideTrigger?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (nextOpen: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
   const row = (name: string, key: 'zoom' | 'ui', steps: number[]) => {
     const i = Math.max(0, steps.indexOf(view[key]));
     const set = (value: number) => onChange({ ...view, [key]: value });
@@ -51,7 +60,7 @@ export function ViewSettings({
   };
   return (
     <div className="relative">
-      <button type="button" title="View settings" aria-expanded={open} onClick={() => { setOpen(!open); onOpenChange?.(!open); }} className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 text-xs leading-4">⚙</button>
+      {!hideTrigger && <button type="button" title="View settings" aria-expanded={open} onClick={() => setOpen(!open)} className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 text-xs leading-4">⚙</button>}
       {open && (
         <div className="hud-settings-menu space-y-1 p-2 rounded-xl bg-[#1e1b18] border border-amber-400/30 text-xs font-mono text-amber-100">
           {row('Zoom', 'zoom', ZOOMS)}
