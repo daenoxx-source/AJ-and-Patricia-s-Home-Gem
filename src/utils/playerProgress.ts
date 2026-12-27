@@ -1,5 +1,6 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import { DEFAULT_FURNITURE } from '../data/defaultHouse';
+import { mergeDaily } from './daily';
 import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
 
 const LAST_CODE_KEY = 'cozy-last-player-code';
@@ -199,7 +200,9 @@ export function syncPendingProgress(rawCode: string): Promise<ProgressSyncResult
 
       const previousRevision = row?.updated_at ? Date.parse(row.updated_at) : NaN;
       const revision = new Date(Math.max(Date.now(), Number.isFinite(previousRevision) ? previousRevision + 1 : 0));
-      const payload = { code, data: local, updated_at: revision.toISOString() };
+      // keep the partner's completed tasks when this device's snapshot is newer
+      const data = remote?.daily ? { ...local, daily: mergeDaily(local.daily, remote.daily) } : local;
+      const payload = { code, data, updated_at: revision.toISOString() };
       const { data: written, error: writeError } = await cloudRequest((signal) => {
         const table = supabase.from('player_progress');
         if (!row) return table.insert(payload).select('code').abortSignal(signal);
@@ -259,6 +262,7 @@ export async function loadProgress(
           const remoteTime = new Date(remote.stats?.lastSavedAt ?? 0).getTime();
           const localTime = new Date(local?.stats?.lastSavedAt ?? 0).getTime();
           if (!local || remoteTime >= localTime) {
+            if (local?.daily) remote.daily = mergeDaily(local.daily, remote.daily);
             try {
               localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(remote));
               localStorage.removeItem(`${PENDING_PREFIX}${code}`);
