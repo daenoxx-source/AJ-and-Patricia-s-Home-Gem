@@ -21,13 +21,13 @@ const quiet = `${button} bg-[#fff4d8] text-[#563923] hover:bg-[#f5dfb6]`;
 export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props) {
   const [date, setDate] = useState(todayKey);
   const [draft, setDraft] = useState('');
-  const [editing, setEditing] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   useEffect(() => {
     const timer = window.setInterval(() => setDate(todayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
   const day = dayNumber(daily.start, date);
-  useEffect(() => { setDraft(''); setEditing(false); }, [day, who]);
+  useEffect(() => { setDraft(''); }, [day, who]);
   const plan = planFor(day);
   const partner = PEOPLE.find((p) => p !== who)!;
   const mine = valueOf(daily, day, 'qotd', who);
@@ -66,6 +66,27 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
     );
   };
 
+  const answerHistory = Object.keys(daily.done)
+    .filter((key) => key.endsWith('|qotd|aj') || key.endsWith('|qotd|pat'))
+    .map((key) => {
+      const [dayText, , person] = key.split('|');
+      const answerDay = Number(dayText);
+      const calendarDate = new Date(Date.parse(daily.start) + (answerDay - 1) * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const answer = daily.done[key]?.v;
+      return answer ? {
+        key,
+        day: answerDay,
+        person: person as Who,
+        calendarDate,
+        answer,
+        question: QUESTIONS[planFor(answerDay).question],
+      } : null;
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => b.day - a.day || b.person.localeCompare(a.person));
+
   return (
     <aside aria-label="Daily journal" className="daily-panel absolute left-3 z-30 flex flex-col overflow-hidden rounded-xl border-2 border-[#65452d] bg-[#f7e7c2] font-mono shadow-[3px_4px_0_#30201680]"
       onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
@@ -100,17 +121,29 @@ export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props
               </div>
             ))}
           </dl>
-          {mine === null || editing ? (
-            <form className="mt-2" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { onMark(day, 'qotd', draft.trim()); setDraft(''); setEditing(false); } }}>
+          <button type="button" className={`${quiet} mt-2 w-full`} onClick={() => setShowHistory((open) => !open)}>
+            {showHistory ? 'Hide answer history' : 'View all answers'}
+          </button>
+          {showHistory && (
+            <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto rounded-md border border-[#d6bb92] bg-[#fffaf0] p-2">
+              {answerHistory.length === 0 ? (
+                <p className="text-[10px] text-[#806246]">No saved answers yet.</p>
+              ) : answerHistory.map((item) => (
+                <article key={item.key} className="border-b border-[#e2cfa9] pb-1.5 last:border-0">
+                  <p className="text-[9px] font-bold text-[#806246]">{item.calendarDate} · {NAMES[item.person]} · Day {item.day}</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-[#47301f]">{item.answer}</p>
+                </article>
+              ))}
+            </div>
+          )}
+          {mine === null ? (
+            <form className="mt-2" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) { onMark(day, 'qotd', draft.trim()); setDraft(''); } }}>
               <label htmlFor="daily-answer" className="text-[10px] font-bold text-[#806246]">Your answer</label>
               <textarea id="daily-answer" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} className="mt-1 w-full rounded-md border border-[#b9986d] bg-[#fffaf0] p-2 text-xs text-[#47301f]" rows={3} />
-              <div className="flex gap-1">
-                <button type="submit" className={`${primary} disabled:opacity-50`} disabled={!draft.trim()}>Save answer</button>
-                {editing && <button type="button" className={quiet} onClick={() => { setEditing(false); setDraft(''); }}>Cancel</button>}
-              </div>
+              <button type="submit" className={`${primary} disabled:opacity-50`} disabled={!draft.trim()}>Save answer</button>
             </form>
           ) : (
-            <button type="button" className={`${quiet} mt-2`} onClick={() => { setDraft(mine); setEditing(true); }}>Edit my answer</button>
+            <p className="mt-2 text-[10px] font-bold text-[#657c4d]">Answer saved</p>
           )}
         </section>
         <label className="mt-4 flex flex-wrap items-center gap-2 text-[10px] text-[#806246]">
