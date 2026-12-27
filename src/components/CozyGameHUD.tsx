@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { Meters } from '../utils/daily';
 import { getWorldTimeState } from '../utils/worldClocks';
 
 export type CozyTask = {
@@ -8,6 +10,7 @@ export type CozyTask = {
   category: 'JUST YOU' | 'TOGETHER' | 'LUCY';
   done: boolean;
   note?: string;
+  game?: boolean;
 };
 
 export type CozyAnswer = {
@@ -29,30 +32,27 @@ type CozyGameHUDProps = {
   questionOfTheDay: string;
   roomName: string;
   dayLabel: string;
-  ajMeter: number;
-  patriciaMeter: number;
-  lucyMeter: number;
+  meters: { earned: Meters; possible: Meters };
   currentMood: CozyMood;
   moodOptions: CozyMood[];
   settingsControl: ReactNode;
   actions: ReactNode;
   buildControls: ReactNode;
   presence: ReactNode;
-  journal: ReactNode;
+  journalExtras: ReactNode;
   onTaskToggle: (taskId: string, done: boolean) => void;
   onTaskGo: (taskId: string) => void;
+  onTaskLoss: (taskId: string) => void;
   onMoodChange: (mood: CozyMood) => void;
   onReaction: (emoji: string) => void;
   onChatSend: (message: string) => void;
   onSave: () => void;
-  onOpenDaily: () => void;
   onOpenStorage: () => void;
   onOpenArrange: () => void;
   onOpenCall: () => void;
   onOpenTheater: () => void;
   onMove: (dx: number, dy: number, active: boolean) => void;
   onAnswerSubmit: (answer: string) => void;
-  showTasks: boolean;
   showCall: boolean;
   showTheater: boolean;
   saveStatus: string;
@@ -68,16 +68,21 @@ const CSS = `
   .cozy-hud-root {
     --cozy-left: clamp(190px, 18vw, 250px);
     --cozy-right: clamp(86px, 8vw, 112px);
-    --cozy-top: 62px;
+    --cozy-top: 70px;
     --cozy-bottom: 54px;
+    --map-top: var(--cozy-top);
+    --map-bottom: var(--cozy-bottom);
+    --map-left: calc(var(--cozy-left) + 8px);
+    --map-right: calc(var(--cozy-right) + 8px);
     position: fixed; inset: 0; z-index: 1; overflow: hidden;
     isolation: isolate; background: #171311; color: #fff0d5;
     font-family: Georgia, "Trebuchet MS", sans-serif;
   }
   .cozy-topbar {
-    position: absolute; z-index: 5; top: 7px; left: 8px; right: 8px; height: 43px;
-    display: flex; align-items: center; gap: 7px;
+    position: absolute; z-index: 5; bottom: calc(100% - var(--map-top) + 6px); left: 8px; right: 8px; height: 58px;
+    display: flex; align-items: center; gap: 7px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   }
+  .cozy-topbar > * { flex-shrink: 0; }
   .cozy-wood {
     border: 2px solid #b96a35; border-radius: 12px;
     background: linear-gradient(180deg,#71351e,#492115 55%,#3b1b12);
@@ -87,18 +92,23 @@ const CSS = `
     min-width: 0; height: 39px; display: flex; align-items: center; gap: 8px;
     padding: 0 10px; white-space: nowrap;
   }
-  .cozy-welcome { flex: 1; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 700; }
+  .cozy-welcome { font-size: 12px; font-weight: 700; }
   .cozy-room { flex: 0 0 auto; border: 1px solid #72b78a; border-radius: 6px; background: #176849; padding: 4px 7px; font-size: 10px; }
-  .cozy-meters { justify-content: center; font-size: 10px; }
-  .cozy-meter-part { white-space: nowrap; }
+  .cozy-meters { height: 54px; justify-content: center; gap: 9px; font-size: 10px; }
+  .cozy-meter-part { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
+  .cozy-meter-label { display: flex; justify-content: space-between; gap: 6px; }
+  .cozy-meter-part meter { width: 75px; height: 9px; accent-color: #e58b71; }
+  .cozy-meter-part meter::-webkit-meter-bar { background: #32170e; border: 1px solid #d39a5d; border-radius: 5px; }
+  .cozy-meter-part meter::-webkit-meter-optimum-value { background: #e58b71; border-radius: 4px; }
+  .cozy-meter-part meter::-moz-meter-bar { background: #e58b71; border-radius: 4px; }
   .cozy-clock { margin-left: auto; line-height: 1.1; font-size: 11px; }
   .cozy-clock small { display: block; color: #e9c9a1; font-size: 9px; }
-  .cozy-presence { max-width: 130px; overflow: hidden; text-overflow: ellipsis; font-size: 9px; }
+  .cozy-presence { font-size: 9px; }
   .cozy-top-icon,.cozy-save { height: 39px; min-width: 39px; display: grid; place-items: center; color: #fff0d5; cursor: pointer; }
   .cozy-save { min-width: 65px; display: flex; gap: 5px; padding: 0 8px; border-color: #55a98a; background: linear-gradient(#08765c,#07523f); font-size: 11px; font-weight: 700; }
-  .cozy-save-status { position: absolute; right: 0; top: 44px; color: #b8d9c8; font-size: 9px; white-space: nowrap; }
+  .cozy-save-status { color: #b8d9c8; font-size: 9px; white-space: nowrap; }
   .cozy-map-viewport {
-    position: absolute; z-index: 1; inset: var(--cozy-top) calc(var(--cozy-right) + 28px) var(--cozy-bottom) calc(var(--cozy-left) + 28px);
+    position: absolute; z-index: 1; inset: var(--cozy-top) calc(var(--cozy-right) + 8px) var(--cozy-bottom) calc(var(--cozy-left) + 8px);
     display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none;
   }
   .cozy-map-content {
@@ -108,11 +118,11 @@ const CSS = `
   .cozy-map-content > * { width: 100%; height: 100%; }
   .cozy-map-content canvas { display: block; width: 100% !important; height: 100% !important; object-fit: contain; }
   .cozy-left-rail,.cozy-right-rail {
-    position: absolute; z-index: 3; top: var(--cozy-top); bottom: calc(var(--cozy-bottom) + 7px);
+    position: absolute; z-index: 3; top: var(--map-top); bottom: var(--map-bottom);
     display: flex; flex-direction: column; gap: 7px; min-height: 0;
   }
-  .cozy-left-rail { left: 8px; width: calc(var(--cozy-left) - 12px); }
-  .cozy-right-rail { right: 8px; width: calc(var(--cozy-right) - 12px); }
+  .cozy-left-rail { right: calc(100% - var(--map-left) + 6px); width: calc(var(--cozy-left) - 12px); }
+  .cozy-right-rail { left: calc(100% - var(--map-right) + 6px); width: calc(var(--cozy-right) - 12px); }
   .cozy-hud-root > .daily-panel { z-index: 4; }
   .cozy-tasks-card,.cozy-qotd-card {
     border: 2px solid #b96a35; border-radius: 11px; overflow: hidden;
@@ -133,7 +143,13 @@ const CSS = `
   .cozy-task-note { display: block; margin-top: 2px; color: #d5b18d; font-size: 9px; line-height: 1.2; }
   .cozy-task-done .cozy-task-title { text-decoration: line-through; opacity: .65; }
   .cozy-task-go { align-self: center; border: 1px solid #d39a5d; border-radius: 5px; background: #63301a; color: #ffebcf; padding: 3px 4px; cursor: pointer; font-size: 9px; }
-  .cozy-qotd-card { flex: 1 1 42%; min-height: 105px; display: flex; flex-direction: column; }
+  .cozy-task-buttons { display: flex; flex-direction: column; gap: 3px; }
+  .cozy-journal-extras { padding: 6px 8px; color: #f4d5a5; font-size: 10px; }
+  .cozy-journal-extras input { max-width: 100%; color: #32190f; }
+  .cozy-journal-extras details { margin-top: 6px; }
+  .cozy-journal-extras summary { cursor: pointer; }
+  .cozy-journal-history { max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; }
+  .cozy-qotd-card { flex: 1 1 42%; min-height: 105px; display: flex; flex-direction: column; overflow-y: auto; }
   .cozy-qotd-title { padding: 7px 9px 5px; color: #4a2415; background: linear-gradient(#ffe5b4,#efc58a); border-bottom: 2px solid #b96a35; font-size: 11px; font-weight: 700; }
   .cozy-qotd-question { padding: 8px 9px 5px; color: #ffe6c1; font-size: 11px; line-height: 1.3; }
   .cozy-answer-input { display: flex; gap: 4px; padding: 0 7px 7px; }
@@ -144,80 +160,87 @@ const CSS = `
   .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #dd9f6059; border-radius: 6px; background: #230f098c; font-size: 9px; line-height: 1.25; overflow-wrap: anywhere; }
   .cozy-pinned-answer strong { color: #ffd08e; }
   .cozy-pinned-answer time { display: block; margin-top: 2px; color: #c7a17b; font-size: 8px; }
-  .cozy-right-rail > .action-panel { position: static; width: 100%; min-height: 0; flex: 1; overflow: visible; }
+  .cozy-right-rail > .action-panel { position: static; width: 100%; min-height: 0; flex: 1 1 0; overflow-y: auto; }
   .cozy-right-rail .action-tabs { gap: 5px; }
-  .cozy-right-rail .action-hud-button { min-height: 42px; font-size: 10px; }
-  .cozy-direction-pad { margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; }
+  .cozy-right-rail .action-hud-button { width: max-content; min-width: 48px; max-width: 100%; padding: 4px 8px; font-size: 10px; white-space: nowrap; }
+  .cozy-right-rail .action-tabs { align-items: flex-start; }
+  .cozy-direction-pad { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; }
   .cozy-direction-pad button { width: 23px; height: 23px; color: #ffe5c0; cursor: pointer; font-size: 12px; touch-action: none; }
   .cozy-direction-pad button:nth-child(1) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(2) { grid-column: 1; }
   .cozy-direction-pad button:nth-child(3) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(4) { grid-column: 3; }
   .cozy-bottom-bar {
-    position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 7px; height: 38px;
-    display: flex; gap: 6px; align-items: center;
+    position: absolute; z-index: 5; left: 50%; top: calc(100% - var(--map-bottom) + 6px); width: max-content; max-width: calc(100% - 16px); height: 42px;
+    transform: translateX(-50%); display: flex; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   }
-  .cozy-utility { height: 36px; min-width: 38px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #fff0d5; cursor: pointer; font-size: 10px; white-space: nowrap; }
+  .cozy-utility { height: 36px; flex: 0 0 auto; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #fff0d5; cursor: pointer; font-size: 10px; white-space: nowrap; }
   .cozy-storage-open { background: linear-gradient(#08765c,#07523f); }
   .cozy-arrange-active { background: linear-gradient(#b86b22,#7a3e1a); }
-  .cozy-chat-form { height: 36px; min-width: 100px; flex: 1; display: flex; align-items: center; padding: 0 3px 0 10px; gap: 4px; }
+  .cozy-chat-form { height: 36px; width: 200px; flex: 0 0 200px; display: flex; align-items: center; padding: 0 3px 0 10px; gap: 4px; }
   .cozy-chat-input { flex: 1; width: 100%; height: 27px; border: 0; background: transparent; font-size: 11px; }
   .cozy-chat-input::placeholder { color: #b99578; }
   .cozy-send { width: 29px; height: 29px; flex: 0 0 29px; border: 1px solid #ffd27d; border-radius: 50%; background: #ed941f; color: #35180f; cursor: pointer; }
   .cozy-mood-wrap { position: relative; min-width: 0; }
   .cozy-mood-button { height: 36px; padding: 0 7px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #fff0d5; cursor: pointer; font-size: 10px; white-space: nowrap; }
-  .cozy-mood-menu { position: absolute; z-index: 6; bottom: 42px; right: 0; width: 190px; max-height: 230px; overflow-y: auto; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; border: 2px solid #b96a35; border-radius: 10px; background: #3e1c12; box-shadow: 0 4px 12px #000; }
+  .cozy-mood-menu { position: fixed; z-index: 100; width: 190px; max-height: 230px; overflow-y: auto; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; border: 2px solid #b96a35; border-radius: 10px; background: #3e1c12; box-shadow: 0 4px 12px #000; }
   .cozy-mood-option { padding: 6px 5px; border: 1px solid #8f4a27; border-radius: 6px; background: #63301a; color: #ffebcf; cursor: pointer; font-size: 10px; text-align: left; }
   .cozy-reaction { height: 36px; width: 36px; flex: 0 0 36px; display: grid; place-items: center; padding: 0; color: #fff0d5; cursor: pointer; font-size: 18px; }
-  .cozy-build-control-dock { position: absolute; z-index: 5; left: 8px; bottom: 50px; max-width: calc(100vw - 16px); overflow-x: auto; }
+  .cozy-build-control-dock { position: absolute; z-index: 5; left: 8px; bottom: calc(var(--map-bottom) + 2px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .cozy-tasks-toggle { display: none; }
   .cozy-action-button:hover,.cozy-utility:hover,.cozy-reaction:hover,.cozy-top-icon:hover { filter: brightness(1.15); }
   @media (max-width: 900px) {
     .cozy-hud-root { --cozy-left: 178px; --cozy-right: 78px; }
-    .cozy-meters,.cozy-clock-segment,.cozy-weather { display: none; }
     .cozy-topbar { gap: 5px; }
     .cozy-left-rail { width: calc(var(--cozy-left) - 10px); }
     .cozy-right-rail { width: calc(var(--cozy-right) - 10px); }
-    .cozy-utility { font-size: 0; padding: 0 5px; }
-    .cozy-utility span { font-size: 16px; }
   }
   @media (max-width: 650px) {
-    .cozy-hud-root { --cozy-left: 0px; --cozy-right: 64px; --cozy-top: 54px; --cozy-bottom: 48px; }
-    .cozy-topbar { grid-template-columns: minmax(0,1fr) auto auto; }
-    .cozy-topbar .cozy-meters,.cozy-topbar .cozy-clock-segment,.cozy-topbar .cozy-weather { display: none; }
-    .cozy-topbar .cozy-room { display: none; }
-    .cozy-topbar .cozy-presence { display: none; }
+    .cozy-hud-root { --cozy-left: 0px; --cozy-right: 94px; --cozy-top: 70px; --cozy-bottom: 54px; }
+    .cozy-topbar > .cozy-tasks-toggle { order: -4; }
+    .cozy-topbar > .cozy-settings-slot { order: -3; }
+    .cozy-topbar > .cozy-save { order: -2; }
+    .cozy-topbar > .cozy-meters { order: -1; gap: 4px; padding: 0 5px; }
+    .cozy-meter-label { gap: 3px; }
+    .cozy-meter-part meter { width: 100%; min-width: 38px; }
     .cozy-left-rail { display: none; }
-    .cozy-right-rail { top: 56px; bottom: 50px; right: 4px; width: 58px; gap: 3px; }
+    .cozy-left-rail.cozy-mobile-open { display: flex; top: 8px; left: 8px; right: auto; bottom: calc(100% - var(--map-top) + 70px); width: min(230px, calc(100vw - 16px)); z-index: 5; }
+    .cozy-tasks-toggle { display: flex; }
+    .cozy-right-rail { width: 86px; gap: 3px; }
     .cozy-right-rail .action-hud-button { min-height: 34px; padding: 2px; font-size: 8px; }
     .cozy-right-rail .action-hud-icon { font-size: 16px; }
     .cozy-right-rail .action-tabs { gap: 3px; }
     .cozy-direction-pad button { width: 18px; height: 18px; }
-    .cozy-map-viewport { left: 6px; right: 62px; }
+    .cozy-map-viewport { left: 6px; right: calc(var(--cozy-right) + 8px); }
     .cozy-map-content { width: 100%; }
     .cozy-bottom-bar { gap: 3px; }
-    .cozy-bottom-bar .cozy-utility { width: 24px; flex: 0 0 24px; }
-    .cozy-bottom-bar .cozy-utility span { font-size: 16px; }
-    .cozy-chat-form { min-width: 50px; }
-    .cozy-mood-wrap { flex: 0 0 30px; }
+    .cozy-chat-form { width: 150px; flex-basis: 150px; }
+    .cozy-mood-wrap { flex: 0 0 auto; }
     .cozy-mood-button { padding: 0 3px; font-size: 9px; }
-    .cozy-mood-button strong { display: none; }
     .cozy-chat-input { font-size: 10px; }
-    .cozy-reaction { height: 32px; width: 24px; flex-basis: 24px; font-size: 16px; }
+    .cozy-reaction { height: 32px; width: 32px; flex-basis: 32px; font-size: 16px; }
+  }
+  @media (max-width: 650px) and (max-height: 500px) {
+    .cozy-left-rail.cozy-mobile-open { top: var(--map-top); bottom: var(--map-bottom); }
   }
 `;
 
 export function CozyGameHUD({
-  map, tasks, answers, questionOfTheDay, roomName, dayLabel, ajMeter, patriciaMeter, lucyMeter,
-  currentMood, moodOptions, settingsControl, actions, onTaskToggle, onTaskGo, onMoodChange, onReaction,
-  onChatSend, onSave, onOpenDaily, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
-  onMove, onAnswerSubmit, showTasks, showCall, showTheater, saveStatus, buildControls, presence, journal, callLabel,
+  map, tasks, answers, questionOfTheDay, roomName, dayLabel, meters,
+  currentMood, moodOptions, settingsControl, actions, onTaskToggle, onTaskGo, onTaskLoss, onMoodChange, onReaction,
+  onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
+  onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
   arrangeActive, storageOpen, theaterActive,
 }: CozyGameHUDProps) {
   const [answer, setAnswer] = useState('');
   const [chat, setChat] = useState('');
   const [moodOpen, setMoodOpen] = useState(false);
+  const [moodPosition, setMoodPosition] = useState({ bottom: 0, right: 0 });
   const [tasksOpen, setTasksOpen] = useState(true);
+  const [mobileTasksOpen, setMobileTasksOpen] = useState(false);
   const [clock, setClock] = useState(getWorldTimeState);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   const groupedTasks = useMemo(() => {
     const order: CozyTask['category'][] = ['JUST YOU', 'TOGETHER', 'LUCY'];
     return order.map((category) => ({ category, items: tasks.filter((task) => task.category === category) }))
@@ -227,6 +250,29 @@ export function CozyGameHUD({
   useEffect(() => {
     const timer = window.setInterval(() => setClock(getWorldTimeState()), 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const content = mapRef.current;
+    if (!root || !content) return;
+    const measure = () => {
+      const bounds = content.getBoundingClientRect();
+      const outer = root.getBoundingClientRect();
+      root.style.setProperty('--map-top', `${bounds.top - outer.top}px`);
+      root.style.setProperty('--map-bottom', `${outer.bottom - bounds.bottom}px`);
+      root.style.setProperty('--map-left', `${bounds.left - outer.left}px`);
+      root.style.setProperty('--map-right', `${outer.right - bounds.right}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    observer.observe(content);
+    window.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   }, []);
 
   const sendChat = (event: FormEvent) => {
@@ -251,35 +297,38 @@ export function CozyGameHUD({
   ];
 
   return (
-    <div className="cozy-hud-root">
+    <div ref={rootRef} className="cozy-hud-root">
       <style>{CSS}</style>
       <header className="cozy-topbar">
-        <div className="cozy-wood cozy-top-segment" style={{ flex: '1 1 260px' }}>
+        <div className="cozy-wood cozy-top-segment">
           <span aria-hidden="true">🏠</span>
           <span className="cozy-welcome">Welcome to our Cozy House - AJ &amp; Patricia&apos;s</span>
           <span className="cozy-room">{roomName}</span>
         </div>
         {presence}
         <div className="cozy-wood cozy-top-segment cozy-meters">
-          <span>METERS:</span><span className="cozy-meter-part">AJ <b>♥ {ajMeter}</b></span>
-          <span>|</span><span className="cozy-meter-part">PATRICIA <b>♥ {patriciaMeter}</b></span>
-          <span>|</span><span className="cozy-meter-part">LUCY 🐱 {lucyMeter}</span>
+          {([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const).map(([key, label]) => (
+            <label className="cozy-meter-part" key={key}>
+              <span className="cozy-meter-label"><span>{label}</span><b>{meters.earned[key]}/{meters.possible[key]}</b></span>
+              <meter min={0} max={meters.possible[key]} value={meters.earned[key]} aria-label={`${label} daily points`} />
+            </label>
+          ))}
         </div>
         <div className="cozy-wood cozy-top-segment cozy-clock-segment">
           <span>🕒</span><span className="cozy-clock"><b>{clock.dumagueteTime}</b><small>SYD {clock.sydneyTime} · DGT {clock.dumagueteTime}</small></span>
         </div>
         <span className="cozy-wood cozy-top-icon cozy-weather" title="Sunny">☀️</span>
-        <button className="cozy-wood cozy-top-icon" type="button" onClick={onOpenDaily} aria-label="Open daily tasks and journal">📅</button>
-        {settingsControl}
+        <button className="cozy-wood cozy-utility cozy-tasks-toggle" type="button" onClick={() => setMobileTasksOpen((open) => !open)} aria-expanded={mobileTasksOpen}>Tasks</button>
+        <div className="cozy-settings-slot">{settingsControl}</div>
         <button className="cozy-wood cozy-save" type="button" onClick={onSave}>▣ Save</button>
         {saveStatus && <span className="cozy-save-status" role="status">{saveStatus}</span>}
       </header>
 
       <main className="cozy-map-viewport" aria-label="Playable house map">
-        <div className="cozy-map-content">{map}</div>
+        <div ref={mapRef} className="cozy-map-content">{map}</div>
       </main>
 
-      {showTasks && <aside className="cozy-left-rail" aria-label="Daily tasks and question">
+      <aside className={`cozy-left-rail ${mobileTasksOpen ? 'cozy-mobile-open' : ''}`} aria-label="Daily tasks and question">
         <section className="cozy-tasks-card">
           <div className="cozy-card-heading">
             <span>Daily Tasks · {dayLabel}</span>
@@ -297,7 +346,10 @@ export function CozyGameHUD({
                   <span className="cozy-task-title">{task.title}</span>
                   {task.note && <span className="cozy-task-note">{task.note}</span>}
                 </span>
-                <button type="button" className="cozy-task-go" onClick={() => onTaskGo(task.id)}>Go</button>
+                <span className="cozy-task-buttons">
+                  <button type="button" className="cozy-task-go" onClick={() => onTaskGo(task.id)}>Go</button>
+                  {task.game && !task.done && <button type="button" className="cozy-task-go" onClick={() => onTaskLoss(task.id)}>I lost</button>}
+                </span>
               </div>)}
             </div>)}
           </div>}
@@ -314,8 +366,9 @@ export function CozyGameHUD({
               <strong>{item.author}:</strong> {item.answer}<time>{item.createdAt}</time>
             </article>
           )}</div>
+          <div className="cozy-journal-extras">{journalExtras}</div>
         </section>
-      </aside>}
+      </aside>
 
       <aside className="cozy-right-rail" aria-label="Game actions">
         {actions}
@@ -336,7 +389,6 @@ export function CozyGameHUD({
         </div>
       </aside>
 
-      {journal}
       {buildControls && <div className="cozy-build-control-dock">{buildControls}</div>}
       <footer className="cozy-bottom-bar">
         <button className={`cozy-wood cozy-utility ${storageOpen ? 'cozy-storage-open' : ''}`} type="button" onClick={onOpenStorage} aria-pressed={storageOpen}><span>📦</span>Storage</button>
@@ -346,14 +398,18 @@ export function CozyGameHUD({
           <button className="cozy-send" type="submit" aria-label="Send chat">➤</button>
         </form>
         <div className="cozy-mood-wrap">
-          <button className="cozy-wood cozy-mood-button" type="button" onClick={() => setMoodOpen((open) => !open)} aria-expanded={moodOpen}>
+          <button className="cozy-wood cozy-mood-button" type="button" onClick={(event) => {
+            const bounds = event.currentTarget.getBoundingClientRect();
+            setMoodPosition({ bottom: window.innerHeight - bounds.top + 6, right: Math.max(8, window.innerWidth - bounds.right) });
+            setMoodOpen((open) => !open);
+          }} aria-expanded={moodOpen}>
             <span>{currentMood.emoji}</span><strong>{currentMood.label}</strong><span>⌄</span>
           </button>
-          {moodOpen && <div className="cozy-mood-menu">{moodOptions.map((mood) =>
+          {moodOpen && createPortal(<div className="cozy-mood-menu" style={moodPosition}>{moodOptions.map((mood) =>
             <button className="cozy-mood-option" key={mood.label} type="button" onClick={() => { onMoodChange(mood); setMoodOpen(false); }}>
               {mood.emoji} {mood.label}
             </button>,
-          )}</div>}
+          )}</div>, document.body)}
         </div>
         {REACTIONS.map((emoji) =>
           <button className="cozy-wood cozy-reaction" key={emoji} type="button" onClick={() => onReaction(emoji)} aria-label={`Send ${emoji} reaction`}>{emoji}</button>,

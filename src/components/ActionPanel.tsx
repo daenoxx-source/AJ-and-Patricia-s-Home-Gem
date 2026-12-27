@@ -60,12 +60,10 @@ export function ActionPanel({
   const label = (kind: string) =>
     kind === 'gait' ? `Gait: ${gait}` : kind === 'floor' ? 'Sit floor' : LABELS[kind] ?? kind;
 
-  const tabs: [Tab | 'map' | 'look' | 'cupboard', string, string][] = [
+  const tabs: [Tab | 'map', string, string][] = [
     ['here', "I'm Here", '🏠'],
     ['emotes', 'Feelings', '😊'],
     ['move', 'Wander', '🐾'],
-    ['look', 'Look Around', '🔭'],
-    ['cupboard', 'Cupboard', '🗄️'],
     ['map', 'Map', '🗺️'],
   ];
 
@@ -105,8 +103,6 @@ export function ActionPanel({
             onClick={(e) => {
               e.currentTarget.blur();
               if (id === 'map') return onAction('map');
-              if (id === 'cupboard') return onAction('cupboard');
-              if (id === 'look') { setTab('here'); return; }
               if (id === 'emotes') {
                 onReactions();
                 setTab(null);

@@ -100,3 +100,16 @@ export function meters(s: DailyState): Meters {
   }
   return m;
 }
+
+/** Points earned and available on one shared calendar day. */
+export function dailyMeters(s: DailyState, day: number): { earned: Meters; possible: Meters } {
+  const prefix = `${day}|`;
+  const done = Object.fromEntries(Object.entries(s.done).filter(([key]) => key.startsWith(prefix)));
+  const complete: DailyState = { ...s, done: {} };
+  for (const slot of ['solo', 'c1', 'c2', 'lucy', 'qotd'] as const) {
+    for (const who of PEOPLE) {
+      complete.done[`${day}|${slot}|${who}`] = { v: slot === 'solo' ? 'win' : 'done', at: 0 };
+    }
+  }
+  return { earned: meters({ ...s, done }), possible: meters(complete) };
+}

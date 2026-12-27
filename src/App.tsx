@@ -13,8 +13,7 @@ import {
 } from 'lucide-react';
 import { CozyGameHUD } from './components/CozyGameHUD';
 import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
-import { DailyPanel } from './components/DailyPanel';
-import { createDaily, DailyState, dayNumber, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -137,7 +136,6 @@ export default function App() {
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
   const [calendarDate, setCalendarDate] = useState(todayKey);
-  const [showDaily, setShowDaily] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const dailyRef = useRef(daily);
   dailyRef.current = daily;
@@ -155,7 +153,7 @@ export default function App() {
   const [buildMode, setBuildMode] = useState(false);
   const [selectedBuildItem, setSelectedBuildItem] = useState<FurnitureItem | null>(null);
   const [snapMode, setSnapMode] = useState<SnapMode>('fine');
-  const [showGrid, setShowGrid] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
   const [showStorage, setShowStorage] = useState(false);
   const [storageSearch, setStorageSearch] = useState('');
   const [storageMode, setStorageMode] = useState<'add' | 'swap'>('add');
@@ -1385,7 +1383,6 @@ export default function App() {
 
   const currentQuote =
     bookQuoteIndex !== null ? CLASSIC_BOOK_QUOTES[bookQuoteIndex] : null;
-  const totals = meters(daily);
   const actionContext = canUseGamesAndCalls
     ? context
     : {
@@ -1417,6 +1414,7 @@ export default function App() {
       category: task.category,
       done: done !== null,
       note,
+      game: task.slot === 'solo' && task.taskId.startsWith('SM'),
     };
   });
   const cozyAnswers: CozyAnswer[] = PEOPLE.flatMap((person) => {
@@ -1430,6 +1428,13 @@ export default function App() {
         }]
       : [];
   });
+  const answerHistory = Object.entries(daily.done)
+    .filter(([key, entry]) => /^\d+\|qotd\|(aj|pat)$/.test(key) && entry.v)
+    .map(([key, entry]) => {
+      const [day, , person] = key.split('|');
+      return { key, day: Number(day), author: person === 'aj' ? 'AJ' : 'Patricia', answer: entry.v };
+    })
+    .sort((a, b) => b.day - a.day || a.author.localeCompare(b.author));
   const currentMoodKey = selectedMood === 'auto' ? 'happy' : selectedMood;
   const currentMood = {
     emoji: MOOD_LABELS[currentMoodKey].emoji,
@@ -1472,7 +1477,7 @@ export default function App() {
   ));
 
   return (
-    <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showDaily && !showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
+    <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
       style={{ '--hud-top': '62px', '--hud-bottom': '54px' } as React.CSSProperties}>
       <CozyGameHUD
         map={
@@ -1488,9 +1493,7 @@ export default function App() {
         questionOfTheDay={QUESTIONS[todayPlan.question]}
         roomName={offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
         dayLabel={`Day ${activeDay}`}
-        ajMeter={totals.aj}
-        patriciaMeter={totals.pat}
-        lucyMeter={totals.lucy}
+        meters={dailyMeters(daily, activeDay)}
         currentMood={currentMood}
         moodOptions={[
           { label: 'Auto', emoji: '✨' },
@@ -1511,16 +1514,22 @@ export default function App() {
           />
         }
         actions={<ActionPanel context={actionContext} gait={gait} onAction={act} onReactions={() => setShowReactions(true)} />}
-        journal={showDaily ? (
-          <DailyPanel
-            daily={daily}
-            who={who}
-            onMark={(day, slot, value) => markTaskRef.current(day, slot, value)}
-            onGo={goToTask}
-            onStart={(start) => shareDaily({ ...daily, start, startAt: Date.now() })}
-            onClose={() => setShowDaily(false)}
-          />
-        ) : null}
+        journalExtras={<>
+          <label>
+            Day 1 (Thursday){' '}
+            <input type="date" value={daily.start} max={calendarDate} onChange={(event) => {
+              if (event.target.value) shareDaily({ ...dailyRef.current, start: lastThursday(event.target.value), startAt: Date.now() });
+            }} />
+          </label>
+          <details>
+            <summary>Answer history</summary>
+            <div className="cozy-journal-history">
+              {answerHistory.length === 0 ? <p>No saved answers yet.</p> : answerHistory.map((item) => (
+                <p key={item.key}><strong>Day {item.day} · {item.author}:</strong> {item.answer}</p>
+              ))}
+            </div>
+          </details>
+        </>}
         onTaskToggle={(taskId, done) => {
           const task = tasksById.get(taskId);
           if (task) markTaskRef.current(activeDay, task.slot, done ? 'done' : null);
@@ -1528,6 +1537,10 @@ export default function App() {
         onTaskGo={(taskId) => {
           const task = tasksById.get(taskId);
           if (task) goToTask(task.taskId, activeDay, task.slot);
+        }}
+        onTaskLoss={(taskId) => {
+          const task = tasksById.get(taskId);
+          if (task?.slot === 'solo' && task.taskId.startsWith('SM')) markTaskRef.current(activeDay, task.slot, 'loss');
         }}
         onMoodChange={(mood) => {
           if (mood.label === 'Auto') {
@@ -1540,7 +1553,6 @@ export default function App() {
         onReaction={sendReaction}
         onChatSend={sendChat}
         onSave={handleSaveProgress}
-        onOpenDaily={() => setShowDaily(true)}
         onOpenStorage={() => {
           setBuildMode(true);
           setShowStorage((open) => !open);
@@ -1555,7 +1567,6 @@ export default function App() {
         onOpenTheater={() => setShowTheater((open) => !open)}
         onMove={(dx, dy, active) => sceneRef.current?.setPad(active ? dx : 0, active ? dy : 0)}
         onAnswerSubmit={(answer) => markTaskRef.current(activeDay, 'qotd', answer)}
-        showTasks={!showDaily}
         showCall={canUseGamesAndCalls}
         showTheater={canUseGamesAndCalls}
         saveStatus={progressStatus}
