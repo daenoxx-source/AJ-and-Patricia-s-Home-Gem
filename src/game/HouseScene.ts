@@ -790,8 +790,8 @@ export class HouseScene extends Phaser.Scene {
 
       // Bright rising/midday sun with warm rays
       const sunProgress = Phaser.Math.Clamp((phHour - 6) / 12, 0, 1);
-      const sunX = 1350 - Math.sin(sunProgress * Math.PI) * 55;
-      const sunY = 14 - Math.sin(sunProgress * Math.PI) * 48;
+      const sunX = 1380 - Math.sin(sunProgress * Math.PI) * 20;
+      const sunY = 54 - Math.sin(sunProgress * Math.PI) * 12;
       const pulse = 1 + Math.sin(now / 700) * 0.08;
       sky.fillStyle(0xffe99a, 0.2).fillCircle(sunX, sunY, 34 * pulse);
       sky.fillStyle(0xffde6a, 0.35).fillCircle(sunX, sunY, 24 * pulse);
