@@ -79,6 +79,15 @@ function isAjOrPatriciaName(name: string | undefined): boolean {
   return normalized === 'aj' || normalized === 'patricia';
 }
 
+function describeCloudError(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+    const code = 'code' in error && typeof error.code === 'string' ? ` (${error.code})` : '';
+    return `${error.message}${code}`;
+  }
+  return String(error);
+}
+
 export default function App() {
   const [inHouse, setInHouse] = useState(false);
   const [showWardrobe, setShowWardrobe] = useState(false);
@@ -843,7 +852,7 @@ export default function App() {
       onRemoteError: (error) => {
         console.warn('Cloud progress save failed; progress was saved locally.', error);
         if (readyPlayerCodeRef.current === progress.code) {
-          showProgressStatus('Saved on this device; waiting to sync to cloud');
+          showProgressStatus(`Cloud sync error: ${describeCloudError(error)}`);
         }
       },
       onRemoteSynced: (result) => syncResultRef.current(progress.code, result, true),
@@ -915,9 +924,7 @@ export default function App() {
       (error) => {
         console.warn('Cloud progress synchronization failed.', error);
         if (readyPlayerCodeRef.current === code) {
-          showProgressStatus(hasPendingProgress(code)
-            ? 'Saved on this device; waiting to sync to cloud'
-            : 'Cloud unavailable; retrying');
+          showProgressStatus(`Cloud sync error: ${describeCloudError(error)}`);
         }
       },
     );
@@ -1009,11 +1016,15 @@ export default function App() {
     showProgressStatus('Loading…');
     let loaded: PlayerProgress | null;
     let loadedLocally = false;
+    let cloudLoadError = '';
     try {
-      loaded = await loadProgress(code, () => { loadedLocally = true; });
-    } catch {
+      loaded = await loadProgress(code, (error) => {
+        loadedLocally = true;
+        cloudLoadError = describeCloudError(error);
+      });
+    } catch (error) {
       if (requestId === progressLoadRequestRef.current) {
-        showProgressStatus('Could not load progress. Try again.');
+        showProgressStatus(`Cloud load error: ${describeCloudError(error)}`);
       }
       return;
     }
@@ -1068,7 +1079,7 @@ export default function App() {
     readyPlayerCodeRef.current = code;
     setReadyPlayerCode(code);
     showProgressStatus(loadedLocally
-      ? 'Loaded on this device; waiting to sync to cloud'
+      ? `Loaded locally; cloud error: ${cloudLoadError}`
       : !isSupabaseConfigured ? 'Loaded on this device; cloud is not configured'
       : loaded ? `Loaded (${home.stats.timesPetted} pets, ${home.stats.timesFed} feeds)` : 'New home',
     loadedLocally || !isSupabaseConfigured ? undefined : 4000);

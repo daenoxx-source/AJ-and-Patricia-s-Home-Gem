@@ -403,10 +403,10 @@ export const Lobby: React.FC<LobbyProps> = ({
           <div className="space-y-1.5 pt-2 border-t border-amber-300/15">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-mono text-amber-300/90">Personal Home Code (Saves Progress)</span>
-              {progressStatus && (
-                <span role="status" className="text-[10px] font-mono text-emerald-300">{progressStatus}</span>
-              )}
             </div>
+            {progressStatus && (
+              <p role="status" className="text-[10px] font-mono text-emerald-300 break-words">{progressStatus}</p>
+            )}
             <p className="text-[10px] font-mono text-amber-200/70">
               Share both the home code and room code to play in the same house.
             </p>
