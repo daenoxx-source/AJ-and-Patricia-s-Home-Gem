@@ -58,3 +58,18 @@ test('action rail omits duplicate look and storage buttons', () => {
   assert.match(html, />Map</);
   assert.doesNotMatch(html, /Look Around|Cupboard/);
 });
+
+test('action buttons remain available when an action menu is open', () => {
+  const html = renderToStaticMarkup(<ActionPanel
+    context={{ near: [], room: [], busy: false, partner: false }}
+    gait="walk"
+    activeTab="move"
+    onActiveTabChange={() => {}}
+    onAction={() => {}}
+    onReactions={() => {}}
+  />);
+  assert.match(html, /I&#x27;m Here/);
+  assert.match(html, /Feelings/);
+  assert.match(html, /aria-expanded="true"[^>]*>.*Wander/);
+  assert.match(html, />Map</);
+});

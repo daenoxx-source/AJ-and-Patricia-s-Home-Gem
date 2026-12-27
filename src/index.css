@@ -203,7 +203,7 @@ body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.action-flyout { width: 100%; max-height: 100%; }
+.action-flyout { max-height: 100%; }
 .action-flyout > * { flex-shrink: 0; }
 .daily-panel-header h2 { font-size: 12px; }
 .action-tabs { width: 100%; }

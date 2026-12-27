@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ACTIVITIES } from '../game/interactions';
 import type { Context } from '../game/HouseScene';
 
@@ -43,6 +44,8 @@ export function ActionPanel({
   onActiveTabChange?: (tab: Tab | null) => void;
 }) {
   const [internalTab, setInternalTab] = useState<Tab | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pickerContainer, setPickerContainer] = useState<HTMLElement | null>(null);
   const controlled = activeTab !== undefined;
   const tab = controlled ? activeTab : internalTab;
   const setTab = (nextTab: Tab | null) => {
@@ -50,6 +53,22 @@ export function ActionPanel({
     else setInternalTab(nextTab);
   };
   const shown: Tab | null = tab === 'us' && !context.partner ? null : tab;
+
+  useEffect(() => {
+    setPickerContainer(panelRef.current?.closest('.cozy-hud-root')?.parentElement ?? document.body);
+  }, []);
+
+  useEffect(() => {
+    if (!shown) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('[data-action-panel], [data-action-picker]')) {
+        if (controlled) onActiveTabChange?.(null);
+        else setInternalTab(null);
+      }
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [shown, controlled, onActiveTabChange]);
 
   const items: Record<Tab, string[]> = {
     here: [...new Set([...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.near, ...context.room, ...(context.partner ? TOGETHER : []), ...EMOTES])],
@@ -66,12 +85,11 @@ export function ActionPanel({
     ['move', 'Wander', '🐾'],
     ['map', 'Map', '🗺️'],
   ];
-
   return (
-    <div className="action-panel"
+    <div ref={panelRef} data-action-panel className="action-panel"
       onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
-      {shown && (
-        <div key={shown} className="action-flyout flex flex-col gap-1 overflow-y-auto overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30">
+      {shown && pickerContainer && createPortal(
+        <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30" aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown} actions`}>
           <button type="button" className={chip} onClick={() => setTab(null)}>← Back</button>
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>
@@ -91,18 +109,22 @@ export function ActionPanel({
               {label(kind)}
             </button>
           ))}
-        </div>
+        </div>,
+        pickerContainer,
       )}
-      {!shown && <div className="action-tabs flex flex-col gap-1.5">
+      <div className="action-tabs flex flex-col gap-1.5">
         {tabs.map(([id, name, icon]) => (
           <button
             key={id}
             type="button"
-            aria-pressed={shown === id}
+            aria-expanded={id === 'here' || id === 'move' ? shown === id : undefined}
             className={`${chip} action-hud-button ${shown === id ? '!bg-amber-500 !text-[#1e1b18] font-bold' : ''}`}
             onClick={(e) => {
               e.currentTarget.blur();
-              if (id === 'map') return onAction('map');
+              if (id === 'map') {
+                setTab(null);
+                return onAction('map');
+              }
               if (id === 'emotes') {
                 onReactions();
                 setTab(null);
@@ -115,7 +137,7 @@ export function ActionPanel({
             <span>{name}</span>
           </button>
         ))}
-      </div>}
+      </div>
     </div>
   );
 }
