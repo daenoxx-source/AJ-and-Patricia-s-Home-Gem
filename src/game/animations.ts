@@ -18,6 +18,25 @@ export function sleepZSize(progress: number): number {
   return 3 + Math.round((1 - progress) * 6);
 }
 
+export function telescopePose(
+  target: { x: number; y: number }, width: number, height: number, progress: number,
+) {
+  const direction = target.x < 0 ? -1 : 1;
+  const angle = direction * 28;
+  const radians = angle * Math.PI / 180;
+  const eyeX = direction * width * 0.1;
+  const eyeY = -height * 0.76;
+  let dx = target.x - (eyeX * Math.cos(radians) - eyeY * Math.sin(radians));
+  let dy = target.y - (eyeX * Math.sin(radians) + eyeY * Math.cos(radians)) - 10;
+  const distance = Math.hypot(dx, dy);
+  if (distance > 48) {
+    dx *= 48 / distance;
+    dy *= 48 / distance;
+  }
+  const settle = Math.max(0, Math.min(1, progress));
+  return { x: dx * settle, y: 10 + dy * settle, angle: angle * settle };
+}
+
 /**
  * Draws pixel props and particles in units relative to the current avatar size.
  */
@@ -280,9 +299,14 @@ export function animate(
       break;
     }
     case 'stargaze': {
-      body.setAngle((dirX || 1) * 28 * settle);
-      body.x = (dirX || 1) * 4 * scaleX * settle;
-      body.y = 10 + 3 * scaleY * settle;
+      if (furnitureTarget) {
+        const pose = telescopePose(furnitureTarget, body.displayWidth, body.displayHeight, settle);
+        body.setPosition(pose.x, pose.y).setAngle(pose.angle);
+      } else {
+        body.setAngle((dirX || 1) * 28 * settle);
+        body.x = (dirX || 1) * 4 * scaleX * settle;
+        body.y = 10 + 3 * scaleY * settle;
+      }
       break;
     }
     case 'mirror': {

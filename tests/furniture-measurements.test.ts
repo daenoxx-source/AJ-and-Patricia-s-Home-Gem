@@ -15,7 +15,7 @@ const entries: Record<string, {
   sourceWidth: number;
   sourceHeight: number;
   visibleBounds: Rect;
-  surfaces: { kind: string; bounds: Rect }[];
+  surfaces: { kind: string; bounds: Rect; inferred?: boolean }[];
   projectedCollision: Rect[];
 }> = measurements;
 
@@ -56,7 +56,10 @@ test('cushions, mattress, swing and walkable decorations have distinct estimated
   assert.deepEqual(entries.v6_living_16_deck_swing, entries.storage_deck_swing);
   assert.equal(entries.storage_rug.projectedCollision.length, 0);
   assert.equal(entries.storage_hanging_plant.projectedCollision.length, 0);
-  assert.equal(entries.storage_sofa_pink_back.surfaces.length, 0);
+  for (const id of ['storage_sofa_pink_back', 'storage_sofa_red_back', 'dir_sofa_pink_back',
+    'dir_sofa_red_back', 'dir_armchair_back', 'dir_armchair_leather_back', 'dir_chair_back', 'dir_bed_back']) {
+    assert.equal(entries[id].surfaces[0].inferred, true, id);
+  }
 });
 
 test('measured collision regions follow furniture movement, scaling and directional art', () => {

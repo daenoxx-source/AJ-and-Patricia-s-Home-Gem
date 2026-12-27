@@ -5,7 +5,7 @@ import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { eightViewIndex } from '../src/game/avatarViews';
 import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, selectionOptionsForAction, Spot, spotsFor } from '../src/game/interactions';
-import { furnitureGeometry, seatSurfacePosition } from '../src/game/spatial';
+import { furnitureGeometry, furnitureSurfaceInferred, seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
 const item = (id: string): FurnitureItem => {
@@ -228,4 +228,27 @@ test('single seats and side-view sofas use their artwork rather than grid coordi
   const last = seatSurfacePosition(sofa, sideArt, 2, 3, 'right');
   assert.equal(first.x, last.x);
   assert.ok(first.y < last.y);
+});
+
+test('rear sofa slots use the inferred cushion and mirror with the artwork', () => {
+  const sofa = { ...item('v6_living_0_'), rotation: 180 };
+  const art = { x: 200, y: 100, width: 120, height: 80, angle: 0, flipX: false, directional: true };
+  assert.equal(furnitureSurfaceInferred(sofa, ['cushion']), true);
+  const first = seatSurfacePosition(sofa, art, 0, 3, 'up');
+  const last = seatSurfacePosition(sofa, art, 2, 3, 'up');
+  assert.ok(first.x < last.x && first.y === last.y);
+  const mirrored = seatSurfacePosition(sofa, { ...art, flipX: true }, 0, 3, 'up');
+  assert.ok(Math.abs(mirrored.x - (2 * art.x - first.x)) < 1e-8);
+  assert.equal(mirrored.y, first.y);
+});
+
+test('storage rear sofas also use an inferred cushion', () => {
+  for (const spriteKey of ['storage_sofa_pink_back', 'storage_sofa_red_back']) {
+    const sofa = { ...item('v6_living_0_'), spriteKey };
+    const art = { x: 200, y: 100, width: 120, height: 80, angle: 0, flipX: false, directional: false };
+    assert.equal(furnitureSurfaceInferred(sofa, ['cushion']), true);
+    const first = seatSurfacePosition(sofa, art, 0, 3, 'up');
+    const last = seatSurfacePosition(sofa, art, 2, 3, 'up');
+    assert.ok(first.x < last.x && first.y === last.y);
+  }
 });

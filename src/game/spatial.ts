@@ -38,7 +38,7 @@ interface FurnitureMeasurement {
   src: string;
   sourceWidth: number;
   sourceHeight: number;
-  surfaces: { kind: string; bounds: ArtworkRect; rise?: number }[];
+  surfaces: { kind: string; bounds: ArtworkRect; rise?: number; inferred?: boolean }[];
   projectedCollision: ArtworkRect[];
 }
 
@@ -156,6 +156,11 @@ export function furnitureSurfacePosition(f: FurnitureItem, kind: string): { x: n
   const point = artworkPoint(measured.art, (bounds.x + bounds.width / 2) / measured.measurement.sourceWidth,
     (bounds.y + bounds.height / 2) / measured.measurement.sourceHeight);
   return { x: point.x / WORLD_TILE_SIZE - 0.5, y: point.y / WORLD_TILE_SIZE - 0.5 };
+}
+
+export function furnitureSurfaceInferred(f: FurnitureItem, kinds: string[]): boolean {
+  const measured = measuredArtwork(f);
+  return measured?.measurement.surfaces.some((surface) => kinds.includes(surface.kind) && surface.inferred) ?? false;
 }
 
 export interface InteractionAnchor {

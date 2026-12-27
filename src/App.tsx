@@ -566,6 +566,10 @@ export default function App() {
 
       scene.setCallbacks({
         onSelectFurniture: (item) => {
+          if (item.item_type === 'wardrobe') {
+            scene.doAction('dress', item.id);
+            return;
+          }
           if (item.item_type === 'telescope') {
             scene.doAction('stargaze', item.id);
             return;

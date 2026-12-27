@@ -22,7 +22,7 @@ import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront,
 import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
-import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, seatSurfacePosition } from './spatial';
+import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
 import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
@@ -1125,12 +1125,14 @@ export class HouseScene extends Phaser.Scene {
       this.time.delayedCall(400, () => {
         if (this.localAction === 'stargaze' && this.actionRevision === revision) {
           const item = this.furniture.find((f) => f.id === spot.split(/[#@]/)[0]);
-          const art = item && this.furnitureContainers.get(item.id)?.getByName('art');
+          const container = item && this.furnitureContainers.get(item.id);
+          const art = container?.getByName('art');
           let origin: { x: number; y: number } | undefined;
-          if (item && art instanceof Phaser.GameObjects.Image) {
-            const facing = (((item.rotation % 360) + 360) % 360);
-            const pointsRight = (facing < 45 || facing >= 225) !== !!item.flipX;
-            const world = art.getWorldTransformMatrix().transformPoint((pointsRight ? 0.35 : -0.35) * art.width, -0.32 * art.height);
+          if (item && container && art instanceof Phaser.GameObjects.Image) {
+            const objective = artworkSurfaceBounds(item, this.artworkGeometry(container, art), 'objective');
+            const world = objective
+              ? { x: objective.x + objective.width / 2, y: objective.y + objective.height / 2 }
+              : { x: container.x + art.x, y: container.y + art.y };
             const cam = this.cameras.main;
             const screen = { x: cam.x + (world.x - cam.worldView.x) * cam.zoom, y: cam.y + (world.y - cam.worldView.y) * cam.zoom };
             const bounds = this.game.canvas.getBoundingClientRect();
@@ -1790,7 +1792,7 @@ export class HouseScene extends Phaser.Scene {
       if (action === 'lie') {
         const bedId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
         const bed = this.furniture.find((f) => f.id === bedId && f.item_type === 'bed');
-        const bedDepth = bed ? (getCustomSpriteSpec(bed)?.depth ?? 16) : 16;
+        const bedDepth = bed ? (this.furnitureContainers.get(bed.id)?.depth ?? getCustomSpriteSpec(bed)?.depth ?? 16) : 16;
         targetDepth = bedDepth + 0.3;
       } else if (['toilet', 'bathe', 'shower', 'relax'].includes(action)) {
         const type = action === 'toilet' ? 'toilet' : 'bathtub';
@@ -1832,6 +1834,10 @@ export class HouseScene extends Phaser.Scene {
       } else {
         targetDepth = 12 + y;
       }
+    }
+    if (seat && furnitureSurfaceInferred(seat, ['seat', 'cushion'])) {
+      const depth = this.furnitureContainers.get(seat.id)?.depth;
+      if (depth !== undefined) targetDepth = Math.min(targetDepth, depth - 0.1);
     }
     c.setDepth(targetDepth);
 
@@ -2089,7 +2095,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private actionSurfaceOffset(c: Phaser.GameObjects.Container, action: PlayerAction) {
-    const kind = action === 'sweep' ? 'floor' : action === 'water' ? 'watering'
+    const kind = action === 'sweep' ? 'floor' : action === 'water' ? 'watering' : action === 'stargaze' ? 'eyepiece'
       : action === 'write' || action === 'tidy' ? 'top' : undefined;
     if (!kind) return undefined;
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
@@ -2097,8 +2103,11 @@ export class HouseScene extends Phaser.Scene {
     const container = id ? this.furnitureContainers.get(id) : undefined;
     const art = container?.getByName('art');
     if (!item || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
-    const point = artworkSurfaceClosestPoint(item, this.artworkGeometry(container, art), kind, { x: c.x, y: c.y });
-    if (!point || Math.hypot(point.x - c.x, point.y - c.y) > 48) return undefined;
+    const geometry = this.artworkGeometry(container, art);
+    const bounds = kind === 'eyepiece' ? artworkSurfaceBounds(item, geometry, kind) : undefined;
+    const point = bounds ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
+      : artworkSurfaceClosestPoint(item, geometry, kind, { x: c.x, y: c.y });
+    if (!point || Math.hypot(point.x - c.x, point.y - c.y) > (kind === 'eyepiece' ? 96 : 48)) return undefined;
     return { x: point.x - c.x, y: point.y - c.y };
   }
 

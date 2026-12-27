@@ -11,7 +11,8 @@ export function WardrobeModal({ who, outfit, onChange, onClose }: {
   const plain = `${button} border-amber-400/30 text-amber-100`;
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={onClose}>
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 p-3" onClick={onClose}
+      onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
       <div role="dialog" aria-label="Wardrobe" onClick={(e) => e.stopPropagation()}
         className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-amber-400/40 bg-[#1e1b18] p-4 text-amber-100">
         <div className="flex items-center justify-between">

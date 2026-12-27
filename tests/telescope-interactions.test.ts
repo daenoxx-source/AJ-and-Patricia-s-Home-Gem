@@ -5,6 +5,8 @@ import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
 import { getDirectionalOverride } from '../src/data/directionalSprites';
 import { nextTelescopeIndex, TELESCOPE_VIEWS } from '../src/components/TelescopeView';
+import { telescopePose } from '../src/game/animations';
+import { furnitureSurfacePosition } from '../src/game/spatial';
 
 test('telescope navigation loops in both directions', () => {
   const count = TELESCOPE_VIEWS.length;
@@ -53,4 +55,38 @@ test('the telescope uses its matching eyepiece side when rotated or flipped', ()
       ? spot.x < item.grid_x : spot.x > item.grid_x));
     if (rotation !== 0) assert.ok(getDirectionalOverride('storage_telescope', rotation));
   }
+});
+
+test('eyepiece and objective follow each directional view, movement, and horizontal flip', () => {
+  const telescope = DEFAULT_FURNITURE.find((item) => item.item_type === 'telescope')!;
+  for (const rotation of [0, 90, 180, 270]) {
+    const item = { ...telescope, rotation };
+    const eye = furnitureSurfacePosition(item, 'eyepiece');
+    const lens = furnitureSurfacePosition(item, 'objective');
+    assert.ok(eye && lens);
+    const expectedLeft = rotation === 0 || rotation === 270;
+    assert.equal(eye.x < lens.x, expectedLeft);
+    const flippedEye = furnitureSurfacePosition({ ...item, flipX: true }, 'eyepiece');
+    const flippedLens = furnitureSurfacePosition({ ...item, flipX: true }, 'objective');
+    assert.ok(flippedEye && flippedLens);
+    assert.equal(flippedEye.x < flippedLens.x, !expectedLeft);
+    const moved = furnitureSurfacePosition({ ...item, grid_x: item.grid_x + 2, grid_y: item.grid_y + 1 }, 'eyepiece');
+    assert.ok(moved && Math.abs(moved.x - eye.x - 2) < 1e-8 && Math.abs(moved.y - eye.y - 1) < 1e-8);
+  }
+});
+
+test('telescope pose aligns the avatar eye with a reachable eyepiece', () => {
+  for (const x of [-30, 30]) {
+    const target = { x, y: -10 };
+    const pose = telescopePose(target, 40, 60, 1);
+    const radians = pose.angle * Math.PI / 180;
+    const eyeX = Math.sign(x) * 4;
+    const eyeY = -60 * 0.76;
+    assert.ok(Math.abs(pose.x + eyeX * Math.cos(radians) - eyeY * Math.sin(radians) - target.x) < 1e-8);
+    assert.ok(Math.abs(pose.y + eyeX * Math.sin(radians) + eyeY * Math.cos(radians) - target.y) < 1e-8);
+    assert.ok(Math.sign(pose.angle) === Math.sign(x));
+  }
+  assert.deepEqual(telescopePose({ x: 30, y: -10 }, 40, 60, 0), { x: 0, y: 10, angle: 0 });
+  const distant = telescopePose({ x: 200, y: 200 }, 40, 60, 1);
+  assert.ok(Math.hypot(distant.x, distant.y - 10) <= 48 + 1e-8);
 });

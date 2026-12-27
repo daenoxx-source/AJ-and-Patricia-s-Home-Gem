@@ -57,7 +57,8 @@ export function ActionPanel({
   ];
 
   return (
-    <div className="ui-scale action-panel absolute top-16 right-3 z-30 flex items-start gap-1.5">
+    <div className="ui-scale action-panel absolute top-16 right-3 z-30 flex items-start gap-1.5"
+      onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
       {shown && (
         <div key={shown} className="action-flyout flex flex-col gap-1 w-[132px] overflow-y-auto overscroll-contain p-1.5 rounded-2xl bg-[#1e1b18]/80 border border-amber-400/30">
           {items[shown].length === 0 && (
@@ -103,14 +104,17 @@ export function ActionPanel({
 
 /** the few things within reach, floating tightly beside the character */
 export function ActionBubble({ context, onAction }: { context: Context; onAction: (kind: string) => void }) {
+  const wardrobe = context.near.includes('dress') ? ['dress'] : [];
   const near = context.busy
-    ? [context.fridge ? 'close_fridge' : 'getup', ...(context.dining ? ['eat', 'sip'] : [])]
-    : [...context.near, ...(context.close ? ['hug', 'wave'] : [])];
+    ? [context.fridge ? 'close_fridge' : 'getup', ...wardrobe, ...(context.dining ? ['eat', 'sip'] : [])]
+    : [...wardrobe, ...context.near.filter((kind) => kind !== 'dress'), ...(context.close ? ['hug', 'wave'] : [])];
   const visible = near.slice(0, context.dining ? 3 : 2);
   return (
     <div
       id="action-bubble"
       className="absolute z-20 flex flex-col gap-0.5 w-fit max-w-[116px] p-0.5 rounded-lg border-[1.5px] border-[#2a1810] bg-[#fff3d6]/95 shadow-md empty:hidden"
+      onMouseDown={(e) => e.stopPropagation()}
+      onMouseUp={(e) => e.stopPropagation()}
     >
       {visible.map((kind) => (
         <button
