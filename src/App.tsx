@@ -7,7 +7,6 @@ import {
   FlipHorizontal,
   Grid3X3,
   Hammer,
-  LogOut,
   MessageSquare,
   Package,
   RotateCcw,
@@ -37,7 +36,7 @@ import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defau
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
-import { currentEmotion, isEmotion, MOODS } from './game/personality';
+import { currentEmotion, isEmotion, MOOD_LABELS, MOODS } from './game/personality';
 import { ActionBubble, ActionPanel } from './components/ActionPanel';
 import { BookReader, Rect } from './components/BookReader';
 import {
@@ -190,7 +189,15 @@ export default function App() {
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
   const [gait, setGait] = useState('walk');
-  const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>('auto');
+  const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>(() => {
+    try {
+      const saved = localStorage.getItem('cozy-selected-mood');
+      return saved === 'auto' || (saved && isEmotion(saved)) ? saved : 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const [showReactions, setShowReactions] = useState(false);
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
@@ -476,6 +483,11 @@ export default function App() {
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (channelRef.current === channel && payload?.peerId !== myPeerId && payload?.text) {
           sceneRef.current?.setBubble(payload.text, payload.peerId);
+        }
+      })
+      .on('broadcast', { event: 'reaction' }, ({ payload }) => {
+        if (channelRef.current === channel && payload?.peerId !== myPeerId && payload?.emoji) {
+          sceneRef.current?.reaction(payload.emoji, payload.peerId);
         }
       })
       .on('broadcast', { event: 'furniture' }, ({ payload }) => {
@@ -826,6 +838,14 @@ export default function App() {
   useEffect(() => {
     if (sceneReady) sceneRef.current?.setMood(selectedMood === 'auto' ? undefined : selectedMood);
   }, [selectedMood, sceneReady]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cozy-selected-mood', selectedMood);
+    } catch {
+      // Keep the mood active for the session even if storage is unavailable.
+    }
+  }, [selectedMood]);
 
   useEffect(() => {
     sceneRef.current?.setAutonomyPaused(buildMode || showStorage || cinemaOpen || showTheater
@@ -1383,15 +1403,24 @@ export default function App() {
         </div>
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
           <HeaderWallClock />
-          <ViewSettings view={view} onChange={setView} />
           <button
             type="button"
             onClick={() => setShowDaily((open) => !open)}
             aria-expanded={showDaily}
-            className="p-2.5 rounded-xl bg-amber-500 text-[#1e1b18] text-xs font-mono font-bold"
+            className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 hover:bg-amber-900/60 text-xs"
+            title="Daily tasks and question"
           >
-            Today
+            📅
           </button>
+          <ViewSettings
+            view={view}
+            onChange={setView}
+            onExit={() => {
+              gamesOpenRef.current = false;
+              setGamesOpen(false);
+              setInHouse(false);
+            }}
+          />
           <button
             type="button"
             onClick={handleSaveProgress}
@@ -1400,18 +1429,6 @@ export default function App() {
           >
             <Save className="w-4 h-4" />
             <span className="text-xs font-mono">Save</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              gamesOpenRef.current = false;
-              setGamesOpen(false);
-              setInHouse(false);
-            }}
-            className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 hover:bg-amber-900/60"
-            title="Back to Sunset Lobby"
-          >
-            <LogOut className="w-4 h-4" />
           </button>
           {progressStatus && (
             <span role="status" className="basis-full sm:basis-auto text-[10px] font-mono text-emerald-200">
@@ -1837,8 +1854,10 @@ export default function App() {
               <MessageSquare className="w-3.5 h-3.5" />
               Chat
             </button>
-            <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
-              Mood
+            <label className="relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
+              <span aria-hidden="true">
+                {selectedMood === 'auto' ? '💭' : MOOD_LABELS[selectedMood].emoji}
+              </span>
               <select
                 aria-label="Your mood"
                 value={selectedMood}
@@ -1846,12 +1865,52 @@ export default function App() {
                   const value = event.target.value;
                   if (value === 'auto' || isEmotion(value)) setSelectedMood(value);
                 }}
-                className="max-w-28 bg-[#1e1b18] text-amber-100 capitalize"
+                className="max-w-28 bg-[#1e1b18] text-amber-100"
               >
-                <option value="auto">Automatic</option>
-                {MOODS.map((mood) => <option key={mood} value={mood}>{mood}</option>)}
+                <option value="auto">Mood</option>
+                {MOODS.map((mood) => (
+                  <option key={mood} value={mood}>
+                    {MOOD_LABELS[mood].emoji} {MOOD_LABELS[mood].label}
+                  </option>
+                ))}
               </select>
             </label>
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={showReactions}
+                onClick={() => setShowReactions((open) => !open)}
+                className="px-3 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30"
+              >
+                😊 Reactions
+              </button>
+              {showReactions && (
+                <div className="absolute bottom-full left-0 mb-2 w-[260px] max-h-64 overflow-y-auto rounded-2xl border-2 border-amber-700/60 bg-[#2a2018]/95 p-2 shadow-xl">
+                  {[
+                    '😊','😁','😄','😂','🤣','🥰','🤩','🥳','❤️','💕','💖','💗','💓','💘','😘','😍',
+                    '😢','😭','🥺','😔','💔','😜','😝','🤪','😋','😏','😮','😲','😳','🤯',
+                    '😴','🥱','💤','👍','👏','🙌','👋','✨','⭐','🎉',
+                  ].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className="m-0.5 h-8 w-8 rounded-lg bg-amber-100/10 text-xl hover:bg-amber-300/30"
+                      onClick={() => {
+                        sceneRef.current?.reaction(emoji);
+                        channelRef.current?.send({
+                          type: 'broadcast',
+                          event: 'reaction',
+                          payload: { peerId: myPeerId, emoji },
+                        });
+                        setShowReactions(false);
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {remotePlayers.slice(0, MAX_PLAYERS - 1).map((player) => (
               <span key={player.peerId} className="px-2 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
                 {player.config.name}: {currentEmotion(player.emotion, Date.now())}

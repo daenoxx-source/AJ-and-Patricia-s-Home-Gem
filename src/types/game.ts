@@ -9,7 +9,11 @@ export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 export type Personality = 'playful' | 'calm' | 'affectionate' | 'curious';
-export type Emotion = 'content' | 'happy' | 'affectionate' | 'playful' | 'relaxed' | 'sleepy' | 'curious';
+export type Emotion =
+  | 'content' | 'happy' | 'affectionate' | 'playful' | 'relaxed' | 'sleepy' | 'curious'
+  | 'sad' | 'angry' | 'excited' | 'cool' | 'shy' | 'lonely' | 'amused'
+  | 'confused' | 'frustrated' | 'bored' | 'grateful' | 'celebrating'
+  | 'peaceful' | 'emotional';
 export interface EmotionState {
   emotion: Emotion;
   since: number;

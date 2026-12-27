@@ -25,7 +25,15 @@ export function useViewSettings() {
 
 const btn = 'min-w-[36px] min-h-[36px] px-2 rounded-lg border border-amber-400/40';
 
-export function ViewSettings({ view, onChange }: { view: ReturnType<typeof defaults>; onChange: (v: ReturnType<typeof defaults>) => void }) {
+export function ViewSettings({
+  view,
+  onChange,
+  onExit,
+}: {
+  view: ReturnType<typeof defaults>;
+  onChange: (v: ReturnType<typeof defaults>) => void;
+  onExit: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const row = (name: string, key: 'zoom' | 'ui', steps: number[]) => {
     const i = Math.max(0, steps.indexOf(view[key]));
@@ -48,6 +56,9 @@ export function ViewSettings({ view, onChange }: { view: ReturnType<typeof defau
           {row('Menus', 'ui', SIZES)}
           <button type="button" className={`${btn} w-full`} onClick={() => onChange({ ...view, lighting: !view.lighting })}>
             Lighting: {view.lighting ? 'on' : 'off'}
+          </button>
+          <button type="button" className={`${btn} w-full text-rose-200`} onClick={() => { setOpen(false); onExit(); }}>
+            Exit to lobby
           </button>
         </div>
       )}

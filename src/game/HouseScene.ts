@@ -2658,6 +2658,36 @@ export class HouseScene extends Phaser.Scene {
     }
   }
 
+  public reaction(emoji: string, peerId?: string) {
+    const c = peerId ? this.remoteContainers.get(peerId) : this.playerContainer;
+    if (!c || this.cinema) return;
+    const bubble = this.add.text(0, -68, emoji, {
+      fontFamily: 'sans-serif',
+      fontSize: '20px',
+      stroke: '#fff4d6',
+      strokeThickness: 3,
+    }).setOrigin(0.5).setScale(0.75).setAlpha(0);
+    c.add(bubble);
+    this.tweens.add({
+      targets: bubble,
+      y: -92,
+      alpha: 1,
+      scale: 1,
+      duration: 220,
+      ease: 'Back.Out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: bubble,
+          y: -108,
+          alpha: 0,
+          duration: 1300,
+          ease: 'Sine.In',
+          onComplete: () => bubble.destroy(),
+        });
+      },
+    });
+  }
+
   private enter(x: number, y: number) {
     const found = (Object.keys(ROOM_ZONES) as RoomId[]).find((id) => {
       const z = ROOM_ZONES[id];

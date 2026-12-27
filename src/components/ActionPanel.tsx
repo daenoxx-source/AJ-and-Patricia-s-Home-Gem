@@ -108,7 +108,9 @@ export function ActionBubble({ context, onAction }: { context: Context; onAction
   const near = context.busy
     ? [context.fridge ? 'close_fridge' : 'getup', ...wardrobe, ...(context.dining ? ['eat', 'sip'] : [])]
     : [...wardrobe, ...context.near.filter((kind) => kind !== 'dress'), ...(context.close ? ['hug', 'wave'] : [])];
-  const visible = near.slice(0, context.dining ? 3 : 2);
+  const visible = near
+    .filter((kind) => kind !== 'sweep' && kind !== 'tidy')
+    .slice(0, context.dining ? 3 : 2);
   return (
     <div
       id="action-bubble"

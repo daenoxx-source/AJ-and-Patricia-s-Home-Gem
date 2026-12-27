@@ -1,6 +1,34 @@
 import type { AvatarConfig, Emotion, EmotionState, Personality, PlayerAction } from '../types/game';
 
-export const MOODS: readonly Emotion[] = ['content', 'happy', 'affectionate', 'playful', 'relaxed', 'sleepy', 'curious'];
+export const MOODS: readonly Emotion[] = [
+  'happy', 'affectionate', 'sad', 'angry', 'sleepy', 'excited', 'relaxed', 'playful',
+  'cool', 'shy', 'lonely', 'amused', 'confused', 'frustrated', 'bored',
+  'grateful', 'celebrating', 'peaceful', 'emotional', 'curious', 'content',
+];
+
+export const MOOD_LABELS: Record<Emotion, { emoji: string; label: string }> = {
+  content: { emoji: '😌', label: 'Content' },
+  happy: { emoji: '😊', label: 'Happy' },
+  affectionate: { emoji: '🥰', label: 'Affectionate' },
+  playful: { emoji: '😜', label: 'Playful' },
+  relaxed: { emoji: '😌', label: 'Relaxed' },
+  sleepy: { emoji: '😴', label: 'Sleepy' },
+  curious: { emoji: '🤔', label: 'Curious' },
+  sad: { emoji: '😢', label: 'Sad' },
+  angry: { emoji: '😠', label: 'Angry' },
+  excited: { emoji: '🤩', label: 'Excited' },
+  cool: { emoji: '😎', label: 'Cool' },
+  shy: { emoji: '🥺', label: 'Shy' },
+  lonely: { emoji: '😔', label: 'Lonely' },
+  amused: { emoji: '😂', label: 'Amused' },
+  confused: { emoji: '😕', label: 'Confused' },
+  frustrated: { emoji: '😤', label: 'Frustrated' },
+  bored: { emoji: '🥱', label: 'Bored' },
+  grateful: { emoji: '🤗', label: 'Grateful' },
+  celebrating: { emoji: '🥳', label: 'Celebrating' },
+  peaceful: { emoji: '😇', label: 'Peaceful' },
+  emotional: { emoji: '🥹', label: 'Emotional' },
+};
 
 export function isEmotion(value: string): value is Emotion {
   return MOODS.some((mood) => mood === value);
