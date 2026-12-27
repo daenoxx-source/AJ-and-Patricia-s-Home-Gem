@@ -3,20 +3,18 @@ import type Phaser from 'phaser';
 import {
   BookOpen,
   Copy,
-  Film,
   FlipHorizontal,
   Grid3X3,
-  Hammer,
   Package,
   RotateCcw,
   RotateCw,
-  Save,
-  Send,
   Trash2,
   X,
 } from 'lucide-react';
+import { CozyGameHUD } from './components/CozyGameHUD';
+import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
 import { DailyPanel } from './components/DailyPanel';
-import { createDaily, DailyState, mark, mergeDaily, meters, Slot } from './utils/daily';
+import { createDaily, DailyState, dayNumber, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -32,6 +30,7 @@ import {
   RoomId,
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
+import { QUESTIONS, TASKS } from './data/dailySchedule';
 import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
 import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
@@ -49,7 +48,6 @@ import { TelescopeView } from './components/TelescopeView';
 import { whoFromConfig } from './game/avatarRenderer';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
-import { HeaderWallClock } from './components/HeaderWallClock';
 import { DEFAULT_SPOTIFY_URL, SpotifyPlayer } from './components/SpotifyPlayer';
 import { MediaState, TheaterCallControls } from './components/TheaterCallControls';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
@@ -138,14 +136,15 @@ export default function App() {
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
-  const [showDaily, setShowDaily] = useState(() => window.innerWidth > 700);
+  const [calendarDate, setCalendarDate] = useState(todayKey);
+  const [showDaily, setShowDaily] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [hudTop, setHudTop] = useState(72);
-  const [hudBottom, setHudBottom] = useState(128);
-  const headerRef = useRef<HTMLElement | null>(null);
-  const bottomToolbarRef = useRef<HTMLDivElement | null>(null);
   const dailyRef = useRef(daily);
   dailyRef.current = daily;
+  useEffect(() => {
+    const timer = window.setInterval(() => setCalendarDate(todayKey()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   // a task waiting for the character to start its action
   const pendingTaskRef = useRef<{ action: string; day: number; slot: Slot } | null>(null);
   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
@@ -153,21 +152,6 @@ export default function App() {
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
 
   const [view, setView] = useViewSettings();
-  useEffect(() => {
-    if (!inHouse || !headerRef.current || !bottomToolbarRef.current) return;
-    const header = headerRef.current;
-    const toolbar = bottomToolbarRef.current;
-    const measure = () => {
-      setHudTop(Math.ceil(header.getBoundingClientRect().bottom + 8));
-      setHudBottom(Math.max(72, Math.ceil(window.innerHeight - toolbar.getBoundingClientRect().top + 8)));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    observer.observe(toolbar);
-    window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
-  }, [inHouse, view.ui]);
   const [buildMode, setBuildMode] = useState(false);
   const [selectedBuildItem, setSelectedBuildItem] = useState<FurnitureItem | null>(null);
   const [snapMode, setSnapMode] = useState<SnapMode>('fine');
@@ -176,8 +160,6 @@ export default function App() {
   const [storageSearch, setStorageSearch] = useState('');
   const [storageMode, setStorageMode] = useState<'add' | 'swap'>('add');
   const [currentRoom, setCurrentRoom] = useState<RoomId>('living');
-  const [chatInput, setChatInput] = useState('');
-  const [showChat, setShowChat] = useState(true);
   const [showTheater, setShowTheater] = useState(false);
   const [cinemaOpen, setCinemaOpen] = useState(false);
   const [theater, setTheater] = useState<'local' | 'remote' | null>(null);
@@ -1364,25 +1346,13 @@ export default function App() {
     });
   };
 
-  const hold = (dx: number, dy: number) => ({
-    onPointerDown: () => sceneRef.current?.setPad(dx, dy),
-    onPointerUp: () => sceneRef.current?.setPad(0, 0),
-    onPointerLeave: () => sceneRef.current?.setPad(0, 0),
-    onPointerCancel: () => sceneRef.current?.setPad(0, 0),
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  });
-
-  const sendChat = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = chatInput.trim();
-    if (!text) return;
+  const sendChat = (text: string) => {
     sceneRef.current?.setBubble(text);
     channelRef.current?.send({
       type: 'broadcast',
       event: 'chat',
       payload: { peerId: myPeerId, name: avatar.name, text },
     });
-    setChatInput('');
   };
 
   if (!inHouse) {
@@ -1414,43 +1384,112 @@ export default function App() {
         near: context.near.filter((kind) => kind !== 'game'),
         room: context.room.filter((kind) => kind !== 'game'),
       };
+  const activeDay = dayNumber(daily.start, calendarDate);
+  const todayPlan = planFor(activeDay);
+  const todayTasks = [
+    { slot: 'solo' as const, taskId: todayPlan.solo, category: 'JUST YOU' as const },
+    { slot: 'c1' as const, taskId: todayPlan.c1, category: 'TOGETHER' as const },
+    { slot: 'c2' as const, taskId: todayPlan.c2, category: 'TOGETHER' as const },
+    { slot: 'lucy' as const, taskId: todayPlan.lucy, category: 'LUCY' as const },
+  ];
+  const tasksById = new Map(todayTasks.map((task) => [`${task.slot}:${task.taskId}`, task]));
+  const cozyTasks: CozyTask[] = todayTasks.map((task) => {
+    const other = PEOPLE.find((person) => person !== who)!;
+    const done = valueOf(daily, activeDay, task.slot, who);
+    const partnerDone = valueOf(daily, activeDay, task.slot, other);
+    const note = task.slot === 'c1' || task.slot === 'c2'
+      ? `${NAMES[other]}: ${partnerDone ? 'Done' : 'Not done yet'}`
+      : task.slot === 'lucy' && partnerDone && !done
+        ? `${NAMES[other]} already cared for Lucy`
+        : undefined;
+    return {
+      id: `${task.slot}:${task.taskId}`,
+      title: TASKS[task.taskId] ?? task.taskId,
+      category: task.category,
+      done: done !== null,
+      note,
+    };
+  });
+  const cozyAnswers: CozyAnswer[] = PEOPLE.flatMap((person) => {
+    const entry = daily.done[`${activeDay}|qotd|${person}`];
+    return entry?.v
+      ? [{
+          id: person,
+          author: person === 'aj' ? 'AJ' : 'PATRICIA',
+          answer: entry.v,
+          createdAt: new Date(entry.at).toLocaleString(),
+        }]
+      : [];
+  });
+  const currentMoodKey = selectedMood === 'auto' ? 'happy' : selectedMood;
+  const currentMood = {
+    emoji: MOOD_LABELS[currentMoodKey].emoji,
+    label: MOOD_LABELS[currentMoodKey].label,
+  };
+  const buildControls = buildMode && (
+    <div className="flex shrink-0 items-center gap-1 rounded-xl border border-amber-400/25 bg-[#1e1b18]/80 px-2 py-1 text-[10px] font-mono text-amber-100">
+      {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (
+        <button
+          key={mode}
+          type="button"
+          onClick={() => setSnapMode(mode)}
+          className={`rounded-md border px-1.5 py-0.5 capitalize ${
+            snapMode === mode
+              ? 'border-amber-400 bg-amber-500/85 font-bold text-[#1e1b18]'
+              : 'border-transparent text-amber-100/75 hover:border-amber-400/40'
+          }`}
+        >
+          {mode}
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => setShowGrid((show) => !show)}
+        aria-pressed={showGrid}
+        title="Toggle grid overlay"
+        className={`rounded-md border px-1.5 py-0.5 ${showGrid ? 'border-amber-400/45 bg-amber-500/25' : 'border-transparent'}`}
+      >
+        <Grid3X3 className="h-3 w-3" />
+      </button>
+      <button type="button" onClick={resetLayout} className="rounded-md px-1.5 py-0.5 text-rose-200/85 hover:bg-rose-900/40" title="Reset layout to default">
+        Reset
+      </button>
+    </div>
+  );
+  const presence = remotePlayers.slice(0, MAX_PLAYERS - 1).map((player) => (
+    <span key={player.peerId} className="cozy-presence cozy-wood cozy-top-segment">
+      {player.config.name}: {currentEmotion(player.emotion, Date.now())}
+    </span>
+  ));
 
   return (
     <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showDaily && !showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
-      style={{ '--hud-top': `${hudTop}px`, '--hud-bottom': `${hudBottom}px` } as React.CSSProperties}>
-      <div id="phaser-house-root" ref={phaserContainerRef} className="game-viewport" />
-
-      <header ref={headerRef} className="hud-header absolute top-2 left-2 right-2 z-40 flex items-center justify-between gap-2">
-        <div className="house-greeting pointer-events-auto hidden sm:flex items-center gap-2 bg-[#1e1b18]/85 border border-amber-400/30 rounded-2xl px-3.5 py-2 backdrop-blur-md">
-          <span className="text-xs sm:text-sm font-bold text-amber-100">
-            Welcome to our Cozy House - AJ &amp; Patricia&apos;s
-          </span>
-          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">
-            {offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
-          </span>
-        </div>
-        <div className="pointer-events-auto hidden lg:flex items-center gap-2 rounded-2xl border-2 border-[#4f2918] bg-gradient-to-b from-[#9a552f] to-[#633720] px-3 py-1.5 text-xs font-mono text-amber-50 shadow-[inset_0_0_0_2px_#c47b3e,0_3px_0_#24140e]">
-          <span>METERS:</span>
-          <span>AJ <span className="text-rose-300">♥ {totals.aj}</span></span>
-          <span className="text-amber-200">|</span>
-          <span>PATRICIA <span className="text-rose-300">♥ {totals.pat}</span></span>
-          <span className="text-amber-200">|</span>
-          <span>LUCY 🐱 <span className="text-amber-300">{totals.lucy}</span></span>
-        </div>
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          <HeaderWallClock />
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-[#4f2918] bg-gradient-to-b from-[#e7a13b] to-[#9a552f] text-xl shadow-[inset_0_0_0_2px_#c47b3e,0_3px_0_#24140e]" title="Sunny">
-            ☀️
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowDaily((open) => !open)}
-            aria-expanded={showDaily}
-            className="p-2.5 rounded-xl bg-[#1e1b18]/85 border border-amber-400/30 text-amber-100 hover:bg-amber-900/60 text-xs"
-            title="Daily tasks and question"
-          >
-            📅
-          </button>
+      style={{ '--hud-top': '62px', '--hud-bottom': '54px' } as React.CSSProperties}>
+      <CozyGameHUD
+        map={
+          <div
+            id="phaser-house-root"
+            ref={phaserContainerRef}
+            className="game-viewport"
+            style={{ position: 'relative', inset: 'auto', width: '100%', height: '100%', background: 'transparent' }}
+          />
+        }
+        tasks={cozyTasks}
+        answers={cozyAnswers}
+        questionOfTheDay={QUESTIONS[todayPlan.question]}
+        roomName={offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
+        dayLabel={`Day ${activeDay}`}
+        ajMeter={totals.aj}
+        patriciaMeter={totals.pat}
+        lucyMeter={totals.lucy}
+        currentMood={currentMood}
+        moodOptions={[
+          { label: 'Auto', emoji: '✨' },
+          ...MOODS.map((mood) => ({ label: MOOD_LABELS[mood].label, emoji: MOOD_LABELS[mood].emoji })),
+        ]}
+        buildControls={buildControls}
+        presence={presence}
+        settingsControl={
           <ViewSettings
             view={view}
             onChange={setView}
@@ -1461,33 +1500,69 @@ export default function App() {
               setInHouse(false);
             }}
           />
-          <button
-            type="button"
-            onClick={handleSaveProgress}
-            className="inline-flex items-center gap-1.5 p-2.5 rounded-xl bg-emerald-700/80 border border-emerald-300/40 text-emerald-50 hover:bg-emerald-600"
-            title="Save progress"
-          >
-            <Save className="w-4 h-4" />
-            <span className="text-xs font-mono">Save</span>
-          </button>
-          {progressStatus && (
-            <span role="status" className="basis-full sm:basis-auto text-[10px] font-mono text-emerald-200">
-              {progressStatus}
-            </span>
-          )}
-        </div>
-      </header>
+        }
+        actions={<ActionPanel context={actionContext} gait={gait} onAction={act} onReactions={() => setShowReactions(true)} />}
+        journal={showDaily ? (
+          <DailyPanel
+            daily={daily}
+            who={who}
+            onMark={(day, slot, value) => markTaskRef.current(day, slot, value)}
+            onGo={goToTask}
+            onStart={(start) => shareDaily({ ...daily, start, startAt: Date.now() })}
+            onClose={() => setShowDaily(false)}
+          />
+        ) : null}
+        onTaskToggle={(taskId, done) => {
+          const task = tasksById.get(taskId);
+          if (task) markTaskRef.current(activeDay, task.slot, done ? 'done' : null);
+        }}
+        onTaskGo={(taskId) => {
+          const task = tasksById.get(taskId);
+          if (task) goToTask(task.taskId, activeDay, task.slot);
+        }}
+        onMoodChange={(mood) => {
+          if (mood.label === 'Auto') {
+            setSelectedMood('auto');
+            return;
+          }
+          const selected = MOODS.find((emotion) => MOOD_LABELS[emotion].label === mood.label);
+          if (selected) setSelectedMood(selected);
+        }}
+        onReaction={(emoji) => {
+          sceneRef.current?.reaction(emoji);
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'reaction',
+            payload: { peerId: myPeerId, emoji },
+          });
+        }}
+        onChatSend={sendChat}
+        onSave={handleSaveProgress}
+        onOpenDaily={() => setShowDaily(true)}
+        onOpenStorage={() => {
+          setBuildMode(true);
+          setShowStorage((open) => !open);
+        }}
+        onOpenArrange={() => {
+          setBuildMode((enabled) => {
+            if (enabled) setShowStorage(false);
+            return !enabled;
+          });
+        }}
+        onOpenCall={() => window.dispatchEvent(new Event('cozy-call'))}
+        onOpenTheater={() => setShowTheater((open) => !open)}
+        onMove={(dx, dy, active) => sceneRef.current?.setPad(active ? dx : 0, active ? dy : 0)}
+        onAnswerSubmit={(answer) => markTaskRef.current(activeDay, 'qotd', answer)}
+        showTasks={!showDaily}
+        showCall={canUseGamesAndCalls}
+        showTheater={canUseGamesAndCalls}
+        saveStatus={progressStatus}
+        callLabel={inCall ? 'Hang up' : 'Call'}
+        arrangeActive={buildMode}
+        storageOpen={showStorage}
+        theaterActive={showTheater}
+      />
 
-      {showDaily && (
-        <DailyPanel
-          daily={daily}
-          who={who}
-          onMark={(day, slot, value) => markTaskRef.current(day, slot, value)}
-          onGo={goToTask}
-          onStart={(start) => shareDaily({ ...daily, start, startAt: Date.now() })}
-          onClose={() => setShowDaily(false)}
-        />
-      )}
       {showWardrobe && (
         <WardrobeModal
           who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
@@ -1497,12 +1572,6 @@ export default function App() {
         />
       )}
       {telescopeOrigin && <TelescopeView origin={telescopeOrigin} onClose={() => { setTelescopeOrigin(null); sceneRef.current?.getUp(); }} />}
-      <ActionPanel
-        context={actionContext}
-        gait={gait}
-        onAction={act}
-        onReactions={() => setShowReactions(true)}
-      />
       {showReactions && (
         <div data-reaction-picker className="hud-reaction-picker rounded-xl border-2 border-[#4f2918] bg-[#633720] p-2 shadow-xl" onPointerDown={(event) => event.stopPropagation()}>
           {[
@@ -1588,14 +1657,6 @@ export default function App() {
           </div>
         </div>
       )}
-
-      <div className="dpad hud-dpad absolute z-30 grid-cols-3 gap-1 select-none touch-none">
-        {([['▲', 0, -1, 2, 1], ['◀', -1, 0, 1, 2], ['▼', 0, 1, 2, 2], ['▶', 1, 0, 3, 2]] as const).map(([icon, dx, dy, col, row]) => (
-          <button key={icon} type="button" aria-label={`Move ${icon}`} {...hold(dx, dy)} style={{ gridColumn: col, gridRow: row }} className="rounded-lg bg-[#63351f] border border-amber-400/50 text-amber-100">
-            {icon}
-          </button>
-        ))}
-      </div>
 
       {/* Book quote toast */}
       {currentQuote && (
@@ -1886,185 +1947,6 @@ export default function App() {
           />
         </div>
       )}
-
-      {/* Bottom toolbar (single line with Build, Basket/Storage, Call, Theater, Chat) */}
-      <div ref={bottomToolbarRef} className="hud-toolbar absolute bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-2 right-2 z-20 flex items-end justify-between gap-2">
-        <div className="hud-utilities pointer-events-auto flex flex-col gap-2">
-          <div className="hud-utility-row flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (!buildMode) setBuildMode(true);
-                setShowStorage((v) => !v);
-              }}
-              className={`hud-storage flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border transition-colors ${
-                showStorage
-                  ? 'bg-emerald-500/85 text-white border-emerald-400 font-bold'
-                  : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-emerald-200 border-emerald-400/35'
-              }`}
-              title="Open furniture storage basket"
-            >
-              <Package className="w-3.5 h-3.5" />
-              Storage
-            </button>
-            {canUseGamesAndCalls && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new Event('cozy-call'))}
-                  className={`px-3 py-2 rounded-xl text-xs font-mono border ${
-                    inCall ? 'bg-rose-700/85 text-white border-rose-400' : 'bg-emerald-700/85 text-white border-emerald-400'
-                  }`}
-                >
-                  {inCall ? '📞 Hang up' : '📞 Call'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTheater((v) => !v)}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-mono border ${
-                    showTheater
-                      ? 'bg-purple-600/85 text-white border-purple-400'
-                      : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
-                  }`}
-                >
-                  <Film className="w-3.5 h-3.5" />
-                  Theater
-                </button>
-              </>
-            )}
-            <label className="hud-mood relative flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-mono text-amber-50 border-2 border-[#4f2918] shadow-[inset_0_0_0_2px_#c47b3e,inset_0_-5px_0_#4a2818,0_3px_0_#24140e] bg-gradient-to-b from-[#9a552f] to-[#643720]">
-              <span aria-hidden="true">
-                {selectedMood === 'auto' ? '😊' : MOOD_LABELS[selectedMood].emoji}
-              </span>
-              <span className="font-bold">
-                {selectedMood === 'auto' ? 'Happy' : MOOD_LABELS[selectedMood].label}
-              </span>
-              <select
-                aria-label="Your mood"
-                value={selectedMood}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === 'auto' || isEmotion(value)) setSelectedMood(value);
-                }}
-                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              >
-                <option value="auto">😊 Happy</option>
-                {MOODS.map((mood) => (
-                  <option key={mood} value={mood}>
-                    {MOOD_LABELS[mood].emoji} {MOOD_LABELS[mood].label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="hud-reactions relative flex items-center gap-1.5" data-reaction-picker>
-              {[
-                ['😊', 'happy'],
-                ['❤️', 'love'],
-                ['🎁', 'gift'],
-              ].map(([emoji, name]) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-label={`${name} reaction`}
-                  className="reaction-hud-button"
-                  onClick={() => {
-                    sceneRef.current?.reaction(emoji);
-                    channelRef.current?.send({
-                      type: 'broadcast',
-                      event: 'reaction',
-                      payload: { peerId: myPeerId, emoji },
-                    });
-                  }}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-            {remotePlayers.slice(0, MAX_PLAYERS - 1).map((player) => (
-              <span key={player.peerId} className="px-2 py-2 rounded-xl text-xs font-mono bg-[#1e1b18]/70 text-amber-100 border border-amber-400/30">
-                {player.config.name}: {currentEmotion(player.emotion, Date.now())}
-              </span>
-            ))}
-            {buildMode && (
-              <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#1e1b18]/55 hover:bg-[#1e1b18]/85 transition-colors border border-amber-400/25 backdrop-blur-sm text-[11px] font-mono text-amber-100">
-                {(['free', 'fine', 'grid'] as SnapMode[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => setSnapMode(mode)}
-                    className={`px-1.5 py-0.5 rounded-md capitalize border ${
-                      snapMode === mode
-                        ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
-                        : 'bg-transparent text-amber-100/75 border-transparent hover:border-amber-400/40'
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setShowGrid((v) => !v)}
-                  className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border ${
-                    showGrid
-                      ? 'bg-amber-500/25 text-amber-100 border-amber-400/45'
-                      : 'bg-transparent text-amber-100/55 border-transparent'
-                  }`}
-                  title="Toggle grid overlay"
-                >
-                  <Grid3X3 className="w-3 h-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={resetLayout}
-                  className="px-1.5 py-0.5 rounded-md text-rose-200/85 hover:bg-rose-900/40"
-                  title="Reset layout to default"
-                >
-                  Reset
-                </button>
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            aria-pressed={buildMode}
-            onClick={() => {
-              setBuildMode((v) => {
-                if (v) setShowStorage(false);
-                return !v;
-              });
-            }}
-            className={`hud-arrange flex w-fit items-center gap-1 px-2 py-1.5 rounded-lg text-[10px] font-mono border transition-colors ${
-              buildMode
-                ? 'bg-amber-500/85 text-[#1e1b18] border-amber-400 font-bold'
-                : 'bg-[#1e1b18]/70 hover:bg-[#1e1b18]/90 text-amber-100 border-amber-400/30'
-            }`}
-          >
-            <Hammer className="w-3 h-3" />
-            {buildMode ? 'Arrange ON' : 'Arrange'}
-          </button>
-        </div>
-
-        {showChat && (
-          <form
-            onSubmit={sendChat}
-            className="hud-chat pointer-events-auto flex items-center gap-2 bg-[#1e1b18]/90 border border-amber-400/30 rounded-2xl px-3 py-2 w-full max-w-md"
-          >
-            <input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Say something cozy…"
-              className="flex-1 bg-transparent text-sm text-amber-50 outline-none font-mono placeholder:text-amber-100/40"
-              maxLength={80}
-            />
-            <button
-              type="submit"
-              className="p-2 rounded-xl bg-amber-500 text-[#1e1b18] hover:bg-amber-400"
-            >
-              <Send className="w-4 h-4" />
-            </button>
-          </form>
-        )}
-      </div>
 
       <BookReader
         open={bookOpen}
