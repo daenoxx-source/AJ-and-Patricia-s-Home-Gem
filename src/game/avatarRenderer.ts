@@ -1,5 +1,6 @@
 import { AvatarConfig, PlayerAction } from '../types/game';
 import { SPRITE_ATLAS } from './spriteAtlas';
+import { drawGlasses } from './glasses';
 
 export type RGB = [number, number, number];
 
@@ -256,23 +257,12 @@ export function renderStyledSprite(
     }
   }
 
-  // Optional crisp pixel glasses overlay (front view)
-  if (cfg.glasses && !isBack && !isSide) {
-    const gy = Math.round(sh * 0.28);
-    ctx.fillStyle = '#241812';
-    // Left lens frame
-    ctx.fillRect(Math.round(sw * 0.28), gy, 13, 2);
-    ctx.fillRect(Math.round(sw * 0.28), gy + 9, 13, 2);
-    ctx.fillRect(Math.round(sw * 0.28), gy, 2, 11);
-    ctx.fillRect(Math.round(sw * 0.28) + 11, gy, 2, 11);
-    // Bridge
-    ctx.fillRect(Math.round(sw * 0.28) + 13, gy + 3, 5, 2);
-    // Right lens frame
-    const rx = Math.round(sw * 0.28) + 18;
-    ctx.fillRect(rx, gy, 13, 2);
-    ctx.fillRect(rx, gy + 9, 13, 2);
-    ctx.fillRect(rx, gy, 2, 11);
-    ctx.fillRect(rx + 11, gy, 2, 11);
+  if (cfg.glasses && !isBack) {
+    const lowered = frameName.includes('crouch') || frameName.includes('sit');
+    const view = isLeft ? 'left' : isRight ? 'right' : 'front';
+    const center = isLeft ? sw * 0.3 : isRight ? sw * 0.67 : sw * 0.5;
+    const height = frameName.includes('sleep') ? 0.36 : lowered && isSide ? 0.39 : 0.255;
+    drawGlasses(ctx, view, center, sh * height);
   }
 
   // Optional beard overlay (front view)

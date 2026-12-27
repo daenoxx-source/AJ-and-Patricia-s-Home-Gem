@@ -1690,7 +1690,7 @@ export class HouseScene extends Phaser.Scene {
     if (cfg.wardrobe) {
       const who = whoFromConfig(cfg) === 'aj' ? 'man' : 'woman';
       const frame = outfitFrame(dir === 'up', action === 'walk', step);
-      const key = outfitTexture(this, who, cfg.wardrobe, frame, SEATED.includes(action), () => this.redrawOutfits());
+      const key = outfitTexture(this, who, cfg.wardrobe, frame, SEATED.includes(action), !!cfg.glasses, () => this.redrawOutfits());
       if (key) {
         body.setTexture(key).setFlipX(false).setScale(0.43);
         return true;
@@ -2489,7 +2489,7 @@ export class HouseScene extends Phaser.Scene {
         this.remoteContainers.set(id, c);
       }
       // the partner may have changed clothes
-      if (p.config && JSON.stringify(c.getData('cfg')?.wardrobe) !== JSON.stringify(p.config.wardrobe)) {
+      if (p.config && JSON.stringify(c.getData('cfg')) !== JSON.stringify(p.config)) {
         this.redress(c, p.config);
       }
       if (p.action === 'feed' && c.getData('action') !== 'feed') {

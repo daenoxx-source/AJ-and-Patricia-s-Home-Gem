@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
-import { isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
+import { ACTIVITIES, isTaken, pickSpot, spotsFor, toward } from '../src/game/interactions';
 import { getDirectionalOverride } from '../src/data/directionalSprites';
 import { nextTelescopeIndex, TELESCOPE_VIEWS } from '../src/components/TelescopeView';
 import { telescopePose } from '../src/game/animations';
@@ -14,6 +14,10 @@ test('telescope navigation loops in both directions', () => {
   assert.equal(nextTelescopeIndex(count - 1, 1, count), 0);
   assert.equal(nextTelescopeIndex(2, 1, count), 3);
   assert.equal(nextTelescopeIndex(2, -1, count), 1);
+});
+
+test('the telescope action is labeled Stargaze', () => {
+  assert.equal(ACTIVITIES.find(([kind]) => kind === 'stargaze')?.[1], 'Stargaze');
 });
 
 test('new constellations have distinct telescope images', () => {

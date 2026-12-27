@@ -21,7 +21,6 @@ test('HUD renders actual daily meters and a single task panel', () => {
     presence={null}
     journalExtras={null}
     onTaskToggle={() => {}}
-    onTaskGo={() => {}}
     onTaskLoss={() => {}}
     onMoodChange={() => {}}
     onReaction={() => {}}
@@ -44,6 +43,7 @@ test('HUD renders actual daily meters and a single task panel', () => {
   assert.match(html, /<meter[^>]*max="20"[^>]*value="15"[^>]*aria-label="AJ daily points"/);
   assert.match(html, /15\/20/);
   assert.equal((html.match(/aria-label="Daily tasks and question"/g) ?? []).length, 1);
+  assert.doesNotMatch(html, />Go</);
   assert.doesNotMatch(html, /Open daily tasks and journal/);
   assert.match(html, /class="cozy-top-left"[\s\S]*?Tasks[\s\S]*?class="cozy-wood cozy-top-segment cozy-meters"[\s\S]*?class="cozy-top-right"/);
 });

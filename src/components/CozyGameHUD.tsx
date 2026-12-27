@@ -42,7 +42,6 @@ type CozyGameHUDProps = {
   presence: ReactNode;
   journalExtras: ReactNode;
   onTaskToggle: (taskId: string, done: boolean) => void;
-  onTaskGo: (taskId: string) => void;
   onTaskLoss: (taskId: string) => void;
   onMoodChange: (mood: CozyMood) => void;
   onReaction: (emoji: string) => void;
@@ -137,37 +136,37 @@ const CSS = `
     background: linear-gradient(180deg,#592918,#35180f); box-shadow: inset 0 2px 0 #ffd8a033,0 2px 4px #080504;
   }
   .cozy-tasks-card { flex: 0 1 auto; min-height: 0; max-height: 58%; display: flex; flex-direction: column; }
-  .cozy-card-heading { min-height: 32px; padding: 0 9px; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(#8a4826,#623019); border-bottom: 2px solid #c17a3c; font-size: 11px; font-weight: 700; }
+  .cozy-card-heading { min-height: 32px; padding: 0 9px; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(#8a4826,#623019); border-bottom: 2px solid #c17a3c; font-size: 14px; font-weight: 700; }
   .cozy-card-heading button { border: 0; background: transparent; color: #ffe7c2; cursor: pointer; font-size: 16px; }
   .cozy-task-list { padding: 5px 8px 7px; overflow-y: auto; min-height: 0; }
-  .cozy-task-intro { padding: 0 1px 6px; margin-bottom: 3px; border-bottom: 1px solid #e1a66959; color: #f4d7b3; font-size: 9px; }
+  .cozy-task-intro { padding: 0 1px 6px; margin-bottom: 3px; border-bottom: 1px solid #e1a66959; color: #f4d7b3; font-size: 12px; }
   .cozy-task-row { display: grid; grid-template-columns: 13px minmax(0,1fr) auto; gap: 6px; padding: 5px 0; border-bottom: 1px solid #e1a66940; align-items: start; }
   .cozy-task-row:last-child { border-bottom: 0; }
   .cozy-task-row input { appearance: none; width: 12px; height: 12px; margin: 2px 0 0; border: 1px solid #f4d9b4; border-radius: 1px; background: #32170e; cursor: pointer; }
   .cozy-task-row input:checked { background: #79a96d; border-color: #c8e2a8; box-shadow: inset 0 0 0 2px #31532c; }
   .cozy-task-copy { min-width: 0; }
-  .cozy-task-category { display: block; color: #eec38d; font-size: 8px; letter-spacing: .4px; }
-  .cozy-task-title { display: block; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
-  .cozy-task-note { display: block; margin-top: 2px; color: #d5b18d; font-size: 9px; line-height: 1.2; }
+  .cozy-task-category { display: block; color: #eec38d; font-size: 11px; letter-spacing: .4px; }
+  .cozy-task-title { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
+  .cozy-task-note { display: block; margin-top: 2px; color: #d5b18d; font-size: 12px; line-height: 1.2; }
   .cozy-task-done .cozy-task-title { text-decoration: line-through; opacity: .65; }
-  .cozy-task-go { align-self: center; border: 1px solid #d39a5d; border-radius: 5px; background: #63301a; color: #ffebcf; padding: 3px 4px; cursor: pointer; font-size: 9px; }
+  .cozy-task-loss { align-self: center; border: 1px solid #d39a5d; border-radius: 5px; background: #63301a; color: #ffebcf; padding: 3px 4px; cursor: pointer; font-size: 12px; }
   .cozy-task-buttons { display: flex; flex-direction: column; gap: 3px; }
-  .cozy-journal-extras { padding: 6px 8px; color: #f4d5a5; font-size: 10px; }
+  .cozy-journal-extras { padding: 6px 8px; color: #f4d5a5; font-size: 12px; }
   .cozy-journal-extras input { max-width: 100%; color: #32190f; }
   .cozy-journal-extras details { margin-top: 6px; }
   .cozy-journal-extras summary { cursor: pointer; }
   .cozy-journal-history { max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; }
   .cozy-qotd-card { flex: 1 1 42%; min-height: 105px; display: flex; flex-direction: column; overflow-y: auto; }
-  .cozy-qotd-title { padding: 7px 9px 5px; color: #4a2415; background: linear-gradient(#ffe5b4,#efc58a); border-bottom: 2px solid #b96a35; font-size: 11px; font-weight: 700; }
-  .cozy-qotd-question { padding: 8px 9px 5px; color: #ffe6c1; font-size: 11px; line-height: 1.3; }
+  .cozy-qotd-title { padding: 7px 9px 5px; color: #4a2415; background: linear-gradient(#ffe5b4,#efc58a); border-bottom: 2px solid #b96a35; font-size: 14px; font-weight: 700; }
+  .cozy-qotd-question { padding: 8px 9px 5px; color: #ffe6c1; font-size: 14px; line-height: 1.3; }
   .cozy-answer-input { display: flex; gap: 4px; padding: 0 7px 7px; }
   .cozy-answer-input input,.cozy-chat-input { min-width: 0; border: 1px solid #c17a3c; border-radius: 7px; background: #32190f; color: #fff0d5; outline: none; }
-  .cozy-answer-input input { width: 100%; padding: 6px; font-size: 10px; }
+  .cozy-answer-input input { width: 100%; padding: 6px; font-size: 14px; }
   .cozy-answer-input button { border: 1px solid #e3a34c; border-radius: 7px; background: #e58a22; color: #35180f; padding: 0 8px; cursor: pointer; }
   .cozy-pinned-answers { min-height: 0; overflow-y: auto; padding: 0 8px 7px; display: flex; flex-direction: column; gap: 4px; }
-  .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #dd9f6059; border-radius: 6px; background: #230f098c; font-size: 9px; line-height: 1.25; overflow-wrap: anywhere; }
+  .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #dd9f6059; border-radius: 6px; background: #230f098c; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
   .cozy-pinned-answer strong { color: #ffd08e; }
-  .cozy-pinned-answer time { display: block; margin-top: 2px; color: #c7a17b; font-size: 8px; }
+  .cozy-pinned-answer time { display: block; margin-top: 2px; color: #c7a17b; font-size: 11px; }
   .cozy-right-rail > .action-panel { position: static; width: 100%; min-height: 0; flex: 0 1 auto; overflow-y: auto; }
   .cozy-right-rail .action-tabs { gap: 5px; }
   .cozy-right-rail .action-hud-button { width: 90px; height: 56px; min-height: 56px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
@@ -252,7 +251,7 @@ const CSS = `
 
 export function CozyGameHUD({
   map, tasks, answers, questionOfTheDay, roomName, dayLabel, meters,
-  currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskGo, onTaskLoss, onMoodChange, onReaction,
+  currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle,  onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
   arrangeActive, storageOpen, theaterActive,
@@ -378,10 +377,9 @@ export function CozyGameHUD({
                   <span className="cozy-task-title">{task.title}</span>
                   {task.note && <span className="cozy-task-note">{task.note}</span>}
                 </span>
-                <span className="cozy-task-buttons">
-                  <button type="button" className="cozy-task-go" onClick={() => onTaskGo(task.id)}>Go</button>
-                  {task.game && !task.done && <button type="button" className="cozy-task-go" onClick={() => onTaskLoss(task.id)}>I lost</button>}
-                </span>
+                {task.game && !task.done && <span className="cozy-task-buttons">
+                  <button type="button" className="cozy-task-loss" onClick={() => onTaskLoss(task.id)}>I lost</button>
+                </span>}
               </div>)}
             </div>)}
           </div>}

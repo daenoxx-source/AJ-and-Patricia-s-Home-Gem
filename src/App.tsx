@@ -143,8 +143,6 @@ export default function App() {
     const timer = window.setInterval(() => setCalendarDate(todayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  // a task waiting for the character to start its action
-  const pendingTaskRef = useRef<{ action: string; day: number; slot: Slot } | null>(null);
   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
 
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
@@ -725,11 +723,6 @@ export default function App() {
             interaction_phase: interactionPhase,
           };
           sendState();
-          const pending = pendingTaskRef.current;
-          if (pending && action === pending.action) {
-            pendingTaskRef.current = null;
-            markTaskRef.current(pending.day, pending.slot, 'done');
-          }
         },
         onCarry: (carry) => {
           selfRef.current = { ...selfRef.current, carry };
@@ -1257,9 +1250,9 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
   };
 
-  const act = (kind: string, furnitureId?: string, onCancel?: () => void) => {
+  const act = (kind: string, furnitureId?: string) => {
     const scene = sceneRef.current;
-    if (!scene) { onCancel?.(); return; }
+    if (!scene) return;
     if (kind === 'getup') scene.getUp();
     else if (kind === 'close_fridge') scene.closeFridge();
     else if (kind === 'pet') scene.petLucy();
@@ -1278,7 +1271,7 @@ export default function App() {
     } else if (kind === 'listen') {
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
-      if (!scene.doAction('listen', furnitureId, undefined, onCancel)) onCancel?.();
+      scene.doAction('listen', furnitureId);
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'spotify',
@@ -1297,9 +1290,9 @@ export default function App() {
       scene.setGait(next);
       sendState();
     } else if (kind === 'floor' || ACTIVITIES.some((a) => a[0] === kind) || COUPLE.includes(kind as PlayerAction)) {
-      if (scene.doAction(kind as PlayerAction, furnitureId, undefined, onCancel)) {
+      if (scene.doAction(kind as PlayerAction, furnitureId)) {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
-      } else onCancel?.();
+      }
     } else move(kind);
   };
 
@@ -1311,37 +1304,7 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
   };
   markTaskRef.current = (day, slot, value) => {
-    if (pendingTaskRef.current?.day === day && pendingTaskRef.current.slot === slot) pendingTaskRef.current = null;
     shareDaily(mark(dailyRef.current, day, slot, who, value));
-  };
-
-  // Tasks without an entry show a speech bubble instead
-  const TASK_ACTIONS: Record<string, string> = {
-    SC01: 'tidy', SC02: 'dress', SC03: 'lie', SC04: 'write', SC05: 'tidy', SC06: 'cook', SC07: 'cook',
-    SC08: 'water', SC09: 'cook', SC10: 'open_fridge', SC11: 'shower', SC12: 'wash_face', SC13: 'wash_face',
-    SC14: 'wash', SC15: 'bathe', SC16: 'log', SC17: 'tidy', SC18: 'tidy', SC19: 'sweep', SC20: 'listen',
-    SC21: 'sweep', SC22: 'watch', SC23: 'watch', SC24: 'popcorn', SC25: 'sit', SC26: 'water',
-    SC27: 'stargaze', SC28: 'sit', SC29: 'dance', SC30: 'sit',
-    CA01: 'eat', CA02: 'cook', CA03: 'watch', CA04: 'warm', CA05: 'dance', CA06: 'sit', CA07: 'lie',
-    CA08: 'stargaze', CA09: 'hug', CA10: 'hold',
-    K01: 'feed', K03: 'pet', K04: 'play_lucy', K06: 'call_lucy', K07: 'lie',
-  };
-
-  const goToTask = (id: string, day: number, slot: Slot) => {
-    pendingTaskRef.current = null;
-    if (id.startsWith('SM') || id.startsWith('CM')) return act('game');
-    if (id.startsWith('SB') || id.startsWith('CB')) return act('read');
-    const action = TASK_ACTIONS[id];
-    if (!action) {
-      sceneRef.current?.setBubble(id === 'K02' ? '💧 Fresh water for Lucy' : '🧹 Cleaning Lucy’s litter');
-      return;
-    }
-    // Shared tasks and Lucy care are confirmed by hand; solo actions tick themselves off.
-    const pending = slot === 'solo' ? { action, day, slot } : null;
-    pendingTaskRef.current = pending;
-    act(action, undefined, () => {
-      if (pendingTaskRef.current === pending) pendingTaskRef.current = null;
-    });
   };
 
   const sendChat = (text: string) => {
@@ -1536,10 +1499,6 @@ export default function App() {
         onTaskToggle={(taskId, done) => {
           const task = tasksById.get(taskId);
           if (task) markTaskRef.current(activeDay, task.slot, done ? 'done' : null);
-        }}
-        onTaskGo={(taskId) => {
-          const task = tasksById.get(taskId);
-          if (task) goToTask(task.taskId, activeDay, task.slot);
         }}
         onTaskLoss={(taskId) => {
           const task = tasksById.get(taskId);

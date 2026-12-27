@@ -74,7 +74,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['wash', 'Wash hands', ['basin']],
   ['wash_face', 'Wash face', ['basin']],
   ['mirror', 'Check appearance', ['basin']],
-  ['stargaze', 'Look through telescope', ['telescope']],
+  ['stargaze', 'Stargaze', ['telescope']],
   ['sweep', 'Sweep', ['rug']],
   ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
   ['popcorn', 'Get popcorn', ['popcorn_stand']],
