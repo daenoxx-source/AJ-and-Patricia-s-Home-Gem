@@ -17,6 +17,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { DailyPanel } from './components/DailyPanel';
+import { createDaily, DailyState, mark, mergeDaily, Slot } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -127,6 +129,14 @@ export default function App() {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
+
+  const [daily, setDaily] = useState<DailyState>(createDaily);
+  const [showDaily, setShowDaily] = useState(false);
+  const dailyRef = useRef(daily);
+  dailyRef.current = daily;
+  // a task waiting for the character to start its action
+  const pendingTaskRef = useRef<{ action: string; day: number; slot: Slot } | null>(null);
+  const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
 
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
 
@@ -362,6 +372,7 @@ export default function App() {
         showPlayers();
         sendState(); // tell a newcomer where we are
         sendMedia();
+        void channel.send({ type: 'broadcast', event: 'daily', payload: { daily: dailyRef.current } });
         if (canUseGamesAndCalls && gamesOpenRef.current && tableGamesSessionRef.current) {
           const session = sessionForCurrentPlayers(tableGamesSessionRef.current);
           tableGamesSessionRef.current = session;
@@ -428,6 +439,11 @@ export default function App() {
         const session = payload.session as TableGamesSession;
         tableGamesSessionRef.current = session;
         setTableGamesSession(session);
+      })
+      .on('broadcast', { event: 'daily' }, ({ payload }) => {
+        if (channelRef.current === channel && payload?.daily) {
+          setDaily((mine) => mergeDaily(mine, payload.daily as DailyState));
+        }
       })
       .on('broadcast', { event: 'chat' }, ({ payload }) => {
         if (channelRef.current === channel && payload?.peerId !== myPeerId && payload?.text) {
@@ -678,6 +694,11 @@ export default function App() {
             interaction_phase: interactionPhase,
           };
           sendState();
+          const pending = pendingTaskRef.current;
+          if (pending && action === pending.action) {
+            pendingTaskRef.current = null;
+            markTaskRef.current(pending.day, pending.slot, 'done');
+          }
         },
         onCarry: (carry) => {
           selfRef.current = { ...selfRef.current, carry };
@@ -800,6 +821,7 @@ export default function App() {
     furniture,
     spotifyUrl,
     bookProgress,
+    daily,
     stats,
   });
 
@@ -859,6 +881,7 @@ export default function App() {
       furniture: home.furniture ?? defaults.furniture,
       spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
       bookProgress: home.bookProgress ?? defaults.bookProgress,
+      daily: mergeDaily(current.daily, home.daily),
       stats: home.stats,
     };
     if (!inHouse) {
@@ -875,9 +898,11 @@ export default function App() {
     setSpotifyUrl(merged.spotifyUrl);
     setBookProgress(merged.bookProgress);
     setStats(merged.stats);
+    setDaily(merged.daily);
     setSelectedBuildItem(null);
     lastSavedFingerprintRef.current = progressFingerprint(merged);
-    unchangedFallbackRef.current = lastSavedFingerprintRef.current;
+    // if this device had ticks the cloud lacked, let auto-save upload the merged list
+    unchangedFallbackRef.current = progressFingerprint({ ...merged, daily: home.daily });
     showProgressStatus('Loaded newer cloud progress', 4000);
   };
 
@@ -939,7 +964,7 @@ export default function App() {
       if (autoSaveTimerRef.current === timer) autoSaveTimerRef.current = undefined;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
+  }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, daily, stats]);
 
   const handlePlayerCodeChange = (code: string) => {
     const snapshot = buildProgressSnapshot();
@@ -1009,6 +1034,7 @@ export default function App() {
       furniture: home.furniture ?? defaults.furniture,
       spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
       bookProgress: home.bookProgress ?? defaults.bookProgress,
+      daily: home.daily ?? createDaily(),
       stats: home.stats,
     }) : null;
     lastSavedFingerprintRef.current = unchangedFallbackRef.current;
@@ -1037,6 +1063,7 @@ export default function App() {
       gait: home.gait ?? defaults.gait,
     };
     setStats(home.stats);
+    setDaily(home.daily ?? createDaily());
     setSelectedBuildItem(null);
     readyPlayerCodeRef.current = code;
     setReadyPlayerCode(code);
@@ -1218,6 +1245,42 @@ export default function App() {
     } else move(kind);
   };
 
+  const who = whoFromConfig(avatar);
+
+  const shareDaily = (next: DailyState) => {
+    dailyRef.current = next;
+    setDaily(next);
+    void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
+  };
+  markTaskRef.current = (day, slot, value) => shareDaily(mark(dailyRef.current, day, slot, who, value));
+
+  // Tasks without an entry show a speech bubble instead
+  const TASK_ACTIONS: Record<string, string> = {
+    SC01: 'tidy', SC02: 'dress', SC03: 'lie', SC04: 'write', SC05: 'tidy', SC06: 'cook', SC07: 'cook',
+    SC08: 'water', SC09: 'cook', SC10: 'open_fridge', SC11: 'shower', SC12: 'wash_face', SC13: 'wash_face',
+    SC14: 'wash', SC15: 'bathe', SC16: 'log', SC17: 'tidy', SC18: 'tidy', SC19: 'sweep', SC20: 'listen',
+    SC21: 'sweep', SC22: 'watch', SC23: 'watch', SC24: 'popcorn', SC25: 'sit', SC26: 'water',
+    SC27: 'stargaze', SC28: 'sit', SC29: 'dance', SC30: 'sit',
+    CA01: 'eat', CA02: 'cook', CA03: 'watch', CA04: 'warm', CA05: 'dance', CA06: 'sit', CA07: 'lie',
+    CA08: 'stargaze', CA09: 'hug', CA10: 'hold',
+    K01: 'feed', K03: 'pet', K04: 'play_lucy', K06: 'call_lucy', K07: 'lie',
+  };
+
+  const goToTask = (id: string, day: number, slot: Slot) => {
+    setShowDaily(false);
+    pendingTaskRef.current = null;
+    if (id.startsWith('SM') || id.startsWith('CM')) return act('game');
+    if (id.startsWith('SB') || id.startsWith('CB')) return act('read');
+    const action = TASK_ACTIONS[id];
+    if (!action) {
+      sceneRef.current?.setBubble(id === 'K02' ? '💧 Fresh water for Lucy' : '🧹 Cleaning Lucy’s litter');
+      return setShowDaily(true);
+    }
+    // Shared tasks and Lucy care are confirmed by hand; solo actions tick themselves off.
+    if (slot === 'solo') pendingTaskRef.current = { action, day, slot };
+    act(action);
+  };
+
   const hold = (dx: number, dy: number) => ({
     onPointerDown: () => sceneRef.current?.setPad(dx, dy),
     onPointerUp: () => sceneRef.current?.setPad(0, 0),
@@ -1286,6 +1349,13 @@ export default function App() {
           <ViewSettings view={view} onChange={setView} />
           <button
             type="button"
+            onClick={() => setShowDaily(true)}
+            className="p-2.5 rounded-xl bg-amber-500 text-[#1e1b18] text-xs font-mono font-bold"
+          >
+            Today
+          </button>
+          <button
+            type="button"
             onClick={handleSaveProgress}
             className="inline-flex items-center gap-1.5 p-2.5 rounded-xl bg-emerald-700/80 border border-emerald-300/40 text-emerald-50 hover:bg-emerald-600"
             title="Save progress"
@@ -1313,6 +1383,16 @@ export default function App() {
         </div>
       </header>
 
+      {showDaily && (
+        <DailyPanel
+          daily={daily}
+          who={who}
+          onMark={(day, slot, value) => markTaskRef.current(day, slot, value)}
+          onGo={goToTask}
+          onStart={(start) => shareDaily({ ...daily, start, startAt: Date.now() })}
+          onClose={() => setShowDaily(false)}
+        />
+      )}
       {showWardrobe && (
         <WardrobeModal
           who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
