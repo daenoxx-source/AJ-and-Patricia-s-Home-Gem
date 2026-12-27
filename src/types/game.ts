@@ -1,3 +1,5 @@
+import type { DailyState } from '../utils/daily';
+
 export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
@@ -133,5 +135,6 @@ export interface PlayerProgress {
   furniture?: FurnitureItem[];
   spotifyUrl?: string;
   bookProgress?: BookProgress;
+  daily?: DailyState;
   stats: PlayerStats;
 }
