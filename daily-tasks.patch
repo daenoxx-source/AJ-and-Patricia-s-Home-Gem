@@ -1,0 +1,1287 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index c3bd27f..071c5da 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -17,6 +17,8 @@ import {
+   Trash2,
+   X,
+ } from 'lucide-react';
++import { DailyPanel } from './components/DailyPanel';
++import { createDaily, DailyState, mark, mergeDaily, Slot } from './utils/daily';
+ import {
+   AvatarConfig,
+   BookProgress,
+@@ -128,6 +130,14 @@ export default function App() {
+   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
+   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
+ 
++  const [daily, setDaily] = useState<DailyState>(createDaily);
++  const [showDaily, setShowDaily] = useState(false);
++  const dailyRef = useRef(daily);
++  dailyRef.current = daily;
++  // a task waiting for the character to start its action
++  const pendingTaskRef = useRef<{ action: string; day: number; slot: Slot } | null>(null);
++  const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
++
+   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
+ 
+   const [view, setView] = useViewSettings();
+@@ -362,6 +372,7 @@ export default function App() {
+         showPlayers();
+         sendState(); // tell a newcomer where we are
+         sendMedia();
++        void channel.send({ type: 'broadcast', event: 'daily', payload: { daily: dailyRef.current } });
+         if (canUseGamesAndCalls && gamesOpenRef.current && tableGamesSessionRef.current) {
+           const session = sessionForCurrentPlayers(tableGamesSessionRef.current);
+           tableGamesSessionRef.current = session;
+@@ -429,6 +440,11 @@ export default function App() {
+         tableGamesSessionRef.current = session;
+         setTableGamesSession(session);
+       })
++      .on('broadcast', { event: 'daily' }, ({ payload }) => {
++        if (channelRef.current === channel && payload?.daily) {
++          setDaily((mine) => mergeDaily(mine, payload.daily as DailyState));
++        }
++      })
+       .on('broadcast', { event: 'chat' }, ({ payload }) => {
+         if (channelRef.current === channel && payload?.peerId !== myPeerId && payload?.text) {
+           sceneRef.current?.setBubble(payload.text, payload.peerId);
+@@ -678,6 +694,11 @@ export default function App() {
+             interaction_phase: interactionPhase,
+           };
+           sendState();
++          const pending = pendingTaskRef.current;
++          if (pending && action === pending.action) {
++            pendingTaskRef.current = null;
++            markTaskRef.current(pending.day, pending.slot, 'done');
++          }
+         },
+         onCarry: (carry) => {
+           selfRef.current = { ...selfRef.current, carry };
+@@ -800,6 +821,7 @@ export default function App() {
+     furniture,
+     spotifyUrl,
+     bookProgress,
++    daily,
+     stats,
+   });
+ 
+@@ -859,6 +881,7 @@ export default function App() {
+       furniture: home.furniture ?? defaults.furniture,
+       spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
+       bookProgress: home.bookProgress ?? defaults.bookProgress,
++      daily: mergeDaily(current.daily, home.daily),
+       stats: home.stats,
+     };
+     if (!inHouse) {
+@@ -875,9 +898,11 @@ export default function App() {
+     setSpotifyUrl(merged.spotifyUrl);
+     setBookProgress(merged.bookProgress);
+     setStats(merged.stats);
++    setDaily(merged.daily);
+     setSelectedBuildItem(null);
+     lastSavedFingerprintRef.current = progressFingerprint(merged);
+-    unchangedFallbackRef.current = lastSavedFingerprintRef.current;
++    // if this device had ticks the cloud lacked, let auto-save upload the merged list
++    unchangedFallbackRef.current = progressFingerprint({ ...merged, daily: home.daily });
+     showProgressStatus('Loaded newer cloud progress', 4000);
+   };
+ 
+@@ -939,7 +964,7 @@ export default function App() {
+       if (autoSaveTimerRef.current === timer) autoSaveTimerRef.current = undefined;
+     };
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, stats]);
++  }, [playerCode, readyPlayerCode, currentRoom, gait, petState, furniture, spotifyUrl, bookProgress, daily, stats]);
+ 
+   const handlePlayerCodeChange = (code: string) => {
+     const snapshot = buildProgressSnapshot();
+@@ -1009,6 +1034,7 @@ export default function App() {
+       furniture: home.furniture ?? defaults.furniture,
+       spotifyUrl: home.spotifyUrl ?? defaults.spotifyUrl,
+       bookProgress: home.bookProgress ?? defaults.bookProgress,
++      daily: home.daily ?? createDaily(),
+       stats: home.stats,
+     }) : null;
+     lastSavedFingerprintRef.current = unchangedFallbackRef.current;
+@@ -1037,6 +1063,7 @@ export default function App() {
+       gait: home.gait ?? defaults.gait,
+     };
+     setStats(home.stats);
++    setDaily(home.daily ?? createDaily());
+     setSelectedBuildItem(null);
+     readyPlayerCodeRef.current = code;
+     setReadyPlayerCode(code);
+@@ -1218,6 +1245,42 @@ export default function App() {
+     } else move(kind);
+   };
+ 
++  const who = whoFromConfig(avatar);
++
++  const shareDaily = (next: DailyState) => {
++    dailyRef.current = next;
++    setDaily(next);
++    void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
++  };
++  markTaskRef.current = (day, slot, value) => shareDaily(mark(dailyRef.current, day, slot, who, value));
++
++  // Tasks without an entry show a speech bubble instead
++  const TASK_ACTIONS: Record<string, string> = {
++    SC01: 'tidy', SC02: 'dress', SC03: 'lie', SC04: 'write', SC05: 'tidy', SC06: 'cook', SC07: 'cook',
++    SC08: 'water', SC09: 'cook', SC10: 'open_fridge', SC11: 'shower', SC12: 'wash_face', SC13: 'wash_face',
++    SC14: 'wash', SC15: 'bathe', SC16: 'log', SC17: 'tidy', SC18: 'tidy', SC19: 'sweep', SC20: 'listen',
++    SC21: 'sweep', SC22: 'watch', SC23: 'watch', SC24: 'popcorn', SC25: 'sit', SC26: 'water',
++    SC27: 'stargaze', SC28: 'sit', SC29: 'dance', SC30: 'sit',
++    CA01: 'eat', CA02: 'cook', CA03: 'watch', CA04: 'warm', CA05: 'dance', CA06: 'sit', CA07: 'lie',
++    CA08: 'stargaze', CA09: 'hug', CA10: 'hold',
++    K01: 'feed', K03: 'pet', K04: 'play_lucy', K06: 'call_lucy', K07: 'lie',
++  };
++
++  const goToTask = (id: string, day: number, slot: Slot) => {
++    setShowDaily(false);
++    pendingTaskRef.current = null;
++    if (id.startsWith('SM') || id.startsWith('CM')) return act('game');
++    if (id.startsWith('SB') || id.startsWith('CB')) return act('read');
++    const action = TASK_ACTIONS[id];
++    if (!action) {
++      sceneRef.current?.setBubble(id === 'K02' ? '💧 Fresh water for Lucy' : '🧹 Cleaning Lucy’s litter');
++      return setShowDaily(true);
++    }
++    // Shared tasks and Lucy care are confirmed by hand; solo actions tick themselves off.
++    if (slot === 'solo') pendingTaskRef.current = { action, day, slot };
++    act(action);
++  };
++
+   const hold = (dx: number, dy: number) => ({
+     onPointerDown: () => sceneRef.current?.setPad(dx, dy),
+     onPointerUp: () => sceneRef.current?.setPad(0, 0),
+@@ -1284,6 +1347,13 @@ export default function App() {
+         <div className="pointer-events-auto flex items-center gap-2">
+           <HeaderWallClock />
+           <ViewSettings view={view} onChange={setView} />
++          <button
++            type="button"
++            onClick={() => setShowDaily(true)}
++            className="p-2.5 rounded-xl bg-amber-500 text-[#1e1b18] text-xs font-mono font-bold"
++          >
++            Today
++          </button>
+           <button
+             type="button"
+             onClick={handleSaveProgress}
+@@ -1313,6 +1383,16 @@ export default function App() {
+         </div>
+       </header>
+ 
++      {showDaily && (
++        <DailyPanel
++          daily={daily}
++          who={who}
++          onMark={(day, slot, value) => markTaskRef.current(day, slot, value)}
++          onGo={goToTask}
++          onStart={(start) => shareDaily({ ...daily, start, startAt: Date.now() })}
++          onClose={() => setShowDaily(false)}
++        />
++      )}
+       {showWardrobe && (
+         <WardrobeModal
+           who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
+diff --git a/src/components/DailyPanel.tsx b/src/components/DailyPanel.tsx
+new file mode 100644
+index 0000000..763fb84
+--- /dev/null
++++ b/src/components/DailyPanel.tsx
+@@ -0,0 +1,110 @@
++import { useState } from 'react';
++import { X } from 'lucide-react';
++import { QUESTIONS, TASKS } from '../data/dailySchedule';
++import {
++  dayNumber, DailyState, lastThursday, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf, Who,
++} from '../utils/daily';
++
++interface Props {
++  daily: DailyState;
++  who: Who;
++  onMark: (day: number, slot: Slot, value: string | null) => void;
++  onGo: (taskId: string, day: number, slot: Slot) => void;
++  onStart: (start: string) => void;
++  onClose: () => void;
++}
++
++const button = 'min-h-[36px] px-3 rounded-lg text-xs border';
++const primary = `${button} bg-emerald-700 border-emerald-400 text-white`;
++const quiet = `${button} border-amber-400/40 text-amber-100`;
++
++export function DailyPanel({ daily, who, onMark, onGo, onStart, onClose }: Props) {
++  const day = dayNumber(daily.start, todayKey());
++  const plan = planFor(day);
++  const partner = PEOPLE.find((p) => p !== who)!;
++  const [draft, setDraft] = useState('');
++  const totals = meters(daily);
++  const mine = valueOf(daily, day, 'qotd', who);
++  const theirs = valueOf(daily, day, 'qotd', partner);
++
++  const row = (slot: Slot, id: string, label: string) => {
++    const done = valueOf(daily, day, slot, who);
++    const other = valueOf(daily, day, slot, partner);
++    const shared = slot === 'c1' || slot === 'c2';
++    const game = id.startsWith('SM');
++    const status = slot === 'lucy'
++      ? done ? 'You did it' : other ? `${NAMES[partner]} did it` : ''
++      : shared
++        ? done && other ? 'Done together' : done ? `Waiting for ${NAMES[partner]}` : other ? `${NAMES[partner]} is ready` : ''
++        : done ? (done === 'win' ? 'Won' : done === 'loss' ? 'Played' : 'Done') : '';
++    return (
++      <li className="border-t border-amber-400/20 py-3">
++        <p className="text-[11px] text-amber-200/70">{label}</p>
++        <p className="text-sm text-amber-50">{TASKS[id]}</p>
++        <div className="mt-2 flex flex-wrap items-center gap-2">
++          {done === null && (slot !== 'lucy' || other === null) && (
++            <>
++              <button type="button" className={quiet} onClick={() => onGo(id, day, slot)}>Go there</button>
++              <button type="button" className={primary} onClick={() => onMark(day, slot, game ? 'win' : 'done')}>
++                {game ? 'I won' : 'Mark done'}
++              </button>
++              {game && <button type="button" className={quiet} onClick={() => onMark(day, slot, 'loss')}>I lost</button>}
++            </>
++          )}
++          {status && <span className="text-xs text-emerald-300">{status}</span>}
++          {done !== null && <button type="button" className="text-xs underline text-amber-200/70" onClick={() => onMark(day, slot, null)}>Undo</button>}
++        </div>
++      </li>
++    );
++  };
++
++  return (
++    <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/60 p-3" onKeyDown={(e) => e.stopPropagation()}>
++      <div role="dialog" aria-modal="true" aria-label="Today" className="w-full max-w-md max-h-full overflow-y-auto rounded-2xl border border-amber-400/50 bg-[#1e1b18] p-4 font-mono text-amber-100">
++        <div className="flex items-start justify-between">
++          <div>
++            <h2 className="text-base font-bold">Day {day}</h2>
++            <p className="text-xs text-amber-200/70">{plan.bonus[1]}: finish everything for +25 {plan.bonus[0]}</p>
++          </div>
++          <button type="button" aria-label="Close" className="p-2" onClick={onClose}><X className="w-4 h-4" /></button>
++        </div>
++        <dl className="my-3 grid grid-cols-4 gap-2 text-center">
++          {([['AJ', totals.aj], ['Patricia', totals.pat], ['Love', totals.love], ['Lucy', totals.lucy]] as const).map(([name, value]) => (
++            <div key={name}>
++              <dt className="text-[10px] text-amber-200/70">{name}</dt>
++              <dd className="text-lg font-bold">{value}</dd>
++            </div>
++          ))}
++        </dl>
++        <p className="text-[11px] text-amber-200/70">You’re playing as {NAMES[who]}.</p>
++        <ul>
++          {row('solo', plan.solo, 'Just you')}
++          {row('c1', plan.c1, 'Together')}
++          {row('c2', plan.c2, 'Together')}
++          {row('lucy', plan.lucy, 'Lucy')}
++        </ul>
++        <div className="border-t border-amber-400/20 pt-3">
++          <p className="text-[11px] text-amber-200/70">Question of the day</p>
++          <p className="text-sm text-amber-50">{QUESTIONS[plan.question]}</p>
++          {mine === null ? (
++            <div className="mt-2">
++              <textarea aria-label="Your answer" value={draft} maxLength={500} onChange={(e) => setDraft(e.target.value)} className="w-full rounded-lg border border-amber-400/30 bg-black/30 p-2 text-sm" rows={3} />
++              <button type="button" className={primary} disabled={!draft.trim()} onClick={() => { onMark(day, 'qotd', draft.trim()); setDraft(''); }}>Save answer</button>
++              {theirs !== null && <p className="mt-1 text-xs text-emerald-300">{NAMES[partner]} has answered. Save yours to see it.</p>}
++            </div>
++          ) : (
++            <div className="mt-2 space-y-1 text-xs break-words">
++              <p>You: {mine}</p>
++              <p>{NAMES[partner]}: {theirs ?? 'not answered yet'}</p>
++              <button type="button" className="underline text-amber-200/70" onClick={() => { setDraft(mine); onMark(day, 'qotd', null); }}>Edit my answer</button>
++            </div>
++          )}
++        </div>
++        <label className="mt-4 flex items-center gap-2 text-[11px] text-amber-200/70">
++          Day 1 (snaps to a Thursday)
++          <input type="date" value={daily.start} max={todayKey()} onChange={(e) => e.target.value && onStart(lastThursday(e.target.value))} className="bg-black/30 rounded px-1 [color-scheme:dark]" />
++        </label>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/data/dailySchedule.ts b/src/data/dailySchedule.ts
+new file mode 100644
+index 0000000..296054f
+--- /dev/null
++++ b/src/data/dailySchedule.ts
+@@ -0,0 +1,822 @@
++// Generated from the Pixslated v3 system, 365-day schedule and question list.
++// Repeated question numbers in the schedule were replaced with the unused ones.
++export const TASKS: Record<string, string> = {
++"SC01": "Make the bed",
++"SC02": "Pick outfit",
++"SC03": "Short nap",
++"SC04": "Journal one page",
++"SC05": "Change pillowcases",
++"SC06": "Brew coffee/tea",
++"SC07": "Cook a meal",
++"SC08": "Water the herb pot",
++"SC09": "Bake something small",
++"SC10": "Prep tomorrow's lunch",
++"SC11": "Long shower",
++"SC12": "Full skincare routine",
++"SC13": "Face mask",
++"SC14": "Deep condition hair",
++"SC15": "Soak in the tub",
++"SC16": "Light the fireplace",
++"SC17": "Shelve wandering books",
++"SC18": "Dust a shelf",
++"SC19": "Tidy cushions",
++"SC20": "Change the music",
++"SC21": "Rearrange the coffee table",
++"SC22": "Watch a short film",
++"SC23": "Pick next movie night pick",
++"SC24": "Pop fresh popcorn",
++"SC25": "Fresh air break",
++"SC26": "Water deck plants",
++"SC27": "Check the weather",
++"SC28": "Sketch what you see",
++"SC29": "Stretch for 5 minutes",
++"SC30": "Breathing exercise 4-7-8",
++"SM01": "Play TicTacToe vs AI",
++"SM02": "Play Memory (solo)",
++"SM03": "Play Chess vs AI",
++"SM04": "Play Checkers vs AI",
++"SM05": "Play Snakes & Ladders (solo)",
++"SM06": "Play Four in a Row vs AI",
++"SM07": "Play Take Stones vs AI",
++"SB01": "Read one chapter (book 1)",
++"SB02": "Read one chapter (book 2)",
++"SB03": "Read one chapter (book 3)",
++"SB04": "Read one chapter (book 4)",
++"SB05": "Read one chapter (book 5)",
++"CA01": "Shared breakfast",
++"CA02": "Co-op cooking",
++"CA03": "Movie night",
++"CA04": "Fireside chat",
++"CA05": "Dance break",
++"CA06": "Morning sync",
++"CA07": "Pillow talk",
++"CA08": "Stargaze (special)",
++"CA09": "Trade a compliment",
++"CA10": "Trade a small gift",
++"CM01": "Play TicTacToe together",
++"CM02": "Play Memory together",
++"CM03": "Play Chess together",
++"CM04": "Play Checkers together",
++"CM05": "Play Snakes & Ladders together",
++"CM06": "Play Four in a Row together",
++"CM07": "Play Take Stones together",
++"CB01": "Read one chapter aloud together (book 1)",
++"CB02": "Read one chapter aloud together (book 2)",
++"CB03": "Read one chapter aloud together (book 3)",
++"CB04": "Read one chapter aloud together (book 4)",
++"CB05": "Read one chapter aloud together (book 5)",
++"K01": "Feed Lucy",
++"K02": "Refresh Lucy's water",
++"K03": "Brush Lucy",
++"K04": "Play with toy",
++"K05": "Clean litter",
++"K06": "Deck time with Lucy",
++"K07": "Nap with Lucy (special)",
++"SB06": "Read one chapter (book 6)",
++"CB06": "Read one chapter aloud together (book 6)",
++"SB07": "Read one chapter (book 7)",
++"CB07": "Read one chapter aloud together (book 7)",
++"SB08": "Read one chapter (book 8)",
++"CB08": "Read one chapter aloud together (book 8)",
++"SB09": "Read one chapter (book 9)",
++"CB09": "Read one chapter aloud together (book 9)",
++"SB10": "Read one chapter (book 10)",
++"CB10": "Read one chapter aloud together (book 10)"
++};
++
++/** solo,couple1,couple2,lucy,question. Day 1 is a Thursday. */
++export const SCHEDULE: string[] = [
++"SC01,CA01,CM01,K01,137",
++"SM01,CA02,CB01,K02,42",
++"SB01,CA03,CA04,K03,289",
++"SC02,CA05,CM02,K07,11",
++"SC03,CA06,CB02,K04,256",
++"SM02,CA07,CA08,K05,74",
++"SB02,CA09,CM03,K06,198",
++"SC04,CA10,CB03,K01,321",
++"SC05,CA01,CA03,K02,63",
++"SM03,CA02,CM04,K03,145",
++"SB03,CA04,CB04,K07,7",
++"SC06,CA05,CA07,K04,232",
++"SC07,CA06,CM05,K05,89",
++"SM04,CA08,CB05,K06,176",
++"SB04,CA09,CA10,K01,301",
++"SC08,CA01,CM06,K02,28",
++"SC09,CA02,CB06,K03,214",
++"SM05,CA03,CA05,K07,53",
++"SB05,CA04,CM07,K04,167",
++"SC10,CA06,CB07,K05,340",
++"SC11,CA07,CA09,K06,96",
++"SM06,CA08,CM01,K01,245",
++"SB06,CA10,CB08,K02,19",
++"SC12,CA01,CA04,K03,182",
++"SC13,CA02,CM02,K07,312",
++"SM07,CA03,CB09,K04,57",
++"SB07,CA05,CA06,K05,128",
++"SC14,CA07,CM03,K06,273",
++"SC15,CA08,CB10,K01,35",
++"SM01,CA09,CA01,K02,159",
++"SB08,CA10,CM04,K03,221",
++"SC16,CA02,CB01,K07,4",
++"SC17,CA03,CA06,K04,278",
++"SM02,CA04,CM05,K05,112",
++"SB09,CA05,CB02,K06,201",
++"SC18,CA07,CA10,K01,68",
++"SC19,CA08,CM06,K02,295",
++"SM03,CA01,CB03,K03,143",
++"SB10,CA02,CA05,K07,23",
++"SC20,CA03,CM07,K04,189",
++"SC21,CA04,CB04,K05,354",
++"SM04,CA06,CA08,K06,81",
++"SB01,CA07,CM01,K01,226",
++"SC22,CA09,CB05,K02,47",
++"SC23,CA10,CA02,K03,170",
++"SM05,CA01,CM02,K07,309",
++"SB02,CA03,CB06,K04,102",
++"SC24,CA04,CA07,K05,253",
++"SC25,CA05,CM03,K06,15",
++"SM06,CA06,CB07,K01,194",
++"SB03,CA08,CA09,K02,331",
++"SC26,CA10,CM04,K03,76",
++"SC27,CA01,CB08,K07,238",
++"SM07,CA02,CA04,K04,118",
++"SB04,CA03,CM05,K05,267",
++"SC28,CA05,CB09,K06,39",
++"SC29,CA06,CA08,K01,207",
++"SM01,CA07,CM06,K02,83",
++"SB05,CA09,CB10,K03,286",
++"SC30,CA10,CA01,K07,13",
++"SC01,CA02,CM07,K04,152",
++"SM02,CA03,CB01,K05,318",
++"SB06,CA04,CA06,K06,65",
++"SC02,CA05,CM01,K01,243",
++"SC03,CA07,CB02,K02,126",
++"SM03,CA08,CA10,K03,30",
++"SB07,CA09,CM02,K07,275",
++"SC04,CA01,CB03,K04,109",
++"SC05,CA02,CA04,K05,346",
++"SM04,CA03,CM03,K06,52",
++"SB08,CA05,CB04,K01,218",
++"SC06,CA06,CA07,K02,98",
++"SC07,CA08,CM04,K03,261",
++"SM05,CA09,CB05,K07,21",
++"SB09,CA10,CA02,K04,184",
++"SC08,CA01,CM05,K05,304",
++"SC09,CA03,CB06,K06,71",
++"SM06,CA04,CA05,K01,229",
++"SB10,CA06,CM06,K02,43",
++"SC10,CA07,CB07,K03,163",
++"SC11,CA08,CA09,K07,337",
++"SM07,CA10,CM07,K04,87",
++"SB01,CA01,CB08,K05,258",
++"SC12,CA02,CA06,K06,6",
++"SC13,CA03,CM01,K01,149",
++"SM01,CA04,CB09,K02,108",
++"SB02,CA05,CA07,K03,113",
++"SC14,CA08,CM02,K07,26",
++"SC15,CA09,CB10,K04,196",
++"SM02,CA10,CA03,K05,343",
++"SB03,CA01,CM03,K06,78",
++"SC16,CA02,CB01,K01,235",
++"SC17,CA04,CA07,K02,60",
++"SM03,CA05,CM04,K03,211",
++"SB04,CA06,CB02,K07,10",
++"SC18,CA08,CA10,K04,172",
++"SC19,CA09,CM05,K05,324",
++"SM04,CA01,CB03,K06,91",
++"SB05,CA02,CA05,K01,248",
++"SC20,CA03,CM06,K02,32",
++"SC21,CA04,CB04,K03,157",
++"SM05,CA06,CA09,K07,282",
++"SB06,CA07,CM07,K04,104",
++"SC22,CA08,CB05,K05,223",
++"SC23,CA10,CA01,K06,45",
++"SM06,CA02,CM01,K01,180",
++"SB07,CA03,CB06,K02,316",
++"SC24,CA04,CA06,K03,73",
++"SC25,CA05,CM02,K07,250",
++"SM07,CA07,CB07,K04,17",
++"SB08,CA08,CA10,K05,141",
++"SC26,CA09,CM03,K06,290",
++"SC27,CA01,CB08,K01,49",
++"SM01,CA02,CA03,K02,204",
++"SB09,CA04,CM04,K03,119",
++"SC28,CA05,CB09,K07,3",
++"SC29,CA06,CA08,K04,165",
++"SM02,CA07,CM05,K05,328",
++"SB10,CA09,CB10,K06,85",
++"SC30,CA10,CA02,K01,241",
++"SC01,CA01,CM06,K02,58",
++"SM03,CA03,CB01,K03,187",
++"SB01,CA04,CA07,K07,36",
++"SC02,CA05,CM07,K04,216",
++"SC03,CA06,CB02,K05,93",
++"SM04,CA08,CA10,K06,264",
++"SB02,CA09,CM01,K01,130",
++"SC04,CA01,CB03,K02,355",
++"SC05,CA02,CA04,K03,80",
++"SM05,CA03,CM02,K07,20",
++"SB03,CA05,CB04,K04,175",
++"SC06,CA06,CA09,K05,307",
++"SC07,CA07,CM03,K06,55",
++"SM06,CA08,CB05,K01,192",
++"SB04,CA10,CA01,K02,24",
++"SC08,CA02,CM04,K03,147",
++"SC09,CA03,CB06,K07,298",
++"SM07,CA04,CA06,K04,67",
++"SB05,CA05,CM05,K05,231",
++"SC10,CA07,CB07,K06,106",
++"SC11,CA08,CA09,K01,349",
++"SM01,CA10,CM06,K02,115",
++"SB06,CA01,CB08,K03,270",
++"SC12,CA02,CA05,K07,37",
++"SC13,CA03,CM07,K04,209",
++"SM02,CA04,CB09,K05,123",
++"SB07,CA06,CA08,K06,334",
++"SC14,CA07,CM01,K01,62",
++"SC15,CA09,CB10,K02,179",
++"SM03,CA10,CA03,K03,317",
++"SB08,CA01,CM02,K07,9",
++"SC16,CA02,CB01,K04,131",
++"SC17,CA04,CA07,K05,134",
++"SM04,CA05,CM03,K06,285",
++"SB09,CA06,CB02,K01,41",
++"SC18,CA08,CA10,K02,168",
++"SC19,CA09,CM04,K03,222",
++"SM05,CA01,CB03,K07,14",
++"SB10,CA02,CA06,K04,188",
++"SC20,CA03,CM05,K05,133",
++"SC21,CA04,CB04,K06,97",
++"SM06,CA05,CA08,K01,257",
++"SB01,CA07,CM06,K02,31",
++"SC22,CA09,CB05,K03,154",
++"SC23,CA10,CA02,K07,303",
++"SM07,CA01,CM07,K04,79",
++"SB02,CA03,CB06,K05,240",
++"SC24,CA04,CA06,K06,12",
++"SC25,CA05,CM01,K01,171",
++"SM01,CA07,CB07,K02,322",
++"SB03,CA08,CA10,K03,125",
++"SC26,CA09,CM02,K07,2",
++"SC27,CA01,CB08,K04,197",
++"SM02,CA02,CA04,K05,75",
++"SB04,CA03,CM03,K06,225",
++"SC28,CA05,CB09,K01,353",
++"SC29,CA06,CA08,K02,99",
++"SM03,CA07,CM04,K03,262",
++"SB05,CA09,CB10,K07,54",
++"SC30,CA10,CA01,K04,183",
++"SC01,CA02,CM05,K05,339",
++"SM04,CA03,CB01,K06,64",
++"SB06,CA04,CA06,K01,215",
++"SC02,CA05,CM06,K02,46",
++"SC03,CA07,CB02,K03,138",
++"SM05,CA08,CA10,K07,293",
++"SB07,CA09,CM07,K04,117",
++"SC04,CA01,CB03,K05,244",
++"SC05,CA02,CA05,K06,34",
++"SM06,CA03,CM01,K01,177",
++"SB08,CA04,CB04,K02,311",
++"SC06,CA06,CA09,K03,70",
++"SC07,CA07,CM02,K07,247",
++"SM07,CA08,CB05,K04,18",
++"SB09,CA10,CA02,K05,142",
++"SC08,CA01,CM03,K06,287",
++"SC09,CA03,CB06,K01,51",
++"SM01,CA04,CA07,K02,150",
++"SB10,CA05,CM04,K03,120",
++"SC10,CA06,CB07,K07,5",
++"SC11,CA08,CA10,K04,161",
++"SM02,CA09,CM05,K05,332",
++"SB01,CA01,CB08,K06,86",
++"SC12,CA02,CA06,K01,230",
++"SC13,CA03,CM06,K02,59",
++"SM03,CA04,CB09,K03,191",
++"SB02,CA05,CA09,K07,38",
++"SC14,CA07,CM01,K04,212",
++"SC15,CA08,CB10,K05,94",
++"SM04,CA10,CA03,K06,266",
++"SB03,CA01,CM02,K01,127",
++"SC16,CA02,CB01,K02,358",
++"SC17,CA04,CA07,K03,82",
++"SM05,CA05,CM03,K07,22",
++"SB04,CA06,CB02,K04,173",
++"SC18,CA08,CA10,K05,305",
++"SC19,CA09,CM04,K06,56",
++"SM06,CA01,CB03,K01,193",
++"SB05,CA02,CA05,K02,27",
++"SC20,CA03,CM05,K03,148",
++"SC21,CA04,CB04,K07,296",
++"SM07,CA06,CA08,K04,66",
++"SB06,CA07,CM06,K05,234",
++"SC22,CA09,CB05,K06,105",
++"SC23,CA10,CA02,K01,351",
++"SM01,CA01,CM07,K02,116",
++"SB07,CA03,CB06,K03,271",
++"SC24,CA04,CA06,K07,40",
++"SC25,CA05,CM01,K04,210",
++"SM02,CA07,CB07,K05,122",
++"SB08,CA08,CA09,K06,335",
++"SC26,CA10,CM02,K01,61",
++"SC27,CA01,CB08,K02,178",
++"SM03,CA02,CA04,K03,319",
++"SB09,CA03,CM03,K07,8",
++"SC28,CA05,CB09,K04,251",
++"SC29,CA06,CA08,K05,135",
++"SM04,CA07,CM04,K06,283",
++"SB10,CA09,CB10,K01,44",
++"SC30,CA10,CA01,K02,164",
++"SC01,CA02,CM05,K03,151",
++"SM05,CA03,CB01,K07,16",
++"SB01,CA04,CA06,K04,185",
++"SC02,CA05,CM06,K05,345",
++"SC03,CA07,CB02,K06,95",
++"SM06,CA08,CA10,K01,260",
++"SB02,CA09,CM07,K02,33",
++"SC04,CA01,CB03,K03,156",
++"SC05,CA02,CA05,K07,155",
++"SM07,CA03,CM01,K04,77",
++"SB03,CA04,CB04,K05,239",
++"SC06,CA06,CA09,K06,110",
++"SC07,CA07,CM02,K01,274",
++"SM01,CA08,CB05,K02,29",
++"SB04,CA10,CA02,K03,166",
++"SC08,CA01,CM03,K07,160",
++"SC09,CA03,CB06,K04,199",
++"SM02,CA04,CA07,K05,92",
++"SB05,CA05,CM04,K06,268",
++"SC10,CA06,CB07,K01,206",
++"SC11,CA08,CA09,K02,181",
++"SM03,CA10,CM06,K03,315",
++"SB06,CA01,CB08,K07,25",
++"SC12,CA02,CA05,K04,208",
++"SC13,CA03,CM07,K05,330",
++"SM04,CA04,CB09,K06,88",
++"SB07,CA06,CA08,K01,219",
++"SC14,CA07,CM01,K02,48",
++"SC15,CA09,CB10,K03,217",
++"SM05,CA10,CA03,K07,280",
++"SB08,CA01,CM02,K04,107",
++"SC16,CA02,CB01,K05,249",
++"SC17,CA04,CA07,K06,224",
++"SM06,CA05,CM03,K01,174",
++"SB09,CA06,CB02,K02,308",
++"SC18,CA08,CA10,K03,69",
++"SC19,CA09,CM04,K07,242",
++"SM07,CA01,CB03,K04,129",
++"SB10,CA02,CA05,K05,364",
++"SC20,CA03,CM05,K06,84",
++"SC21,CA04,CB04,K01,227",
++"SM01,CA06,CA09,K02,50",
++"SB01,CA07,CM06,K03,203",
++"SC22,CA08,CB05,K07,1",
++"SC23,CA10,CA02,K04,158",
++"SM02,CA01,CM07,K05,320",
++"SB02,CA03,CB06,K06,72",
++"SC24,CA04,CA06,K01,213",
++"SC25,CA05,CM01,K02,114",
++"SM03,CA07,CB07,K03,259",
++"SB03,CA08,CA10,K07,236",
++"SC26,CA09,CM02,K04,186",
++"SC27,CA01,CB08,K05,325",
++"SM04,CA02,CA04,K06,100",
++"SB04,CA03,CM03,K01,228",
++"SC28,CA05,CB09,K02,237",
++"SC29,CA06,CA08,K03,195",
++"SM05,CA07,CM04,K07,255",
++"SB05,CA09,CB10,K04,169",
++"SC30,CA10,CA01,K05,347",
++"SC01,CA02,CM05,K06,111",
++"SM06,CA03,CB01,K01,263",
++"SB06,CA04,CA06,K02,265",
++"SC02,CA05,CM06,K03,153",
++"SC03,CA07,CB02,K07,269",
++"SM07,CA08,CA10,K04,200",
++"SB07,CA09,CM07,K05,121",
++"SC04,CA01,CB03,K06,329",
++"SC05,CA02,CA05,K01,144",
++"SM01,CA03,CM01,K02,277",
++"SB08,CA04,CB04,K03,90",
++"SC06,CA06,CA09,K07,276",
++"SC07,CA07,CM02,K04,233",
++"SM02,CA08,CB05,K05,359",
++"SB09,CA10,CA02,K06,136",
++"SC08,CA01,CM03,K01,291",
++"SC09,CA03,CB06,K02,281",
++"SM03,CA04,CA07,K03,190",
++"SB10,CA05,CM04,K07,284",
++"SC10,CA06,CB07,K04,220",
++"SC11,CA08,CA09,K05,132",
++"SM04,CA10,CM06,K06,313",
++"SB01,CA01,CB08,K01,103",
++"SC12,CA02,CA05,K02,254",
++"SC13,CA03,CM07,K03,294",
++"SM05,CA04,CB09,K07,299",
++"SB02,CA06,CA08,K04,202",
++"SC14,CA07,CM01,K05,272",
++"SC15,CA09,CB10,K06,140",
++"SM06,CA10,CA03,K01,357",
++"SB03,CA01,CM02,K02,124",
++"SC16,CA02,CB01,K03,302",
++"SC17,CA04,CA07,K07,306",
++"SM07,CA05,CM03,K04,310",
++"SB04,CA06,CB02,K05,344",
++"SC18,CA08,CA10,K06,101",
++"SC19,CA09,CM04,K01,246",
++"SM01,CA01,CB03,K02,314",
++"SB05,CA02,CA05,K03,323",
++"SC20,CA03,CM05,K07,326",
++"SC21,CA04,CB04,K04,327",
++"SM02,CA06,CA09,K05,139",
++"SB06,CA07,CM06,K06,288",
++"SC22,CA08,CB05,K01,333",
++"SC23,CA10,CA02,K02,162",
++"SM03,CA01,CM07,K03,336",
++"SB07,CA03,CB06,K07,338",
++"SC24,CA04,CA06,K04,341",
++"SC25,CA05,CM01,K05,342",
++"SM04,CA07,CB07,K06,279",
++"SB08,CA08,CA10,K01,348",
++"SC26,CA09,CM02,K02,361",
++"SC27,CA01,CB08,K03,350",
++"SM05,CA02,CA04,K07,352",
++"SB09,CA03,CM03,K04,205",
++"SC28,CA05,CB09,K05,356",
++"SC29,CA06,CA08,K06,252",
++"SM06,CA07,CM04,K01,360",
++"SB10,CA09,CB10,K02,297",
++"SC30,CA10,CA01,K03,362",
++"SC01,CA02,CM05,K07,363",
++"SM07,CA03,CB01,K04,146",
++"SB01,CA04,CA06,K05,300",
++"SC02,CA05,CM06,K06,365",
++"SC03,CA07,CB02,K01,292"
++];
++
++export const QUESTIONS: string[] = [
++"What’s my weirdest habit you’ve accepted?",
++"When did you first feel “this is my person”?",
++"What’s the funniest fight we’ve had?",
++"What little thing I do always makes you feel loved?",
++"What’s your favorite way I touch you?",
++"If our year was a movie, what genre?",
++"What’s something I’ve grown on you?",
++"What’s the most ridiculous thing you’ve almost said to me?",
++"What’s one private “us” moment you love?",
++"How do I make you feel safest?",
++"What’s my most attractive non-physical trait?",
++"What’s the silliest thing that turns you on?",
++"What’s a moment this year you still smile about?",
++"What’s one habit of mine that cracks you up?",
++"What’s your favorite kiss we’ve shared?",
++"What are you still curious about me?",
++"What’s our funniest “couple” fail?",
++"What’s one way I’ve made your days better?",
++"What’s your favorite lazy day with me?",
++"What’s something soft you’ve only told me?",
++"If we had a theme song, what is it?",
++"What’s my best “bedroom” quality?",
++"What’s a small tradition you never want to lose?",
++"What’s the weirdest thing you find cute about me?",
++"What’s your favorite physical memory of us?",
++"How has loving me changed you?",
++"What’s something I think I’m good at but I’m not?",
++"What’s one thing I do that secretly turns you on?",
++"What’s your favorite “us” inside joke?",
++"What’s a future moment you’re excited for?",
++"What’s the most unhinged compliment you’ve given me?",
++"What’s one thing that always makes you melt?",
++"What’s our most chaotic adventure so far?",
++"What’s your favorite way we cuddle?",
++"What’s something vulnerable you love that I know?",
++"What’s my funniest sleep habit?",
++"What’s a look I give that you love?",
++"What’s the sweetest random text I’ve sent?",
++"What’s one thing you want more of from me?",
++"What’s your favorite scent of mine?",
++"What’s the dumbest thing we’ve laughed about for hours?",
++"What’s a quiet moment that felt huge?",
++"What’s my most kissable feature?",
++"What’s something I’ve done that surprised you (in a good way)?",
++"What’s your go-to way to tease me?",
++"What’s one fear you’ve shared only with me?",
++"What’s our best “we’re so married already” moment?",
++"What’s a tiny thing I do that feels intimate?",
++"What’s the hottest non-sexual thing I do?",
++"What’s one day you’d relive with me?",
++"What’s my most adorable flaw?",
++"What’s your favorite sound I make?",
++"What’s something playful you want to try?",
++"What’s the biggest way I’ve supported you?",
++"What’s our funniest photo story?",
++"What’s one body part of mine you love most?",
++"What’s a dream date you still want?",
++"What’s something I do that makes you feel chosen?",
++"What’s the weirdest place we’ve been close?",
++"What’s your favorite “good morning” from me?",
++"What’s one argument style of mine you’ve learned?",
++"What’s a soft nickname only we use?",
++"What’s the most random thing that turns you on about me?",
++"What’s one win we crushed together?",
++"What’s your favorite way I say your name?",
++"What’s something silly you’re proud we survived?",
++"What’s one thing you notice about me that others don’t?",
++"What’s our best late-night talk topic?",
++"What’s a gentle touch of mine you crave?",
++"What’s the funniest lie we’ve told as a team?",
++"What’s one insecurity you’ve felt safe sharing?",
++"What’s my most charming awkward moment?",
++"What’s your favorite “just us” activity?",
++"What’s something spicy you’ve imagined with me?",
++"What’s one way I’ve become home for you?",
++"What’s the silliest pet name you’ve called me?",
++"What’s a look across the room that got you?",
++"What’s one thing you want us to keep forever?",
++"What’s my cutest angry face moment?",
++"What’s your favorite way we reconnect after a long day?",
++"What’s something dirty-but-fun you’ve thought?",
++"What’s the kindest thing I’ve done without realizing?",
++"What’s our most ridiculous shared playlist song?",
++"What’s one feature of mine you trace with your eyes?",
++"What’s a future “old couple” habit you already see?",
++"What’s the best surprise I’ve given you?",
++"What’s my funniest texting habit?",
++"What’s a vulnerable question you love that I ask?",
++"What’s your favorite temperature of us (chill to fiery)?",
++"What’s one thing that always gets a laugh out of you from me?",
++"What’s the most intimate non-sex thing we do?",
++"What’s something you’ve forgiven me for easily?",
++"What’s my best “I got you” moment?",
++"What’s a fantasy setting you’d want us in?",
++"What’s one daily thing that feels special with me?",
++"What’s the weirdest compliment that worked on you?",
++"What’s your favorite memory of us being silly in public?",
++"What’s one way my love language shows?",
++"What’s a quiet pride you feel about us?",
++"What’s the hottest ordinary thing I do?",
++"What’s my most endearing overthinking?",
++"What’s one secret comfort only I give you?",
++"What’s our best spontaneous decision?",
++"What’s a body language of mine you read perfectly?",
++"What’s something sweet you want more often?",
++"What’s the funniest “almost caught” moment?",
++"What’s one dream you’ve started believing because of me?",
++"What’s your favorite way I hold you?",
++"What’s a playful dare you’d give me tonight?",
++"What’s something I’ve healed a little in you?",
++"What’s my cutest food habit?",
++"What’s the most romantic boring thing we do?",
++"What’s one turn-on you discovered with me?",
++"What’s our strongest “team us” proof?",
++"What’s a whisper of mine you replay?",
++"What’s the silliest reason you’ve missed me?",
++"What’s one thing you love that I do differently now?",
++"What’s your favorite post-intimacy feeling with me?",
++"What’s a future trip detail you’re already planning in your head?",
++"What’s my most loveable stubborn side?",
++"What’s one tiny ritual that feels sacred?",
++"What’s the best laugh we’ve shared naked?",
++"What’s something gentle you crave from me right now?",
++"What’s our funniest miscommunication win?",
++"What’s one way you feel proud standing next to me?",
++"What’s my sexiest everyday move?",
++"What’s a childhood story you love that I know?",
++"What’s the sweetest sacrifice (big or small) I’ve made?",
++"What’s your favorite “we match” moment?",
++"What’s one spicy compliment you want to hear more?",
++"What’s the weirdest dream you’ve had about us?",
++"What’s a comfort phrase only we have?",
++"What’s one thing that makes you feel deeply known?",
++"What’s my funniest protective instinct?",
++"What’s your favorite slow-morning vibe with me?",
++"What’s a boundary we’ve grown better at?",
++"What’s the most electric accidental touch?",
++"What’s one goal you want us to crush next?",
++"What’s my most kiss-in-public worthy trait?",
++"What’s something vulnerable that turned into strength with me?",
++"What’s our best “no one else would get this” joke?",
++"What’s a texture or feel of me you love?",
++"What’s one way I’ve made ordinary days better?",
++"What’s the hottest laugh of mine?",
++"What’s a soft future promise you want?",
++"What’s my most ridiculous packing or prep habit?",
++"What’s your favorite way we flirty-fight?",
++"What’s one thing you noticed the first month that still holds?",
++"What’s a private win only we celebrate?",
++"What’s the sweetest sleepy thing I do?",
++"What’s one desire you’ve felt safe naming with me?",
++"What’s our most chaotic cooking story?",
++"What’s a gaze of mine that undoes you?",
++"What’s something I’ve said that you keep?",
++"What’s your favorite “us against the world” feeling?",
++"What’s my cutest competitive side?",
++"What’s one gentle correction you’ve loved receiving?",
++"What’s the best unexpected intimacy spark?",
++"What’s a tradition you want to start next year?",
++"What’s my most attractive voice moment?",
++"What’s something funny you’ve hidden from friends about us?",
++"What’s one way my presence calms you?",
++"What’s your favorite shared silence?",
++"What’s a light kink or preference you’ve discovered?",
++"What’s the kindest random act I’ve done?",
++"What’s my funniest “trying to be cool” fail?",
++"What’s one memory that feels like pure home?",
++"What’s a touch sequence that always works?",
++"What’s something you’re glad I know about your past?",
++"What’s our best “we look good together” proof?",
++"What’s my most endearing jealousy flicker?",
++"What’s your favorite way I spoil you (tiny or big)?",
++"What’s one spicy text vibe you love?",
++"What’s a quiet fear we’ve faced as a pair?",
++"What’s the silliest hill I’ll die on that you tolerate?",
++"What’s one feature you love watching move?",
++"What’s our strongest inside comfort item or place?",
++"What’s a playful punishment you’d invent for me?",
++"What’s something I’ve made easier in your life?",
++"What’s my best “I see you” action?",
++"What’s the funniest weather or travel fail?",
++"What’s your favorite afterglow conversation?",
++"What’s one dream date redo you want?",
++"What’s a word or phrase that feels intimate now?",
++"What’s my sexiest problem-solving face?",
++"What’s something soft you’ve only practiced with me?",
++"What’s our best “adulting together” win?",
++"What’s a hidden spot on me you claim?",
++"What’s one way you want us to stay ridiculous?",
++"What’s the sweetest check-in I’ve done?",
++"What’s my most loveable morning mess?",
++"What’s a fantasy role or scene you’d try lightly?",
++"What’s something you’ve unlearned because of us?",
++"What’s your favorite matching energy day?",
++"What’s one protective thing I do that melts you?",
++"What’s the weirdest food combo we’ve bonded over?",
++"What’s a breath or sigh of mine you notice?",
++"What’s our best “we fixed it” story?",
++"What’s something tender you want tonight?",
++"What’s my cutest over-caring moment?",
++"What’s one laugh line or mark you love on me?",
++"What’s a future home detail you already imagine?",
++"What’s the hottest apology style of mine?",
++"What’s something playful from early days you miss (in a good way)?",
++"What’s your favorite way we share a secret?",
++"What’s one growth spurt we’ve had together?",
++"What’s my most attractive focus face?",
++"What’s a comfort show or song that is “us”?",
++"What’s the best naked honesty moment?",
++"What’s something I do that feels like foreplay without trying?",
++"What’s our funniest “who are we” realization?",
++"What’s one way you feel lucky daily?",
++"What’s a gentle demand you love hearing from me?",
++"What’s my best surprise planning fail-or-win?",
++"What’s your favorite wrist or hand hold?",
++"What’s something deeper you’ve trusted me with lately?",
++"What’s the silliest outfit opinion we share?",
++"What’s one electric almost-moment?",
++"What’s a future anniversary vibe you want?",
++"What’s my most charming nerd-out?",
++"What’s something that always resets us?",
++"What’s your favorite way I look at you when no one’s watching?",
++"What’s one light power-play you enjoy?",
++"What’s the kindest truth I’ve told you?",
++"What’s our best rainy-day memory?",
++"What’s a freckle, scar or detail you love mapping?",
++"What’s something you’ve become braver about with me?",
++"What’s my funniest “I meant to do that” cover-up?",
++"What’s your favorite shared meal ritual?",
++"What’s one whisper-worthy compliment back?",
++"What’s the sweetest way I’ve defended you?",
++"What’s a temperature or lighting that feels sexy with us?",
++"What’s something ordinary that became sacred?",
++"What’s my most attractive tired version?",
++"What’s our strongest “we get each other” proof?",
++"What’s a tiny rebellion you’d do with me?",
++"What’s one feeling only I unlock?",
++"What’s the best “just because” gift vibe?",
++"What’s my cutest tech or phone habit?",
++"What’s a slow-burn turn-on of mine?",
++"What’s something you’ve stopped apologizing for with me?",
++"What’s your favorite way we take up space together?",
++"What’s one future “first” still ahead?",
++"What’s the hottest competence of mine?",
++"What’s our funniest mirror or photo reaction?",
++"What’s a safety word or signal only we need?",
++"What’s something tender from a hard day?",
++"What’s my most kissable mood?",
++"What’s one way we’ve leveled up communication?",
++"What’s your favorite barefoot or home vibe with me?",
++"What’s a spicy movie or book moment that reminded you of us?",
++"What’s the sweetest “I remembered” detail?",
++"What’s my funniest fear or phobia reaction?",
++"What’s one place on your body that feels most mine?",
++"What’s a quiet ambition we share?",
++"What’s the best “we skipped the party for this” choice?",
++"What’s something I’ve made you laugh about yourself over?",
++"What’s your favorite way I smell after a day?",
++"What’s one light scene you’d roleplay once?",
++"What’s our best “opposite attracts” balance?",
++"What’s my most endearing “fix it” energy?",
++"What’s a comfort food order that is pure us?",
++"What’s something electric about our eye contact?",
++"What’s one boundary that made us closer?",
++"What’s the sweetest sleepy confession?",
++"What’s my sexiest laugh-triggered face?",
++"What’s a future pet or plant name already decided?",
++"What’s our funniest “we’re lost” story?",
++"What’s one way you feel most desired by me?",
++"What’s a gentle claim you’d make on me tonight?",
++"What’s something you’ve kept private until us?",
++"What’s my cutest sports or game rage?",
++"What’s your favorite shared playlist transition?",
++"What’s one deep question you love circling back to?",
++"What’s the hottest “come here” energy of mine?",
++"What’s a small luxury we do that feels rich?",
++"What’s something I’ve mirrored back to you beautifully?",
++"What’s our best “no plan needed” day?",
++"What’s a freckle-to-toes favorite path?",
++"What’s one way we’ve become each other’s calm?",
++"What’s my most attractive “deep work” mode?",
++"What’s a playful secret handshake or code?",
++"What’s something raw you’ve cried-laughed about with me?",
++"What’s your favorite way we claim public space lightly?",
++"What’s one anniversary tradition to lock in?",
++"What’s the sweetest “I got your back” proof?",
++"What’s my funniest fashion risk?",
++"What’s a breath-play or pace you love (keep light)?",
++"What’s something that always brings us back to center?",
++"What’s our strongest inside weather (storm to sun)?",
++"What’s one detail you love watching me do on autopilot?",
++"What’s a future letter you’d write us?",
++"What’s the best “we made that” creation?",
++"What’s my most melting vulnerable share?",
++"What’s your favorite temperature contrast with me?",
++"What’s one way jealousy turned cute?",
++"What’s a light outdoor intimacy memory?",
++"What’s something I’ve helped you want again?",
++"What’s our funniest double-text or call fail?",
++"What’s a claim like “mine” that thrills you?",
++"What’s the kindest growth note you’ve given me?",
++"What’s my cutest “trying new food” face?",
++"What’s one electric hallway or car moment?",
++"What’s a soft landing phrase we own?",
++"What’s your favorite way we end a hard week?",
++"What’s something spicy you’d add to the usual?",
++"What’s our best “we cleaned up nice” night?",
++"What’s one way you feel most beautiful with me?",
++"What’s my most attractive listening face?",
++"What’s a tiny tattoo-or-not debate we’ll keep forever?",
++"What’s the sweetest “thinking of you” proof mid-day?",
++"What’s my funniest navigation style?",
++"What’s a pace or rhythm that is pure us?",
++"What’s something you’ve reclaimed in this relationship?",
++"What’s your favorite bare-skin conversation?",
++"What’s one future “when we’re 80” joke already true?",
++"What’s the hottest “I missed you” reunion style?",
++"What’s our strongest shared playlist era?",
++"What’s a gentle dominance you enjoy switching?",
++"What’s something ordinary lights up because of me?",
++"What’s my most loveable “almost ready” delay?",
++"What’s a secret spot only we frequent?",
++"What’s one way we’ve protected the spark?",
++"What’s your favorite post-fight make-up energy?",
++"What’s the best “we ghosted the world” weekend?",
++"What’s a body appreciation you’d voice more?",
++"What’s something I’ve made less scary?",
++"What’s our funniest “matching outfits by accident”?",
++"What’s one claim on the future you’d tattoo if crazy?",
++"What’s my sexiest “I’ve got this” walk?",
++"What’s a comfort movie quote that is us now?",
++"What’s the sweetest way I’ve hyped you privately?",
++"What’s my cutest “I don’t get it” tech moment?",
++"What’s an intensity level you crave more of?",
++"What’s something that feels like coming home every time?",
++"What’s our best “we turned it around” story?",
++"What’s a light exhibition thrill you’d consider?",
++"What’s one way you feel chosen every week?",
++"What’s my most attractive “deep feeler” side?",
++"What’s a shared enemy (traffic, bugs, etc.) that bonds us?",
++"What’s the best naked dance or silly move?",
++"What’s something tender you want written down someday?",
++"What’s your favorite way I steal your hoodies or space?",
++"What’s one growth edge we’re still climbing together?",
++"What’s the hottest “quiet confidence” of mine?",
++"What’s our funniest “who texted first” debate?",
++"What’s a safety + spice combo you love?",
++"What’s something I’ve celebrated about you that stuck?",
++"What’s my most melting “come closer” signal?",
++"What’s a future city or cabin already half-planned?",
++"What’s the sweetest way we’ve handled a scare?",
++"What’s my funniest “big plans tiny execution”?",
++"What’s one electric “almost public” spark?",
++"What’s a phrase that instantly softens you from me?",
++"What’s your favorite way we recharge side-by-side?",
++"What’s something light and dirty on your mind lately?",
++"What’s our strongest “we chose this” reminder?",
++"What’s a body thank-you you’d give me?",
++"What’s one way this love feels freer than before?",
++"What’s my most attractive “I remembered the thing” win?",
++"What’s the best “no pants needed” evening vibe?",
++"What’s a gentle future vow you’d whisper?",
++"What’s something chaotic that became our lore?",
++"What’s your favorite way I still surprise you?",
++"What’s one word for us right now—and one for next year?"
++];
+diff --git a/src/types/game.ts b/src/types/game.ts
+index fa1aa2b..7ed9363 100644
+--- a/src/types/game.ts
++++ b/src/types/game.ts
+@@ -1,3 +1,5 @@
++import type { DailyState } from '../utils/daily';
++
+ export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 'bathroom';
+ 
+ export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
+@@ -133,5 +135,6 @@ export interface PlayerProgress {
+   furniture?: FurnitureItem[];
+   spotifyUrl?: string;
+   bookProgress?: BookProgress;
++  daily?: DailyState;
+   stats: PlayerStats;
+ }
+diff --git a/src/utils/daily.ts b/src/utils/daily.ts
+new file mode 100644
+index 0000000..3f60dbe
+--- /dev/null
++++ b/src/utils/daily.ts
+@@ -0,0 +1,102 @@
++import { SCHEDULE } from '../data/dailySchedule';
++
++export type Who = 'aj' | 'pat';
++export const PEOPLE: Who[] = ['aj', 'pat'];
++export const NAMES: Record<Who, string> = { aj: 'AJ', pat: 'Patricia' };
++export type Slot = 'solo' | 'c1' | 'c2' | 'lucy' | 'qotd';
++
++/** v is null after an undo. The newest write wins, so two devices can be merged safely. */
++export interface Entry { v: string | null; at: number }
++export interface DailyState {
++  start: string; // yyyy-mm-dd of Day 1 (a Thursday)
++  startAt: number; // 0 until someone changes it
++  done: Record<string, Entry>; // "day|slot|who"
++}
++
++const DAY_MS = 86_400_000;
++/** One shared calendar day for both players, whatever their own timezones. */
++export const todayKey = (now = new Date()) =>
++  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
++
++export function lastThursday(date = todayKey()): string {
++  const d = new Date(`${date}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 3) % 7));
++  return d.toISOString().slice(0, 10);
++}
++
++export const createDaily = (): DailyState => ({ start: lastThursday(), startAt: 0, done: {} });
++
++export const dayNumber = (start: string, date = todayKey()) =>
++  Math.max(1, Math.round((Date.parse(date) - Date.parse(start)) / DAY_MS) + 1);
++
++export const BONUS = [
++  ['Personal', 'Fresh Start'], ['Personal', 'Taste Day'], ['Personal', 'Wind-down'],
++  ['Love', 'Together'], ['Love', 'Feature Film'], ['Love', 'Starry Night'], ['Lucy', 'Slow Sunday'],
++] as const; // Monday first from index 0
++
++export function planFor(day: number) {
++  const [solo, c1, c2, lucy, q] = SCHEDULE[(day - 1) % SCHEDULE.length].split(',');
++  // Day 1 is Thursday, which is index 3 in BONUS.
++  return { solo, c1, c2, lucy, question: Number(q) - 1, bonus: BONUS[(day + 2) % 7] };
++}
++
++export function mergeDaily(a?: DailyState, b?: DailyState): DailyState {
++  if (!a || !b) return a ?? b ?? createDaily();
++  const newer = b.startAt > a.startAt || (b.startAt === a.startAt && b.start < a.start) ? b : a;
++  const done = { ...a.done };
++  for (const [key, entry] of Object.entries(b.done)) {
++    const mine = done[key];
++    if (!mine || entry.at > mine.at) done[key] = entry;
++  }
++  return { start: newer.start, startAt: newer.startAt, done };
++}
++
++export const valueOf = (s: DailyState, day: number, slot: Slot, who: Who) =>
++  s.done[`${day}|${slot}|${who}`]?.v ?? null;
++
++export const mark = (s: DailyState, day: number, slot: Slot, who: Who, v: string | null): DailyState => ({
++  ...s,
++  done: { ...s.done, [`${day}|${slot}|${who}`]: { v, at: Date.now() } },
++});
++
++export interface Meters { aj: number; pat: number; love: number; lucy: number }
++
++/** Meters are worked out from what was done, so syncing can never count anything twice. */
++export function meters(s: DailyState): Meters {
++  const m: Meters = { aj: 0, pat: 0, love: 0, lucy: 0 };
++  const days = new Set(Object.keys(s.done).map((key) => Number(key.split('|')[0])));
++  for (const day of days) {
++    const plan = planFor(day);
++    const both = (slot: Slot) => PEOPLE.every((who) => valueOf(s, day, slot, who) !== null);
++
++    for (const who of PEOPLE) {
++      const solo = valueOf(s, day, 'solo', who);
++      if (solo === null) continue;
++      m[who] += plan.solo.startsWith('SM') ? (solo === 'loss' ? 10 : 20) : 15;
++    }
++    for (const slot of ['c1', 'c2'] as const) {
++      if (!both(slot)) continue;
++      const id = plan[slot];
++      const love = id.startsWith('CM') ? 25 : 20;
++      const personal = id.startsWith('CB') || id === 'CA08' ? 10 : id.startsWith('CM') ? 0 : 5;
++      m.love += love;
++      m.aj += personal;
++      m.pat += personal;
++    }
++    const carers = PEOPLE.filter((who) => valueOf(s, day, 'lucy', who) !== null);
++    if (carers.length) {
++      m.lucy += 20;
++      if (plan.lucy === 'K07') carers.forEach((who) => { m[who] += 10; });
++    }
++    if (both('qotd')) m.love += 15;
++
++    // Weekly bonus: everything on the day is finished.
++    if (carers.length && (['solo', 'c1', 'c2', 'qotd'] as const).every(both)) {
++      const [meter] = plan.bonus;
++      if (meter === 'Love') m.love += 25;
++      else if (meter === 'Lucy') m.lucy += 25;
++      else { m.aj += 25; m.pat += 25; }
++    }
++  }
++  return m;
++}
+diff --git a/src/utils/playerProgress.ts b/src/utils/playerProgress.ts
+index 38d5643..31bc314 100644
+--- a/src/utils/playerProgress.ts
++++ b/src/utils/playerProgress.ts
+@@ -1,5 +1,6 @@
+ import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+ import { DEFAULT_FURNITURE } from '../data/defaultHouse';
++import { mergeDaily } from './daily';
+ import { AvatarConfig, PlayerProgress, PlayerStats } from '../types/game';
+ 
+ const LAST_CODE_KEY = 'cozy-last-player-code';
+@@ -199,7 +200,9 @@ export function syncPendingProgress(rawCode: string): Promise<ProgressSyncResult
+ 
+       const previousRevision = row?.updated_at ? Date.parse(row.updated_at) : NaN;
+       const revision = new Date(Math.max(Date.now(), Number.isFinite(previousRevision) ? previousRevision + 1 : 0));
+-      const payload = { code, data: local, updated_at: revision.toISOString() };
++      // keep the partner's completed tasks when this device's snapshot is newer
++      const data = remote?.daily ? { ...local, daily: mergeDaily(local.daily, remote.daily) } : local;
++      const payload = { code, data, updated_at: revision.toISOString() };
+       const { data: written, error: writeError } = await cloudRequest((signal) => {
+         const table = supabase.from('player_progress');
+         if (!row) return table.insert(payload).select('code').abortSignal(signal);
+@@ -259,6 +262,7 @@ export async function loadProgress(
+           const remoteTime = new Date(remote.stats?.lastSavedAt ?? 0).getTime();
+           const localTime = new Date(local?.stats?.lastSavedAt ?? 0).getTime();
+           if (!local || remoteTime >= localTime) {
++            if (local?.daily) remote.daily = mergeDaily(local.daily, remote.daily);
+             try {
+               localStorage.setItem(`${PROGRESS_PREFIX}${code}`, JSON.stringify(remote));
+               localStorage.removeItem(`${PENDING_PREFIX}${code}`);
