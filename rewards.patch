@@ -1,0 +1,150 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index d3aa26d..dd63a4c 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -13,7 +13,7 @@ import {
+ } from 'lucide-react';
+ import { CozyGameHUD } from './components/CozyGameHUD';
+ import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
+-import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
++import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+ import {
+   AvatarConfig,
+   BookProgress,
+@@ -64,7 +64,8 @@ import {
+   saveLocalProgress,
+   syncPendingProgress,
+ } from './utils/playerProgress';
+-import { playMeowSound, playPurrSound } from './utils/soundEffects';
++import { playMeowSound, playPurrSound, playRewardChime } from './utils/soundEffects';
++import { Reward, RewardBurst } from './components/RewardBurst';
+ 
+ const MAX_PLAYERS = 3;
+ const COUPLE_ONLY_ROOM = 'CODE-2P';
+@@ -144,6 +145,7 @@ export default function App() {
+     return () => window.clearInterval(timer);
+   }, []);
+   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
++  const [reward, setReward] = useState<Reward | null>(null);
+ 
+   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
+ 
+@@ -1314,7 +1316,17 @@ export default function App() {
+     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
+   };
+   markTaskRef.current = (day, slot, value) => {
+-    shareDaily(mark(dailyRef.current, day, slot, who, value));
++    const before = meters(dailyRef.current);
++    const next = mark(dailyRef.current, day, slot, who, value);
++    shareDaily(next);
++    const after = meters(next);
++    const gains = ([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const)
++      .filter(([key]) => after[key] > before[key])
++      .map(([key, label]) => `+${after[key] - before[key]} ${label}`);
++    if (gains.length) {
++      playRewardChime();
++      setReward({ id: Date.now(), gains });
++    }
+   };
+ 
+   const sendChat = (text: string) => {
+@@ -1452,6 +1464,7 @@ export default function App() {
+   return (
+     <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
+       style={{ '--hud-top': '62px', '--hud-bottom': '54px' } as React.CSSProperties}>
++      <RewardBurst reward={reward} />
+       <CozyGameHUD
+         map={
+           <div
+diff --git a/src/components/CozyGameHUD.tsx b/src/components/CozyGameHUD.tsx
+index 9c10f43..a778e03 100644
+--- a/src/components/CozyGameHUD.tsx
++++ b/src/components/CozyGameHUD.tsx
+@@ -100,6 +100,9 @@ const CSS = `
+   .cozy-meters { height: 54px; justify-content: center; gap: 9px; font-size: 10px; }
+   .cozy-meter-part { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
+   .cozy-meter-label { display: flex; justify-content: space-between; gap: 6px; }
++  .cozy-bump { display: inline-block; animation: cozy-bump .7s ease-out; }
++  @keyframes cozy-bump { 40% { transform: scale(1.45); color: #ffd166; } }
++  @media (prefers-reduced-motion: reduce) { .cozy-bump { animation: none; } }
+   .cozy-meter-part meter { width: 75px; height: 9px; accent-color: #e58b71; }
+   .cozy-meter-part meter::-webkit-meter-bar { background: #32170e; border: 1px solid #d39a5d; border-radius: 5px; }
+   .cozy-meter-part meter::-webkit-meter-optimum-value { background: #e58b71; border-radius: 4px; }
+@@ -338,7 +341,7 @@ export function CozyGameHUD({
+         <div className="cozy-wood cozy-top-segment cozy-meters">
+           {([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const).map(([key, label]) => (
+             <label className="cozy-meter-part" key={key}>
+-              <span className="cozy-meter-label"><span>{label}</span><b>{meters.earned[key]}/{meters.possible[key]}</b></span>
++              <span className="cozy-meter-label"><span>{label}</span><b key={meters.earned[key]} className="cozy-bump">{meters.earned[key]}/{meters.possible[key]}</b></span>
+               <meter min={0} max={meters.possible[key]} value={meters.earned[key]} aria-label={`${label} daily points`} />
+             </label>
+           ))}
+diff --git a/src/components/RewardBurst.tsx b/src/components/RewardBurst.tsx
+new file mode 100644
+index 0000000..bf72b1a
+--- /dev/null
++++ b/src/components/RewardBurst.tsx
+@@ -0,0 +1,35 @@
++import { useEffect, useState } from 'react';
++
++export interface Reward { id: number; gains: string[] }
++
++const CSS = `
++  .reward-burst { position: fixed; left: 50%; top: 28%; z-index: 9999; transform: translateX(-50%);
++    display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
++  .reward-burst span { padding: 6px 14px; border: 2px solid #d39a5d; border-radius: 999px; background: #32170e;
++    color: #ffe9c7; font-weight: 700; white-space: nowrap; animation: reward-float 1.6s ease-out both; }
++  @keyframes reward-float {
++    0% { opacity: 0; transform: translateY(14px) scale(.8); }
++    18% { opacity: 1; transform: translateY(0) scale(1.08); }
++    75% { opacity: 1; transform: translateY(-20px) scale(1); }
++    100% { opacity: 0; transform: translateY(-38px); }
++  }
++  @media (prefers-reduced-motion: reduce) { .reward-burst span { animation: none; } }
++`;
++
++export function RewardBurst({ reward }: { reward: Reward | null }) {
++  const [visible, setVisible] = useState<Reward | null>(null);
++
++  useEffect(() => {
++    if (!reward) return;
++    setVisible(reward);
++    const timer = window.setTimeout(() => setVisible(null), 1700);
++    return () => window.clearTimeout(timer);
++  }, [reward]);
++
++  return (
++    <div className="reward-burst" role="status">
++      <style>{CSS}</style>
++      {visible?.gains.map((gain) => <span key={`${visible.id}-${gain}`}>{gain}</span>)}
++    </div>
++  );
++}
+diff --git a/src/utils/soundEffects.ts b/src/utils/soundEffects.ts
+index dff82c3..f8fe16f 100644
+--- a/src/utils/soundEffects.ts
++++ b/src/utils/soundEffects.ts
+@@ -66,3 +66,23 @@ export function playMeowSound(): void {
+   osc.start(now);
+   osc.stop(now + 0.46);
+ }
++
++/** Short rising chime for earned points. */
++export function playRewardChime(): void {
++  const ctx = getCtx();
++  if (!ctx) return;
++  [659.25, 830.61, 987.77].forEach((frequency, index) => {
++    const start = ctx.currentTime + index * 0.09;
++    const osc = ctx.createOscillator();
++    const gain = ctx.createGain();
++    osc.type = 'sine';
++    osc.frequency.setValueAtTime(frequency, start);
++    gain.gain.setValueAtTime(0.001, start);
++    gain.gain.linearRampToValueAtTime(0.08, start + 0.02);
++    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
++    osc.connect(gain);
++    gain.connect(ctx.destination);
++    osc.start(start);
++    osc.stop(start + 0.42);
++  });
++}
