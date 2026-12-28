@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { CozyGameHUD } from './components/CozyGameHUD';
 import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
-import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -64,7 +64,8 @@ import {
   saveLocalProgress,
   syncPendingProgress,
 } from './utils/playerProgress';
-import { playMeowSound, playPurrSound } from './utils/soundEffects';
+import { playMeowSound, playPurrSound, playRewardChime } from './utils/soundEffects';
+import { Reward, RewardBurst } from './components/RewardBurst';
 
 const MAX_PLAYERS = 3;
 const COUPLE_ONLY_ROOM = 'CODE-2P';
@@ -144,6 +145,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
+  const [reward, setReward] = useState<Reward | null>(null);
 
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
 
@@ -1314,7 +1316,17 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
   };
   markTaskRef.current = (day, slot, value) => {
-    shareDaily(mark(dailyRef.current, day, slot, who, value));
+    const before = meters(dailyRef.current);
+    const next = mark(dailyRef.current, day, slot, who, value);
+    shareDaily(next);
+    const after = meters(next);
+    const gains = ([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const)
+      .filter(([key]) => after[key] > before[key])
+      .map(([key, label]) => `+${after[key] - before[key]} ${label}`);
+    if (gains.length) {
+      playRewardChime();
+      setReward({ id: Date.now(), gains });
+    }
   };
 
   const sendChat = (text: string) => {
@@ -1452,6 +1464,7 @@ export default function App() {
   return (
     <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
       style={{ '--hud-top': '62px', '--hud-bottom': '54px' } as React.CSSProperties}>
+      <RewardBurst reward={reward} />
       <CozyGameHUD
         map={
           <div

@@ -66,3 +66,23 @@ export function playMeowSound(): void {
   osc.start(now);
   osc.stop(now + 0.46);
 }
+
+/** Short rising chime for earned points. */
+export function playRewardChime(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  [659.25, 830.61, 987.77].forEach((frequency, index) => {
+    const start = ctx.currentTime + index * 0.09;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.08, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.4);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.42);
+  });
+}

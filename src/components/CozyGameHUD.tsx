@@ -100,6 +100,9 @@ const CSS = `
   .cozy-meters { height: 54px; justify-content: center; gap: 9px; font-size: 10px; }
   .cozy-meter-part { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
   .cozy-meter-label { display: flex; justify-content: space-between; gap: 6px; }
+  .cozy-bump { display: inline-block; animation: cozy-bump .7s ease-out; }
+  @keyframes cozy-bump { 40% { transform: scale(1.45); color: #ffd166; } }
+  @media (prefers-reduced-motion: reduce) { .cozy-bump { animation: none; } }
   .cozy-meter-part meter { width: 75px; height: 9px; accent-color: #e58b71; }
   .cozy-meter-part meter::-webkit-meter-bar { background: #32170e; border: 1px solid #d39a5d; border-radius: 5px; }
   .cozy-meter-part meter::-webkit-meter-optimum-value { background: #e58b71; border-radius: 4px; }
@@ -338,7 +341,7 @@ export function CozyGameHUD({
         <div className="cozy-wood cozy-top-segment cozy-meters">
           {([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const).map(([key, label]) => (
             <label className="cozy-meter-part" key={key}>
-              <span className="cozy-meter-label"><span>{label}</span><b>{meters.earned[key]}/{meters.possible[key]}</b></span>
+              <span className="cozy-meter-label"><span>{label}</span><b key={meters.earned[key]} className="cozy-bump">{meters.earned[key]}/{meters.possible[key]}</b></span>
               <meter min={0} max={meters.possible[key]} value={meters.earned[key]} aria-label={`${label} daily points`} />
             </label>
           ))}
