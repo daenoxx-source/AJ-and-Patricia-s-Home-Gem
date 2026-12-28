@@ -257,20 +257,6 @@ body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
 }
 .hud-call-controls > * { max-width: 100%; pointer-events: auto; }
 .hud-call-controls .call-videos { position: static; width: 100%; }
-.hud-spotify-panel {
-  top: var(--hud-top, 72px);
-  bottom: var(--hud-bottom, 128px);
-  left: 8px;
-  right: auto;
-  width: var(--hud-left);
-  overflow: auto;
-}
-.hud-spotify-pill {
-  bottom: var(--hud-bottom, 128px);
-  left: 8px;
-  right: auto;
-  max-width: var(--hud-left);
-}
 .build-drawer {
   top: var(--hud-top, 72px);
   bottom: var(--hud-bottom, 128px);

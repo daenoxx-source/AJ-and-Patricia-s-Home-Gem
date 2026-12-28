@@ -307,7 +307,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     });
 
     const audioTracks = stream.getAudioTracks();
-    const videoTracks = stream.getVideoTracks();
 
     if (audioTracks.length) {
       remoteVoice.current = new MediaStream(audioTracks);
@@ -322,28 +321,26 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
       hear();
     }
 
-    if (videoTracks.length) {
-      /**
-       * Video tracks follow the outgoing order:
-       * screen first, camera second.
-       *
-       * If only one video track is active, use its actual
-       * MediaTrack kind and partner media state to display it.
-       */
-      const screenTrack = videoTracks[0];
-      const camTrack = videoTracks[1];
+    /**
+     * Identify screen vs camera by transceiver position (mid order:
+     * 0 = audio, 1 = screen, 2 = camera -- the fixed sender order
+     * used by `tracks()`/`applyTracks()`), instead of the arrival
+     * order of `stream.getVideoTracks()`.
+     *
+     * `'stream'` fires once per track as it arrives, and ICE/DTLS can
+     * finish per-track in any order, so the aggregated stream could
+     * list the camera track before the screen track. That race could
+     * permanently swap the screen and camera feeds for the whole call,
+     * which is why a partner's camera sometimes never showed up.
+     */
+    const transceivers = call.peerConnection?.getTransceivers() ?? [];
+    const screenTrack = transceivers[1]?.receiver.track;
+    const camTrack = transceivers[2]?.receiver.track;
 
-      const screenStream = new MediaStream([screenTrack]);
-
-      const camStream = camTrack
-        ? new MediaStream([camTrack])
-        : partnerMedia?.cam
-          ? new MediaStream([screenTrack])
-          : new MediaStream();
-
+    if (screenTrack || camTrack) {
       setRemote({
-        screen: screenStream,
-        cam: camStream,
+        screen: screenTrack ? new MediaStream([screenTrack]) : new MediaStream(),
+        cam: camTrack ? new MediaStream([camTrack]) : new MediaStream(),
       });
     }
 
@@ -769,9 +766,12 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     if (screenRef.current) return;
 
     if (!canShareScreen) {
+      // No Android browser (Chrome, Firefox, Samsung Internet) implements
+      // getDisplayMedia, so screen capture is a platform gap, not something
+      // a page reload or different Android browser can unlock.
       setNotice(
         isAndroid
-          ? 'Open this page in Chrome on Android to share an app, window, or screen.'
+          ? "Android browsers can't share a screen yet. Turn on your camera instead, or share from a desktop or laptop browser."
           : "This browser can't share its screen. Try Chrome or Edge."
       );
       return;
@@ -785,34 +785,24 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     let display: MediaStream;
 
     try {
-      // Request full chooser (single app / window / entire screen / tab) with Android-safe fallback
-      const primaryConstraints: DisplayMediaStreamOptions = isAndroid
-        ? {
-            video: true,
-            audio: true,
-          }
-        : {
-            video: {
-              width: { ideal: 1920 },
-              height: { ideal: 1080 },
-              frameRate: { ideal: 30 },
-            },
-            audio: true,
-          };
+      // Request the full chooser (single app / window / entire screen / tab)
       try {
-        display = await navigator.mediaDevices.getDisplayMedia(primaryConstraints);
+        display = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30 },
+          },
+          audio: true,
+        });
       } catch (firstErr) {
-        // Retry without audio constraint if Android/browser rejects audio capture
+        // Retry without audio constraint if the browser rejects audio capture
         if ((firstErr as DOMException)?.name === 'NotAllowedError') throw firstErr;
         display = await navigator.mediaDevices.getDisplayMedia({ video: true });
       }
     } catch (error) {
       console.warn('[CALL] Screen sharing cancelled:', error);
-      setNotice(
-        isAndroid
-          ? 'Screen share cancelled. In the popup, pick "A single app" or "Entire screen".'
-          : 'Screen share cancelled or blocked'
-      );
+      setNotice('Screen share cancelled or blocked');
       return;
     }
 

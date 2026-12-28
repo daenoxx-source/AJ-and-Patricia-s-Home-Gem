@@ -515,9 +515,19 @@ export default function App() {
 })
       .on('broadcast', { event: 'pet' }, ({ payload }) => {
         if (channelRef.current === channel && payload?.pet) {
+          playPurrSound();
+          playMeowSound();
           setPetState(payload.pet);
           sceneRef.current?.setPetState(payload.pet);
           sceneRef.current?.showLucyLove();
+        }
+      })
+      .on('broadcast', { event: 'spotify' }, ({ payload }) => {
+        if (channelRef.current !== channel || !payload) return;
+        if (typeof payload.url === 'string') setSpotifyUrl(payload.url);
+        if (typeof payload.open === 'boolean') {
+          setSpotifyOpen(payload.open);
+          if (payload.open) setSpotifyMinimized(false);
         }
       })
       .subscribe((status) => {
