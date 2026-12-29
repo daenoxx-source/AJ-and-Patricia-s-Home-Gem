@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import {
   BookOpen,
@@ -11,7 +11,6 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { CozyGameHUD } from './components/CozyGameHUD';
 import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
 import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
 import {
@@ -29,26 +28,21 @@ import {
   RoomId,
 } from './types/game';
 import { CLASSIC_BOOK_QUOTES, DEFAULT_FURNITURE, ROOM_ZONES } from './data/defaultHouse';
-import { QUESTIONS, TASKS } from './data/dailySchedule';
-import { STORAGE_CATALOG, StorageSpriteEntry } from './data/storageSprites';
+import type { StorageSpriteEntry } from './data/storageSprites';
 import type { Context, HouseScene, SnapMode } from './game/HouseScene';
-import { ACTIVITIES, COUPLE, isDeckSeat, isMusicPlayer } from './game/interactions';
+import { ACTIVITIES, COUPLE, isMusicPlayer } from './game/interactionMeta';
 import { currentEmotion, isEmotion, MOOD_LABELS, MOODS } from './game/personality';
-import { ActionBubble, ActionPanel } from './components/ActionPanel';
-import { BookReader, Rect } from './components/BookReader';
+import type { Rect } from './components/BookReader';
 import {
   createTableGamesSession,
-  TableGamePlayer,
-  TableGamesModal,
-  TableGamesSession,
-} from './components/TableGamesModal';
-import { WardrobeModal } from './components/WardrobeModal';
-import { TelescopeView } from './components/TelescopeView';
+  type TableGamePlayer,
+  type TableGamesSession,
+} from './game/tableGamesSession';
 import { whoFromConfig } from './game/avatarRenderer';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
-import { DEFAULT_SPOTIFY_URL, SpotifyPlayer } from './components/SpotifyPlayer';
-import { MediaState, TheaterCallControls } from './components/TheaterCallControls';
+import { DEFAULT_SPOTIFY_URL } from './data/spotifyDefaults';
+import type { MediaState } from './components/TheaterCallControls';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
 import {
@@ -66,6 +60,37 @@ import {
 } from './utils/playerProgress';
 import { playMeowSound, playPurrSound, playRewardChime } from './utils/soundEffects';
 import { Reward, RewardBurst } from './components/RewardBurst';
+
+const CozyGameHUD = lazy(() =>
+  import('./components/CozyGameHUD').then((m) => ({ default: m.CozyGameHUD }))
+);
+const ActionPanel = lazy(() =>
+  import('./components/ActionPanel').then((m) => ({ default: m.ActionPanel }))
+);
+const ActionBubble = lazy(() =>
+  import('./components/ActionPanel').then((m) => ({ default: m.ActionBubble }))
+);
+const BookReader = lazy(() =>
+  import('./components/BookReader').then((m) => ({ default: m.BookReader }))
+);
+const TableGamesModal = lazy(() =>
+  import('./components/TableGamesModal').then((m) => ({ default: m.TableGamesModal }))
+);
+const WardrobeModal = lazy(() =>
+  import('./components/WardrobeModal').then((m) => ({ default: m.WardrobeModal }))
+);
+const TelescopeView = lazy(() =>
+  import('./components/TelescopeView').then((m) => ({ default: m.TelescopeView }))
+);
+const SpotifyPlayer = lazy(() =>
+  import('./components/SpotifyPlayer').then((m) => ({ default: m.SpotifyPlayer }))
+);
+const TheaterCallControls = lazy(() =>
+  import('./components/TheaterCallControls').then((m) => ({ default: m.TheaterCallControls }))
+);
+const BuildStorageDrawer = lazy(() =>
+  import('./components/BuildStorageDrawer').then((m) => ({ default: m.BuildStorageDrawer }))
+);
 
 const MAX_PLAYERS = 3;
 const COUPLE_ONLY_ROOM = 'CODE-2P';
@@ -136,14 +161,27 @@ export default function App() {
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
+  const [dailySchedule, setDailySchedule] = useState<{
+    TASKS: Record<string, string>;
+    QUESTIONS: string[];
+  }>({ TASKS: {}, QUESTIONS: [] });
   const [calendarDate, setCalendarDate] = useState(todayKey);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const dailyRef = useRef(daily);
   dailyRef.current = daily;
   useEffect(() => {
     const timer = window.setInterval(() => setCalendarDate(todayKey()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (!inHouse) return;
+    let cancelled = false;
+    void import('./data/dailyTexts').then(({ TASKS, QUESTIONS }) => {
+      if (!cancelled) setDailySchedule({ TASKS, QUESTIONS });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [inHouse]);
   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
   const [reward, setReward] = useState<Reward | null>(null);
 
@@ -155,7 +193,6 @@ export default function App() {
   const [snapMode, setSnapMode] = useState<SnapMode>('fine');
   const [showGrid, setShowGrid] = useState(false);
   const [showStorage, setShowStorage] = useState(false);
-  const [storageSearch, setStorageSearch] = useState('');
   const [storageMode, setStorageMode] = useState<'add' | 'swap'>('add');
   const [currentRoom, setCurrentRoom] = useState<RoomId>('living');
   const [showTheater, setShowTheater] = useState(false);
@@ -168,7 +205,6 @@ export default function App() {
   const [partnerMedia, setPartnerMedia] = useState<(MediaState & { peerId: string }) | null>(null);
   const mediaRef = useRef<MediaState>({ joined: false, screen: false, cam: false });
   const [inCall, setInCall] = useState(false);
-  const [callControlsVisible, setCallControlsVisible] = useState(false);
   const [gait, setGait] = useState('walk');
   const [selectedMood, setSelectedMood] = useState<Emotion | 'auto'>(() => {
     try {
@@ -190,6 +226,11 @@ export default function App() {
 
   const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 9)}`, []);
   const phaserContainerRef = useRef<HTMLDivElement | null>(null);
+  const [phaserMountNode, setPhaserMountNode] = useState<HTMLDivElement | null>(null);
+  const setPhaserRef = useCallback((node: HTMLDivElement | null) => {
+    phaserContainerRef.current = node;
+    setPhaserMountNode(node);
+  }, []);
   const gameRef = useRef<Phaser.Game | null>(null);
   const sceneRef = useRef<HouseScene | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -568,29 +609,49 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inHouse]);
 
-  // Download the house while still in the lobby, so entering is quicker.
+  // Download the house while still in the lobby, so entering is fast.
   useEffect(() => {
     if (inHouse) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       const ignore = () => undefined; // a failed head start is retried on entry
       void import('phaser').catch(ignore);
       void import('./game/HouseScene').catch(ignore);
-      void import('./data/houseAssets').then(async ({ houseAssetUrls }) => {
-        const queue = houseAssetUrls();
-        const next = async () => {
-          for (let url = queue.pop(); url; url = queue.pop()) {
-            await fetch(url).then((response) => response.blob()).catch(ignore);
-          }
+      void import('./game/phaserConfig').catch(ignore);
+      void import('./game/interactions').catch(ignore);
+      void import('./components/CozyGameHUD').catch(ignore);
+      void import('./components/ActionPanel').catch(ignore);
+      void import('./data/dailyTexts').catch(ignore);
+      void import('./data/houseAssets').then(async ({ coreHouseAssetUrls, houseAssetUrls }) => {
+        if (cancelled) return;
+        const coreQueue = coreHouseAssetUrls();
+        const fetchQueue = async (queue: string[], concurrency: number) => {
+          const worker = async () => {
+            while (!cancelled) {
+              const url = queue.shift();
+              if (!url) break;
+              await fetch(url).then((response) => response.blob()).catch(ignore);
+            }
+          };
+          await Promise.all(Array.from({ length: concurrency }, worker));
         };
-        await Promise.all([next(), next(), next(), next()]);
+        await fetchQueue(coreQueue, 4);
+        if (cancelled) return;
+        const coreSet = new Set(coreHouseAssetUrls());
+        const extraQueue = houseAssetUrls().filter((url) => !coreSet.has(url));
+        await fetchQueue(extraQueue, 2);
       }, ignore);
-    }, 1500);
-    return () => window.clearTimeout(timer);
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [inHouse]);
 
   // Phaser boot
   useEffect(() => {
-    if (!inHouse || !phaserContainerRef.current) return;
+    const container = phaserMountNode ?? phaserContainerRef.current;
+    if (!inHouse || !container) return;
 
     let cancelled = false;
     let game: Phaser.Game | undefined;
@@ -599,10 +660,11 @@ export default function App() {
     setGameLoadError(false);
 
     const boot = async () => {
-      const [{ default: Phaser }, { HouseScene }, { createGameConfig }] = await Promise.all([
+      const [{ default: Phaser }, { HouseScene }, { createGameConfig }, { isDeckSeat }] = await Promise.all([
         import('phaser'),
         import('./game/HouseScene'),
         import('./game/phaserConfig'),
+        import('./game/interactions'),
       ]);
       if (cancelled || !phaserContainerRef.current) return;
       const scene = new HouseScene();
@@ -801,7 +863,7 @@ export default function App() {
     };
     // Only boot once per enter
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inHouse, gameLoadAttempt]);
+  }, [inHouse, gameLoadAttempt, phaserMountNode]);
 
   useEffect(() => {
     sceneRef.current?.setFurniture(furniture);
@@ -1395,7 +1457,7 @@ export default function App() {
         : undefined;
     return {
       id: `${task.slot}:${task.taskId}`,
-      title: TASKS[task.taskId] ?? task.taskId,
+      title: dailySchedule.TASKS[task.taskId] ?? task.taskId,
       category: task.category,
       done: done !== null,
       note,
@@ -1462,21 +1524,21 @@ export default function App() {
   ));
 
   return (
-    <div className={`relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18] ${!showReactions && !showStorage && !selectedBuildItem && !settingsOpen && !callControlsVisible && !spotifyOpen ? 'hud-left-closed' : ''}`}
-      style={{ '--hud-top': '62px', '--hud-bottom': '54px' } as React.CSSProperties}>
+    <div className="relative w-screen h-[100dvh] overflow-hidden bg-[#1e1b18]">
       <RewardBurst reward={reward} />
+      <Suspense fallback={null}>
       <CozyGameHUD
         map={
           <div
             id="phaser-house-root"
-            ref={phaserContainerRef}
+            ref={setPhaserRef}
             className="game-viewport"
             style={{ position: 'relative', inset: 'auto', width: '100%', height: '100%', background: 'transparent' }}
           />
         }
         tasks={cozyTasks}
         answers={cozyAnswers}
-        questionOfTheDay={QUESTIONS[todayPlan.question]}
+        questionOfTheDay={dailySchedule.QUESTIONS[todayPlan.question] ?? ''}
         roomName={offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
         dayLabel={`Day ${activeDay}`}
         meters={dailyMeters(daily, activeDay)}
@@ -1491,7 +1553,6 @@ export default function App() {
           <ViewSettings
             view={view}
             onChange={setView}
-            onOpenChange={setSettingsOpen}
             onExit={() => {
               gamesOpenRef.current = false;
               setGamesOpen(false);
@@ -1499,10 +1560,18 @@ export default function App() {
             }}
           />
         }
-        actions={<ActionPanel context={actionContext} gait={gait} onAction={act} onReactions={() => setShowReactions(true)} />}
+        actions={
+          <Suspense fallback={null}>
+            <ActionPanel context={actionContext} gait={gait} onAction={act} onReactions={() => setShowReactions(true)} />
+          </Suspense>
+        }
         nearbyActions={sceneReady && !buildMode && !cinemaOpen && !showWardrobe && !telescopeOrigin
           && !bookOpen && !gamesOpen && !showTheater && !spotifyOpen && bookQuoteIndex === null
-          && (askedToJoin || inCall) ? <ActionBubble context={actionContext} onAction={act} /> : null}
+          && (askedToJoin || inCall) ? (
+            <Suspense fallback={null}>
+              <ActionBubble context={actionContext} onAction={act} />
+            </Suspense>
+          ) : null}
         journalExtras={<>
           <label>
             Day 1 (Thursday){' '}
@@ -1555,6 +1624,7 @@ export default function App() {
         showCall={canUseGamesAndCalls}
         showTheater={canUseGamesAndCalls}
         saveStatus={progressStatus}
+        callActive={inCall}
         callLabel={inCall ? 'Hang up' : 'Call'}
         arrangeActive={buildMode}
         storageOpen={showStorage}
@@ -1841,146 +1911,90 @@ export default function App() {
 
           {/* Furniture Sprite Storage Drawer */}
           {showStorage && (
-            <div className="pointer-events-auto w-[min(92vw,680px)] bg-[#1e1b18]/72 hover:bg-[#1e1b18]/92 transition-colors border border-amber-400/40 rounded-2xl p-2.5 backdrop-blur-md shadow-2xl text-amber-100 font-mono">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-emerald-300" />
-                  <span className="text-[11px] font-bold text-amber-200">Sprite Storage</span>
-                  <div className="flex rounded-lg overflow-hidden border border-amber-400/30 ml-1">
-                    <button
-                      type="button"
-                      onClick={() => setStorageMode('add')}
-                      className={`px-2 py-0.5 text-[10px] ${
-                        storageMode === 'add' ? 'bg-emerald-600 text-white font-bold' : 'bg-transparent text-amber-100/70'
-                      }`}
-                    >
-                      Add New
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setStorageMode('swap')}
-                      disabled={!selectedBuildItem}
-                      className={`px-2 py-0.5 text-[10px] ${
-                        storageMode === 'swap' && selectedBuildItem
-                          ? 'bg-amber-500 text-[#1e1b18] font-bold'
-                          : 'bg-transparent text-amber-100/50 disabled:opacity-40'
-                      }`}
-                      title={selectedBuildItem ? 'Swap the selected furniture sprite' : 'Select a furniture item first'}
-                    >
-                      Swap Selected
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    value={storageSearch}
-                    onChange={(e) => setStorageSearch(e.target.value)}
-                    placeholder="Filter sprites…"
-                    className="w-32 sm:w-40 px-2 py-0.5 rounded-lg bg-black/30 border border-amber-400/25 text-[11px] text-amber-50 placeholder:text-amber-100/40 outline-none focus:border-amber-400/60"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowStorage(false)}
-                    className="p-1 rounded-lg text-amber-200/70 hover:text-amber-100"
-                    title="Close storage"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              <div className="grid grid-cols-5 sm:grid-cols-8 md:grid-cols-10 gap-1.5 max-h-44 overflow-y-auto pr-1">
-                {STORAGE_CATALOG.filter((e) =>
-                  !storageSearch.trim() ||
-                  e.label.toLowerCase().includes(storageSearch.trim().toLowerCase()) ||
-                  e.item_type.toLowerCase().includes(storageSearch.trim().toLowerCase())
-                ).map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() =>
-                      storageMode === 'swap' && selectedBuildItem
-                        ? swapWithStorage(entry)
-                        : placeFromStorage(entry)
-                    }
-                    className="flex flex-col items-center justify-center p-1 rounded-xl bg-black/25 hover:bg-amber-500/25 border border-amber-400/20 hover:border-amber-400/60 transition-colors"
-                    title={`${storageMode === 'swap' && selectedBuildItem ? 'Swap with' : 'Add'} ${entry.label}`}
-                  >
-                    <img
-                      src={entry.src}
-                      alt={entry.label}
-                      className="w-10 h-10 object-contain pointer-events-none"
-                      loading="lazy"
-                    />
-                    <span className="text-[9px] text-amber-100/80 truncate w-full text-center mt-0.5">
-                      {entry.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <BuildStorageDrawer
+              storageMode={storageMode}
+              selectedBuildItem={selectedBuildItem}
+              onChangeMode={setStorageMode}
+              onPlace={placeFromStorage}
+              onSwap={swapWithStorage}
+              onClose={() => setShowStorage(false)}
+            />
           )}
         </div>
       )}
 
+      </Suspense>
+
       {canUseGamesAndCalls && (
-        <div className="hud-call-controls">
-          <TheaterCallControls
-            myPeerId={myPeerId}
-            remotePeerIds={remotePeerIds}
-            expanded={showTheater}
-            partnerMedia={partnerMedia?.peerId === remotePeerIds[0] ? partnerMedia : null}
-            onMedia={(media) => {
-              mediaRef.current = media;
-              sendMedia();
-            }}
-            onTheaterStream={handleTheaterStream}
-            onCallChange={setInCall}
-            onPanelVisibilityChange={setCallControlsVisible}
-            onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
+        <Suspense fallback={null}>
+          <div className="hud-call-controls">
+            <TheaterCallControls
+              myPeerId={myPeerId}
+              remotePeerIds={remotePeerIds}
+              expanded={showTheater}
+              partnerMedia={partnerMedia?.peerId === remotePeerIds[0] ? partnerMedia : null}
+              onMedia={(media) => {
+                mediaRef.current = media;
+                sendMedia();
+              }}
+              onTheaterStream={handleTheaterStream}
+              onCallChange={setInCall}
+              onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
+            />
+          </div>
+        </Suspense>
+      )}
+
+      {bookOpen && (
+        <Suspense fallback={null}>
+          <BookReader
+            open={bookOpen}
+            bounds={bookBounds}
+            progress={bookProgress}
+            onChangeProgress={setBookProgress}
+            onClose={() => setBookOpen(false)}
           />
-        </div>
+        </Suspense>
       )}
 
-      <BookReader
-        open={bookOpen}
-        bounds={bookBounds}
-        progress={bookProgress}
-        onChangeProgress={setBookProgress}
-        onClose={() => setBookOpen(false)}
-      />
-
-      {tableGamesSession && (
-        <TableGamesModal
-          open={gamesOpen && canUseGamesAndCalls}
-          playerName={avatar.name}
-          playerId={myPeerId}
-          session={tableGamesSession}
-          onSessionChange={updateTableGamesSession}
-          onClose={() => {
-            gamesOpenRef.current = false;
-            setGamesOpen(false);
-          }}
-        />
+      {gamesOpen && canUseGamesAndCalls && tableGamesSession && (
+        <Suspense fallback={null}>
+          <TableGamesModal
+            open={gamesOpen && canUseGamesAndCalls}
+            playerName={avatar.name}
+            playerId={myPeerId}
+            session={tableGamesSession}
+            onSessionChange={updateTableGamesSession}
+            onClose={() => {
+              gamesOpenRef.current = false;
+              setGamesOpen(false);
+            }}
+          />
+        </Suspense>
       )}
 
-      <SpotifyPlayer
-        open={spotifyOpen}
-        minimized={spotifyMinimized}
-        url={spotifyUrl}
-        onChangeUrl={(nextUrl) => {
-          setSpotifyUrl(nextUrl);
-          void channelRef.current?.send({
-            type: 'broadcast',
-            event: 'spotify',
-            payload: { url: nextUrl, open: true },
-          });
-        }}
-        onMinimize={setSpotifyMinimized}
-        onClose={() => {
-          setSpotifyOpen(false);
-          setSpotifyMinimized(false);
-        }}
-      />
+      {spotifyOpen && (
+        <Suspense fallback={null}>
+          <SpotifyPlayer
+            open={spotifyOpen}
+            minimized={spotifyMinimized}
+            url={spotifyUrl}
+            onChangeUrl={(nextUrl) => {
+              setSpotifyUrl(nextUrl);
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'spotify',
+                payload: { url: nextUrl, open: true },
+              });
+            }}
+            onMinimize={setSpotifyMinimized}
+            onClose={() => {
+              setSpotifyOpen(false);
+              setSpotifyMinimized(false);
+            }}
+          />
+        </Suspense>
+      )}
       {!sceneReady && (
         <div className="absolute inset-0 z-[80] flex items-center justify-center bg-[#1e1b18]/90 p-6">
           <div className="space-y-4 rounded-2xl border border-amber-300/30 bg-[#1e1b18] p-6 text-center text-amber-100">

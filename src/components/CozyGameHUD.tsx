@@ -57,6 +57,7 @@ type CozyGameHUDProps = {
   showTheater: boolean;
   saveStatus: string;
   callLabel: string;
+  callActive?: boolean;
   arrangeActive: boolean;
   storageOpen: boolean;
   theaterActive: boolean;
@@ -143,10 +144,10 @@ const CSS = `
   .cozy-card-heading button { border: 0; background: transparent; color: #ffe7c2; cursor: pointer; font-size: 16px; }
   .cozy-task-list { padding: 5px 8px 7px; overflow-y: auto; min-height: 0; }
   .cozy-task-intro { padding: 0 1px 6px; margin-bottom: 3px; border-bottom: 1px solid #e1a66959; color: #f4d7b3; font-size: 12px; }
-  .cozy-task-row { display: grid; grid-template-columns: 13px minmax(0,1fr) auto; gap: 6px; padding: 5px 0; border-bottom: 1px solid #e1a66940; align-items: start; }
+  .cozy-task-row { display: grid; grid-template-columns: 20px minmax(0,1fr) auto; gap: 6px; padding: 6px 0; border-bottom: 1px solid #e1a66940; align-items: start; }
   .cozy-task-row:last-child { border-bottom: 0; }
-  .cozy-task-row input { appearance: none; width: 12px; height: 12px; margin: 2px 0 0; border: 1px solid #f4d9b4; border-radius: 1px; background: #32170e; cursor: pointer; }
-  .cozy-task-row input:checked { background: #79a96d; border-color: #c8e2a8; box-shadow: inset 0 0 0 2px #31532c; }
+  .cozy-task-row input { appearance: none; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid #f4d9b4; border-radius: 3px; background: #32170e; cursor: pointer; }
+  .cozy-task-row input:checked { background: #79a96d; border-color: #c8e2a8; box-shadow: inset 0 0 0 3px #31532c; }
   .cozy-task-copy { min-width: 0; }
   .cozy-task-category { display: block; color: #eec38d; font-size: 11px; letter-spacing: .4px; }
   .cozy-task-title { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -175,7 +176,7 @@ const CSS = `
   .cozy-right-rail .action-hud-button { width: 90px; height: 56px; min-height: 56px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
   .cozy-right-rail .action-tabs { align-items: center; }
   .cozy-direction-pad { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; }
-  .cozy-direction-pad button { width: 40px; height: 40px; color: #ffe5c0; cursor: pointer; font-size: 16px; touch-action: none; }
+  .cozy-direction-pad button { width: 42px; height: 42px; color: #ffe5c0; cursor: pointer; font-size: 16px; touch-action: none; }
   .cozy-direction-pad button:nth-child(1) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(2) { grid-column: 1; }
   .cozy-direction-pad button:nth-child(3) { grid-column: 2; }
@@ -254,10 +255,10 @@ const CSS = `
 
 export function CozyGameHUD({
   map, tasks, answers, questionOfTheDay, roomName, dayLabel, meters,
-  currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle,  onTaskLoss, onMoodChange, onReaction,
+  currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
-  arrangeActive, storageOpen, theaterActive,
+  callActive, arrangeActive, storageOpen, theaterActive,
 }: CozyGameHUDProps) {
   const [answer, setAnswer] = useState('');
   const [chat, setChat] = useState('');
@@ -265,9 +266,11 @@ export function CozyGameHUD({
   const [moodPosition, setMoodPosition] = useState({ bottom: 0, right: 0 });
   const [tasksOpen, setTasksOpen] = useState(true);
   const [mobileTasksOpen, setMobileTasksOpen] = useState(false);
+  const [clockZone, setClockZone] = useState<'dgt' | 'syd'>('dgt');
   const [clock, setClock] = useState(getWorldTimeState);
   const rootRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<HTMLDivElement>(null);
+  const moodWrapRef = useRef<HTMLDivElement>(null);
   const groupedTasks = useMemo(() => {
     const order: CozyTask['category'][] = ['JUST YOU', 'TOGETHER', 'LUCY'];
     return order.map((category) => ({ category, items: tasks.filter((task) => task.category === category) }))
@@ -278,6 +281,25 @@ export function CozyGameHUD({
     const timer = window.setInterval(() => setClock(getWorldTimeState()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!moodOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (moodWrapRef.current?.contains(event.target)) return;
+      if (event.target.closest('[data-mood-menu]')) return;
+      setMoodOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoodOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moodOpen]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -333,7 +355,7 @@ export function CozyGameHUD({
           <button className="cozy-wood cozy-utility cozy-tasks-toggle" type="button" onClick={() => setMobileTasksOpen((open) => !open)} aria-expanded={mobileTasksOpen}>Tasks</button>
           <div className="cozy-wood cozy-top-segment">
             <span aria-hidden="true">🏠</span>
-            <span className="cozy-welcome">Welcome to our Cozy House - AJ &amp; Patricia&apos;s</span>
+            <span className="cozy-welcome">AJ &amp; Patricia&apos;s Cozy House</span>
             <span className="cozy-room">{roomName}</span>
           </div>
           {presence}
@@ -347,10 +369,19 @@ export function CozyGameHUD({
           ))}
         </div>
         <div className="cozy-top-right">
-          <div className="cozy-wood cozy-top-segment cozy-clock-segment">
-            <span>🕒</span><span className="cozy-clock"><b>{clock.dumagueteTime}</b><small>SYD {clock.sydneyTime} · DGT {clock.dumagueteTime}</small></span>
-          </div>
-          <span className="cozy-wood cozy-top-icon cozy-weather" title="Sunny">☀️</span>
+          <button
+            type="button"
+            onClick={() => setClockZone((z) => (z === 'dgt' ? 'syd' : 'dgt'))}
+            title="Switch primary clock between Dumaguete and Sydney"
+            className="cozy-wood cozy-top-segment cozy-clock-segment cursor-pointer text-left"
+          >
+            <span aria-hidden="true">🕒</span>
+            <span className="cozy-clock">
+              <b>{clockZone === 'dgt' ? clock.dumagueteTime : clock.sydneyTime}</b>
+              <small>SYD {clock.sydneyTime} · DGT {clock.dumagueteTime}</small>
+            </span>
+          </button>
+          <span className="cozy-wood cozy-top-icon cozy-weather" title={`${clock.weatherLabel} in Dumaguete`}>{clock.weatherIcon}</span>
           <div className="cozy-settings-slot">{settingsControl}</div>
           <button className="cozy-wood cozy-save" type="button" onClick={onSave}>▣ Save</button>
           {saveStatus && <span className="cozy-save-status" role="status">{saveStatus}</span>}
@@ -430,7 +461,7 @@ export function CozyGameHUD({
           <input className="cozy-chat-input" value={chat} maxLength={80} onChange={(event) => setChat(event.target.value)} placeholder="Say something cozy..." aria-label="Chat message" />
           <button className="cozy-send" type="submit" aria-label="Send chat">➤</button>
         </form>
-        <div className="cozy-mood-wrap">
+        <div ref={moodWrapRef} className="cozy-mood-wrap">
           <button className="cozy-wood cozy-mood-button" type="button" onClick={(event) => {
             const bounds = event.currentTarget.getBoundingClientRect();
             setMoodPosition({ bottom: window.innerHeight - bounds.top + 6, right: Math.max(8, window.innerWidth - bounds.right) });
@@ -438,7 +469,7 @@ export function CozyGameHUD({
           }} aria-expanded={moodOpen}>
             <span>{currentMood.emoji}</span><strong>{currentMood.label}</strong><span>⌄</span>
           </button>
-          {moodOpen && createPortal(<div className="cozy-mood-menu" style={moodPosition}>{moodOptions.map((mood) =>
+          {moodOpen && createPortal(<div data-mood-menu className="cozy-mood-menu" style={moodPosition}>{moodOptions.map((mood) =>
             <button className="cozy-mood-option" key={mood.label} type="button" onClick={() => { onMoodChange(mood); setMoodOpen(false); }}>
               {mood.emoji} {mood.label}
             </button>,
@@ -447,7 +478,7 @@ export function CozyGameHUD({
         {REACTIONS.map((emoji) =>
           <button className="cozy-wood cozy-reaction" key={emoji} type="button" onClick={() => onReaction(emoji)} aria-label={`Send ${emoji} reaction`}>{emoji}</button>,
         )}
-        {showCall && <button className={`cozy-wood cozy-utility ${callLabel === 'Hang up' ? 'cozy-arrange-active' : ''}`} type="button" onClick={onOpenCall} aria-pressed={callLabel === 'Hang up'}><span>📞</span>{callLabel}</button>}
+        {showCall && <button className={`cozy-wood cozy-utility ${(callActive ?? callLabel === 'Hang up') ? 'cozy-arrange-active' : ''}`} type="button" onClick={onOpenCall} aria-pressed={callActive ?? callLabel === 'Hang up'}><span>📞</span>{callLabel}</button>}
         {showTheater && <button className={`cozy-wood cozy-utility ${theaterActive ? 'cozy-arrange-active' : ''}`} type="button" onClick={onOpenTheater} aria-pressed={theaterActive}><span>🎞️</span>Theater</button>}
       </footer>
     </div>

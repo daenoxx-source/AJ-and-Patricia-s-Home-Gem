@@ -18,8 +18,9 @@ import {
   sizeOf,
 } from './spatial';
 
-export const SEATS = ['sofa', 'chair', 'reading_chair', 'bench', 'stool', 'ottoman', 'theater_seat'];
-export const COUPLE: PlayerAction[] = ['hug', 'kiss', 'cuddle', 'hold', 'duet'];
+import { ACTIVITIES, COUPLE, isMusicPlayer, SEATS } from './interactionMeta';
+
+export { ACTIVITIES, COUPLE, isMusicPlayer, SEATS };
 
 export function isDeckSeat(item: FurnitureItem): boolean {
   const key = getCustomSpriteSpec(item)?.key;
@@ -39,54 +40,6 @@ export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boo
   if (kind === 'game') return !isMusicPlayer(item);
   return true;
 }
-
-export function isMusicPlayer(item: FurnitureItem): boolean {
-  const key = `${item.id} ${item.spriteKey ?? ''} ${item.label ?? ''}`.toLowerCase();
-  return (
-    key.includes('record_player') ||
-    key.includes('gramophone') ||
-    key.includes('radio') ||
-    key.includes('music player') ||
-    key.includes('music_player')
-  );
-}
-
-/** kind, label, furniture it needs */
-export const ACTIVITIES: [PlayerAction, string, string[]][] = [
-  ['watch', 'Watch movie', ['sofa']],
-  ['sit', 'Sit', SEATS],
-  ['lie', 'Sleep', ['bed']],
-  ['cook', 'Cook', ['stove']],
-  ['wash_dishes', 'Wash dishes', ['sink']],
-  ['open_fridge', 'Open fridge', ['fridge']],
-  ['eat', 'Eat', ['chair']],
-  ['sip', 'Drink', ['chair', 'coffee_table', 'side_table', 'island', 'fridge']],
-  ['read', 'Read a book', ['sofa', 'reading_chair', 'bookshelf_classics']],
-  ['warm', 'Warm hands', ['fireplace']],
-  ['log', 'Add log', ['fireplace']],
-  ['shower', 'Take a shower', ['bathtub']],
-  ['bathe', 'Take a bath', ['bathtub']],
-  ['relax', 'Relax in bath', ['bathtub']],
-  ['toilet', 'Use toilet', ['toilet']],
-  ['flush', 'Flush toilet', ['toilet']],
-  ['laundry', 'Sort laundry', ['basket']],
-  ['toothbrush', 'Brush teeth', ['basin']],
-  ['wash', 'Wash hands', ['basin']],
-  ['wash_face', 'Wash face', ['basin']],
-  ['mirror', 'Check appearance', ['basin']],
-  ['stargaze', 'Stargaze', ['telescope']],
-  ['sweep', 'Sweep', ['rug']],
-  ['water', 'Water plant', ['plant', 'tall_plant', 'herbs']],
-  ['popcorn', 'Get popcorn', ['popcorn_stand']],
-  ['write', 'Write', ['desk']],
-  ['admire', 'Admire art', ['painting']],
-  ['time', 'Check time', ['clock']],
-  ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
-  ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
-  ['listen', 'Play Spotify', ['console']],
-  ['game', 'Play games', ['coffee_table', 'console', 'tv']],
-  ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
-];
 
 export interface Spot {
   /** furniture id + slot: only one player at a time */

@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Disc3, Minimize2, Music2, Play, X } from 'lucide-react';
 
-export const DEFAULT_SPOTIFY_URL = 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn';
+import { DEFAULT_SPOTIFY_URL } from '../data/spotifyDefaults';
+
+export { DEFAULT_SPOTIFY_URL };
 
 const COZY_PRESETS: { label: string; url: string }[] = [
   { label: 'Lofi Beats', url: 'https://open.spotify.com/playlist/37i9dQZF1DWWQRwui0ExPn' },

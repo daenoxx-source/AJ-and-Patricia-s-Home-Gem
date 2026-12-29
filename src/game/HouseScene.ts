@@ -177,6 +177,9 @@ export class HouseScene extends Phaser.Scene {
   private lucyArt?: Phaser.GameObjects.Image;
   private shade?: Phaser.GameObjects.Graphics;
   private isReady = false;
+  private queuedTextures = new Set<string>();
+  private streamingCatalog = false;
+  private pendingTextureRender?: number;
   private floorGraphics?: Phaser.GameObjects.Graphics;
   private labelsLayer?: Phaser.GameObjects.Container;
   private windowGraphics?: Phaser.GameObjects.Graphics;
@@ -342,36 +345,20 @@ export class HouseScene extends Phaser.Scene {
   // ─── Lifecycle ───────────────────────────────────────────────
 
   preload() {
+    this.queuedTextures.clear();
+    this.streamingCatalog = false;
     this.load.image('sprites', webp('sprites.png'));
     this.load.svg('swing_joined_hands', 'avatars/swing-hands.svg');
     this.load.spritesheet('lucy_animated', webp('avatars/lucy-sprites.png'), {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
-    for (const who of ['aj', 'patricia']) {
-      for (const pose of ['standing', 'seated', 'walking']) {
-        this.load.spritesheet(`eight_${who}_${pose}`, webp(`avatars/${who}-${pose}.png`), {
-          frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
-        });
-      }
+    const localWho = whoFromConfig(this.localConfig);
+    for (const pose of ['standing', 'seated', 'walking']) {
+      this.load.spritesheet(`eight_${localWho}_${pose}`, webp(`avatars/${localWho}-${pose}.png`), {
+        frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
+      });
     }
     this.load.image('house', webp(HOUSE_BG.src));
-    this.load.image('tv_picture', 'tv-picture.png'); // optional: your own picture in public/
-    const loaded = new Set<string>();
-    for (const spec of Object.values(CUSTOM_FURNITURE_SPRITES)) {
-      if (loaded.has(spec.key)) continue;
-      loaded.add(spec.key);
-      this.load.image(spec.key, webp(spec.src));
-    }
-    for (const spec of Object.values(STORAGE_FURNITURE_SPRITES)) {
-      if (loaded.has(spec.key)) continue;
-      loaded.add(spec.key);
-      this.load.image(spec.key, webp(spec.src));
-    }
-    for (const d of ALL_DIRECTIONAL_TEXTURES) {
-      if (loaded.has(d.texKey)) continue;
-      loaded.add(d.texKey);
-      this.load.image(d.texKey, webp(d.src));
-    }
   }
 
   create() {
@@ -404,6 +391,7 @@ export class HouseScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       document.removeEventListener('pointerdown', this.onHumanInput, true);
       document.removeEventListener('keydown', this.onHumanInput, true);
+      if (this.pendingTextureRender !== undefined) window.clearTimeout(this.pendingTextureRender);
     });
     this.layoutTheaterScreen();
 
@@ -433,6 +421,102 @@ export class HouseScene extends Phaser.Scene {
       this.layoutTheaterScreen();
     });
     this.callbacks?.onReady();
+    this.streamRemainingTextures();
+  }
+
+  private queueLazyImage(key: string, src: string): boolean {
+    if (this.textures.exists(key) || this.queuedTextures.has(key)) return false;
+    this.queuedTextures.add(key);
+    this.load.image(key, src);
+    return true;
+  }
+
+  private queueLazySpritesheet(key: string, src: string, frameWidth: number, frameHeight: number): boolean {
+    if (this.textures.exists(key) || this.queuedTextures.has(key)) return false;
+    this.queuedTextures.add(key);
+    this.load.spritesheet(key, src, { frameWidth, frameHeight });
+    return true;
+  }
+
+  private scheduleTextureRefresh() {
+    if (this.pendingTextureRender !== undefined) return;
+    this.pendingTextureRender = window.setTimeout(() => {
+      this.pendingTextureRender = undefined;
+      if (!this.isReady) return;
+      this.renderFurniture();
+      this.syncLucyPosition();
+      this.layoutTheaterScreen();
+      this.syncPlayerPosition();
+      this.updateRemotePlayers(this.remotes);
+    }, 120);
+  }
+
+  private streamRemainingTextures() {
+    const flushRefresh = () => {
+      if (this.pendingTextureRender !== undefined) {
+        window.clearTimeout(this.pendingTextureRender);
+        this.pendingTextureRender = undefined;
+      }
+      if (!this.isReady) return;
+      this.renderFurniture();
+      this.syncLucyPosition();
+      this.layoutTheaterScreen();
+      this.syncPlayerPosition();
+      this.updateRemotePlayers(this.remotes);
+    };
+
+    const onFile = () => this.scheduleTextureRefresh();
+    const onBatchDone = () => {
+      flushRefresh();
+      if (!this.streamingCatalog) {
+        this.streamingCatalog = true;
+        let addedCatalog = false;
+        for (const spec of Object.values(CUSTOM_FURNITURE_SPRITES)) {
+          if (this.queueLazyImage(spec.key, webp(spec.src))) addedCatalog = true;
+        }
+        for (const spec of Object.values(STORAGE_FURNITURE_SPRITES)) {
+          if (this.queueLazyImage(spec.key, webp(spec.src))) addedCatalog = true;
+        }
+        for (const d of ALL_DIRECTIONAL_TEXTURES) {
+          if (this.queueLazyImage(d.texKey, webp(d.src))) addedCatalog = true;
+        }
+        if (addedCatalog && !this.load.isLoading()) {
+          this.load.start();
+          return;
+        }
+      }
+      this.load.off('filecomplete', onFile);
+      this.load.off('complete', onBatchDone);
+    };
+
+    this.load.on('filecomplete', onFile);
+    this.load.on('complete', onBatchDone);
+
+    // Priority batch 1: remaining character sheets + currently placed furniture
+    let queued = false;
+    for (const who of ['aj', 'patricia']) {
+      for (const pose of ['standing', 'seated', 'walking']) {
+        if (this.queueLazySpritesheet(`eight_${who}_${pose}`, webp(`avatars/${who}-${pose}.png`), EIGHT_VIEW_WIDTH, EIGHT_VIEW_HEIGHT)) {
+          queued = true;
+        }
+      }
+    }
+    for (const item of this.furniture) {
+      const spec = getCustomSpriteSpec(item);
+      if (!spec) continue;
+      if (this.queueLazyImage(spec.key, webp(spec.src))) queued = true;
+      const dirOverride = getDirectionalOverride(spec.key, item.rotation ?? 0);
+      if (dirOverride) {
+        const dirEntry = ALL_DIRECTIONAL_TEXTURES.find((d) => d.texKey === dirOverride.texKey);
+        if (dirEntry && this.queueLazyImage(dirEntry.texKey, webp(dirEntry.src))) queued = true;
+      }
+    }
+
+    if (queued) {
+      if (!this.load.isLoading()) this.load.start();
+    } else {
+      onBatchDone();
+    }
   }
 
   update(_time: number, delta: number) {
@@ -3005,11 +3089,16 @@ export class HouseScene extends Phaser.Scene {
     this.sofaBacks.forEach((g) => g.destroy());
     this.sofaBacks = [];
 
+    let queuedExtra = false;
     for (const item of this.furniture) {
       const spec = getCustomSpriteSpec(item);
       if (this.textures.exists('house')) {
         // Never render or block with legacy furniture that has no custom sprite
-        if (!spec || !this.textures.exists(spec.key)) continue;
+        if (!spec) continue;
+        if (!this.textures.exists(spec.key)) {
+          if (this.isReady && this.queueLazyImage(spec.key, webp(spec.src))) queuedExtra = true;
+          continue;
+        }
 
         const p = this.gridToScreen(item.grid_x, item.grid_y);
         const [bw, bh] = this.size({ ...item, scale: 1, rotation: 0 });
@@ -3019,6 +3108,10 @@ export class HouseScene extends Phaser.Scene {
         const container = this.add.container(p.x, p.y).setDepth(depth);
 
         const dirOverride = getDirectionalOverride(spec.key, item.rotation ?? 0);
+        if (dirOverride && !this.textures.exists(dirOverride.texKey)) {
+          const dirEntry = ALL_DIRECTIONAL_TEXTURES.find((d) => d.texKey === dirOverride.texKey);
+          if (this.isReady && dirEntry && this.queueLazyImage(dirEntry.texKey, webp(dirEntry.src))) queuedExtra = true;
+        }
         const activeTexKey =
           dirOverride && this.textures.exists(dirOverride.texKey) ? dirOverride.texKey : spec.key;
         const activeAngle = dirOverride && activeTexKey === dirOverride.texKey ? 0 : (item.rotation ?? 0);
@@ -3106,6 +3199,10 @@ export class HouseScene extends Phaser.Scene {
 
     this.layoutTheaterScreen();
     this.drawSelectionOverlay();
+    if (queuedExtra && !this.load.isLoading()) {
+      this.load.once('complete', () => this.scheduleTextureRefresh());
+      this.load.start();
+    }
   }
 
   /** a sofa turned to the screen: its backrest covers the legs of whoever sits there */

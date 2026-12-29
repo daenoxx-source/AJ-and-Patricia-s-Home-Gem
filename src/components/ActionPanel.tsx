@@ -109,6 +109,7 @@ export function ActionPanel({
 
   const tabs: [Tab | 'map', string, string][] = [
     ['here', "I'm Here", '🏠'],
+    ...(context.partner ? [['us', 'Us', '💕'] as [Tab, string, string]] : []),
     ['emotes', 'Feelings', '😊'],
     ['move', 'Wander', '🐾'],
     ['map', 'Map', '🗺️'],
@@ -117,7 +118,7 @@ export function ActionPanel({
     <div ref={panelRef} data-action-panel className="action-panel"
       onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
       {shown && pickerContainer && createPortal(
-        <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30" aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown} actions`}>
+        <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30" aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown === 'us' ? 'Together' : shown} actions`}>
           <button type="button" className={chip} onClick={() => setTab(null)}>← Back</button>
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>

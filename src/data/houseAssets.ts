@@ -1,18 +1,25 @@
 import { CUSTOM_FURNITURE_SPRITES, HOUSE_BG } from './customFurnitureSprites';
 import { ALL_DIRECTIONAL_TEXTURES } from './directionalSprites';
 import { STORAGE_FURNITURE_SPRITES } from './storageSprites';
+import { webp } from '../utils/webp';
 
-/** The house loads lossless WebP copies of its PNGs. If you change a PNG, remake its .webp. */
-export const webp = (src: string) => src.replace(/\.png$/, '.webp');
+export { webp };
 
-/** Every image the house needs, so the lobby can download them ahead of time. */
-export const houseAssetUrls = () => [
+/** Core textures required before entering the house (small, fast initial load). */
+export const coreHouseAssetUrls = () => [
   ...new Set([
-    'sprites.png',
+    HOUSE_BG.src,
     'avatars/lucy-sprites.png',
     ...['aj', 'patricia'].flatMap((who) => ['standing', 'seated', 'walking'].map((pose) => `avatars/${who}-${pose}.png`)),
-    HOUSE_BG.src,
-    ...[...Object.values(CUSTOM_FURNITURE_SPRITES), ...Object.values(STORAGE_FURNITURE_SPRITES), ...ALL_DIRECTIONAL_TEXTURES]
-      .map((spec) => spec.src),
+    'sprites.png',
   ].map(webp)),
+];
+
+/** Ordered list of house images so critical scene textures warm up before optional catalog sprites. */
+export const houseAssetUrls = () => [
+  ...new Set([
+    ...coreHouseAssetUrls(),
+    ...[...Object.values(CUSTOM_FURNITURE_SPRITES), ...ALL_DIRECTIONAL_TEXTURES, ...Object.values(STORAGE_FURNITURE_SPRITES)]
+      .map((spec) => webp(spec.src)),
+  ]),
 ];

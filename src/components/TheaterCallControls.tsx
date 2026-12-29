@@ -300,12 +300,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
   ) => {
     if (callRef.current !== call) return;
 
-    console.log('[CALL] Remote media stream received:', {
-      peer: call.peer,
-      audioTracks: stream.getAudioTracks().length,
-      videoTracks: stream.getVideoTracks().length,
-    });
-
     const audioTracks = stream.getAudioTracks();
 
     if (audioTracks.length) {
@@ -404,17 +398,8 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
       return;
     }
 
-    console.log('[CALL] Monitoring connection:', call.peer);
-
     const update = () => {
       if (callRef.current !== call) return;
-
-      console.log('[CALL] Connection:', {
-        peer: call.peer,
-        connection: pc.connectionState,
-        ice: pc.iceConnectionState,
-        signaling: pc.signalingState,
-      });
 
       const conn = pc.connectionState;
       const ice = pc.iceConnectionState;
@@ -436,7 +421,9 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
         setStatus('Reconnecting…');
         try {
           pc.restartIce?.();
-        } catch {}
+        } catch (err) {
+          console.warn('[CALL] ICE restart unavailable:', err);
+        }
         return;
       }
 
@@ -470,7 +457,9 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
         try {
           pc.restartIce?.();
-        } catch {}
+        } catch (err) {
+          console.warn('[CALL] ICE restart retry failed:', err);
+        }
 
         setStatus('Retrying via relay…');
         window.setTimeout(() => {
@@ -503,11 +492,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     if (old) {
       old.close();
     }
-
-    console.log('[CALL] Call adopted:', {
-      peer: call.peer,
-      outgoing,
-    });
 
     call.on('stream', (stream) => {
       receiveStream(call, stream);
@@ -553,8 +537,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
     if (callRef.current) return;
 
-    console.log('[CALL] Dialing peer:', rid);
-
     try {
       const outgoingStream = new MediaStream(tracks());
 
@@ -581,8 +563,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     }
 
     if (callRef.current === call) return;
-
-    console.log('[CALL] Answering peer:', call.peer);
 
     pendingRef.current = null;
     setIncoming(false);
@@ -636,7 +616,9 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
     try {
       await spares().ctx.resume();
-    } catch {}
+    } catch (err) {
+      console.warn('[CALL] Audio context resume deferred:', err);
+    }
 
     await getMic();
 
@@ -854,8 +836,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
   // PeerJS initialization
   useEffect(() => {
-    console.log('[CALL] Initializing PeerJS:', myPeerId);
-
     const envTurnUrl = import.meta.env.VITE_TURN_URL as string | undefined;
     const envTurnUser = import.meta.env.VITE_TURN_USERNAME as string | undefined;
     const envTurnCred = import.meta.env.VITE_TURN_CREDENTIAL as string | undefined;
@@ -905,9 +885,7 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
     peerRef.current = peer;
 
-    peer.on('open', (id) => {
-      console.log('[CALL] Peer registered successfully:', id);
-
+    peer.on('open', () => {
       readyRef.current = true;
       setStatus('Ready');
 
@@ -947,8 +925,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     });
 
     peer.on('call', (call) => {
-      console.log('[CALL] Incoming call received:', call.peer);
-
       if (!joinedRef.current) {
         if (pendingRef.current && pendingRef.current !== call) {
           call.close();
@@ -973,7 +949,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
 
       // When both players dial simultaneously, the lower ID keeps its call.
       if (racing && myPeerId < call.peer) {
-        console.log('[CALL] Ignoring duplicate incoming call');
         call.close();
         return;
       }
@@ -982,8 +957,6 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
     });
 
     return () => {
-      console.log('[CALL] Destroying PeerJS');
-
       hangUp();
 
       readyRef.current = false;
