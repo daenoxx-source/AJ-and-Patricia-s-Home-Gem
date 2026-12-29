@@ -81,12 +81,12 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
         <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-[#121212]/95 border border-[#1ed760]/60 px-3.5 py-2 shadow-xl text-xs font-mono text-amber-50">
           <Disc3 className="w-4 h-4 text-[#1ed760] animate-spin" style={{ animationDuration: '3s' }} />
           <button type="button" onClick={() => onMinimize(false)} className="hover:text-[#1ed760] transition">
-            Spotify Playing
+            Music Playing
           </button>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Spotify player"
+            aria-label="Close music player"
             className="text-amber-100/70 hover:text-white ml-1"
           >
             <X className="w-3.5 h-3.5" />
@@ -103,7 +103,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Music2 className="w-4 h-4 text-[#1ed760] shrink-0" />
-            <span className="text-xs font-bold text-amber-100 truncate">Classic Music Player · Spotify</span>
+            <span className="text-xs font-bold text-amber-100 truncate">Classic Music Player</span>
           </div>
           <div className="flex items-center gap-1">
             <button
@@ -129,7 +129,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
 
         <iframe
           key={embedUrl}
-          title="Spotify Player"
+          title="Music Player"
           src={embedUrl}
           width="100%"
           height="152"
@@ -169,7 +169,7 @@ export const SpotifyPlayer: React.FC<SpotifyPlayerProps> = ({
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Paste Spotify link (song/playlist)..."
+            placeholder="Paste music link (song/playlist)..."
             className="flex-1 min-w-0 bg-black/40 border border-amber-300/25 rounded-xl px-2.5 py-1.5 text-[11px] font-mono text-amber-50 focus:outline-none focus:border-[#1ed760]"
           />
           <button

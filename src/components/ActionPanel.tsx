@@ -23,7 +23,7 @@ const LABELS: Record<string, string> = {
 const EMOTES = ['wave', 'love', 'laugh', 'sad', 'cheer', 'clap', 'wow', 'shy', 'point', 'shrug', 'stretch', 'dance'];
 const TOGETHER = ['hug', 'hold', 'kiss', 'duet', 'cuddle'];
 
-type Tab = 'here' | 'emotes' | 'us' | 'move';
+type Tab = 'here' | 'emotes' | 'us' | 'room' | 'move';
 
 const chip =
   'min-h-[40px] px-2 py-1.5 rounded-xl text-xs font-mono border bg-[#1e1b18]/90 border-amber-400/40 text-amber-100';
@@ -37,18 +37,20 @@ export function ActionBubble({ context, onAction }: { context: Context; onAction
   const actions = [...new Set([
     ...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []),
     ...context.near,
-    ...(context.busy && context.dining ? ['eat', 'sip'] : []),
+    ...(context.busy && context.dining ? ['eat'] : []),
     ...(context.close && !context.busy ? ['hug', 'wave'] : []),
   ])].sort((a, b) => priority(a) - priority(b)).slice(0, 2);
   if (!actions.length) return null;
   return (
     <div id="action-bubble" role="group" aria-label="Nearby actions"
       className="fixed z-[2] invisible flex flex-col gap-0.5 w-max max-w-[150px] p-1 rounded-lg border-2 border-[#2a1810] bg-[#fff3d6]/95 shadow-md"
-      onPointerDown={(event) => event.stopPropagation()}>
+      onPointerDown={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onTouchStart={(event) => event.stopPropagation()}>
       {actions.map((kind) => (
         <button key={kind} type="button"
           className="min-h-[32px] px-2 py-1 rounded-md text-xs leading-tight font-mono text-left font-medium text-[#2a1810] hover:bg-amber-300/90"
-          onClick={(event) => { event.currentTarget.blur(); onAction(kind); }}>
+          onClick={(event) => { event.stopPropagation(); event.currentTarget.blur(); onAction(kind); }}>
           {LABELS[kind] ?? kind}
         </button>
       ))}
@@ -99,9 +101,10 @@ export function ActionPanel({
   }, [shown, controlled, onActiveTabChange]);
 
   const items: Record<Tab, string[]> = {
-    here: [...new Set([...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.near, ...context.room, ...(context.partner ? TOGETHER : []), ...EMOTES])],
+    here: EMOTES,
     emotes: EMOTES,
     us: TOGETHER,
+    room: [...new Set([...(context.busy ? [context.fridge ? 'close_fridge' : 'getup'] : []), ...context.near, ...context.room])],
     move: ['gait', 'jump', 'floor'],
   };
   const label = (kind: string) =>
@@ -109,16 +112,21 @@ export function ActionPanel({
 
   const tabs: [Tab | 'map', string, string][] = [
     ['here', "I'm Here", '🏠'],
-    ...(context.partner ? [['us', 'Us', '💕'] as [Tab, string, string]] : []),
+    ['us', 'Together', '💕'],
     ['emotes', 'Feelings', '😊'],
+    ['room', 'Room', '🛋️'],
     ['move', 'Wander', '🐾'],
     ['map', 'Map', '🗺️'],
   ];
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+
   return (
     <div ref={panelRef} data-action-panel className="action-panel"
-      onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => e.stopPropagation()}>
+      onPointerDown={stop} onMouseDown={stop} onMouseUp={stop} onTouchStart={stop}>
       {shown && pickerContainer && createPortal(
-        <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30" aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown === 'us' ? 'Together' : shown} actions`}>
+        <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30"
+          onPointerDown={stop} onMouseDown={stop} onTouchStart={stop}
+          aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown === 'us' ? 'Together' : shown === 'room' ? 'Room' : shown} actions`}>
           <button type="button" className={chip} onClick={() => setTab(null)}>← Back</button>
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>
@@ -129,6 +137,7 @@ export function ActionPanel({
               type="button"
               className={`${chip} capitalize`}
               onClick={(e) => {
+                e.stopPropagation();
                 e.currentTarget.blur();
                 onAction(kind);
                 // close after picking, so the house stays visible
@@ -142,30 +151,38 @@ export function ActionPanel({
         pickerContainer,
       )}
       <div className="action-tabs flex flex-col gap-1.5">
-        {tabs.map(([id, name, icon]) => (
-          <button
-            key={id}
-            type="button"
-            aria-expanded={id === 'here' || id === 'move' ? shown === id : undefined}
-            className={`${chip} action-hud-button ${shown === id ? '!bg-amber-500 !text-[#1e1b18] font-bold' : ''}`}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              if (id === 'map') {
-                setTab(null);
-                return onAction('map');
-              }
-              if (id === 'emotes') {
-                onReactions();
-                setTab(null);
-                return;
-              }
-              setTab(shown === id ? null : id);
-            }}
-          >
-            <span aria-hidden="true" className="action-hud-icon">{icon}</span>
-            <span>{name}</span>
-          </button>
-        ))}
+        {tabs.map(([id, name, icon]) => {
+          const disabled = id === 'us' && !context.partner;
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={disabled}
+              aria-disabled={disabled || undefined}
+              title={disabled ? 'Move close to your partner to interact together' : undefined}
+              aria-expanded={id === 'here' || id === 'move' || id === 'us' || id === 'room' ? shown === id : undefined}
+              className={`${chip} action-hud-button ${shown === id ? '!bg-amber-500 !text-[#1e1b18] font-bold' : ''} ${disabled ? 'action-hud-disabled' : ''}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.blur();
+                if (disabled) return;
+                if (id === 'map') {
+                  setTab(null);
+                  return onAction('map');
+                }
+                if (id === 'emotes') {
+                  onReactions();
+                  setTab(null);
+                  return;
+                }
+                setTab(shown === id ? null : id);
+              }}
+            >
+              <span aria-hidden="true" className="action-hud-icon">{icon}</span>
+              <span>{name}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

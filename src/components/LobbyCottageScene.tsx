@@ -1,23 +1,27 @@
 import React, { useEffect, useRef } from 'react';
+import type { AvatarConfig } from '../types/game';
+import { DEFAULT_LOOKS, whoFromConfig } from '../game/avatarRenderer';
+import { DEFAULT_WARDROBE, resolveOutfit } from '../data/outfits';
+import { outfitFrame, renderCompositeOutfit } from '../game/outfitRenderer';
 import type { SkyPhase } from '../utils/worldClocks';
 import { playPurrSound } from '../utils/soundEffects';
 
-const W = 480;
-const H = 270;
+const W = 960;
+const H = 540;
 
 type SmokePuff = { x: number; y: number; r: number; a: number; vx: number; vy: number };
 type Ember = { x: number; y: number; vx: number; vy: number; life: number; max: number };
 type Star = { x: number; y: number; phase: number; size: number };
 
-const STARS: Star[] = Array.from({ length: 48 }, (_, i) => ({
-  x: Math.floor(((i * 97 + 23) % 470) + 5),
-  y: Math.floor(((i * 53 + 11) % 105) + 6),
+const STARS: Star[] = Array.from({ length: 52 }, (_, i) => ({
+  x: ((i * 197 + 43) % (W - 24)) + 12,
+  y: ((i * 97 + 19) % 210) + 12,
   phase: i * 0.9,
-  size: i % 5 === 0 ? 2 : 1,
+  size: i % 5 === 0 ? 2.4 : 1.5,
 }));
 
 interface SkyPalette {
-  skyBands: string[];
+  skyStops: [number, string][];
   sunGlowOuter: string;
   sunGlowInner: string;
   sunCore: string;
@@ -31,6 +35,7 @@ interface SkyPalette {
   oceanHorizon: string;
   oceanMid: string;
   oceanDeep: string;
+  oceanShallow: string;
   oceanFoam: string;
   sunReflect: string;
   sandTop: string;
@@ -39,68 +44,87 @@ interface SkyPalette {
   sandWet: string;
   windowGlow: string;
   windowCore: string;
-  nightTint: number;
+  birdColor: string;
   starsAlpha: number;
 }
 
 const PALETTES: Record<SkyPhase, SkyPalette> = {
   sunset: {
-    skyBands: ['#c488a4', '#d89396', '#eb9e84', '#f6ae72', '#fcca6e', '#fde18c', '#fff0b2'],
-    sunGlowOuter: 'rgba(255, 224, 140, 0.24)',
-    sunGlowInner: 'rgba(255, 240, 175, 0.42)',
-    sunCore: '#fffad4',
+    skyStops: [
+      [0, '#b57b9c'],
+      [0.24, '#d98f8d'],
+      [0.52, '#f0a678'],
+      [0.78, '#fbc774'],
+      [1, '#ffefb5'],
+    ],
+    sunGlowOuter: 'rgba(255, 224, 140, 0.28)',
+    sunGlowInner: 'rgba(255, 242, 182, 0.56)',
+    sunCore: '#fffad8',
     sunRim: '#ffe694',
-    beamColor: 'rgba(255, 232, 165, 0.14)',
-    cloudShadow: '#e28f82',
+    beamColor: 'rgba(255, 234, 170, 0.14)',
+    cloudShadow: '#df8c82',
     cloudMid: '#fbb782',
-    cloudTop: '#ffe7b3',
-    mountainFar: '#aa7789',
-    mountainNear: '#8f6473',
+    cloudTop: '#ffebc2',
+    mountainFar: '#a8748a',
+    mountainNear: '#8b6172',
     oceanHorizon: '#48889e',
-    oceanMid: '#37778d',
-    oceanDeep: '#285e75',
-    oceanFoam: '#ebfbf9',
+    oceanMid: '#35748c',
+    oceanDeep: '#245870',
+    oceanShallow: '#78c3ca',
+    oceanFoam: '#eefcfb',
     sunReflect: '#ffe38d',
     sandTop: '#e3b37a',
     sandMid: '#d5a16a',
-    sandLit: '#f2ca8f',
-    sandWet: '#b17e4f',
-    windowGlow: 'rgba(255, 194, 92, 0.34)',
+    sandLit: '#f5ce96',
+    sandWet: 'rgba(155, 108, 65, 0.45)',
+    windowGlow: 'rgba(255, 194, 92, 0.42)',
     windowCore: '#ffd670',
-    nightTint: 0.04,
+    birdColor: '#7a5264',
     starsAlpha: 0.35,
   },
   dawn: {
-    skyBands: ['#8e7ea6', '#b88ca5', '#de9b97', '#f3b088', '#fbc985', '#fde09f', '#fff2c4'],
-    sunGlowOuter: 'rgba(255, 215, 155, 0.22)',
-    sunGlowInner: 'rgba(255, 238, 190, 0.38)',
-    sunCore: '#fff7d2',
+    skyStops: [
+      [0, '#8577a2'],
+      [0.28, '#ba8da5'],
+      [0.56, '#e39e93'],
+      [0.82, '#fbc788'],
+      [1, '#fff0c0'],
+    ],
+    sunGlowOuter: 'rgba(255, 215, 155, 0.26)',
+    sunGlowInner: 'rgba(255, 238, 190, 0.48)',
+    sunCore: '#fff7d4',
     sunRim: '#ffdfa0',
     beamColor: 'rgba(255, 228, 178, 0.12)',
     cloudShadow: '#cb8d94',
     cloudMid: '#f4b596',
-    cloudTop: '#ffe8c2',
+    cloudTop: '#ffe9c6',
     mountainFar: '#92738c',
     mountainNear: '#795f76',
     oceanHorizon: '#4f8da6',
     oceanMid: '#3c7a93',
-    oceanDeep: '#2b5f78',
+    oceanDeep: '#285c75',
+    oceanShallow: '#7bc3cb',
     oceanFoam: '#eefcfb',
     sunReflect: '#ffdf9b',
     sandTop: '#dfb483',
     sandMid: '#cfa070',
-    sandLit: '#eec997',
-    sandWet: '#a87d56',
-    windowGlow: 'rgba(255, 196, 98, 0.32)',
+    sandLit: '#f0cc9a',
+    sandWet: 'rgba(142, 100, 66, 0.45)',
+    windowGlow: 'rgba(255, 196, 98, 0.38)',
     windowCore: '#ffd573',
-    nightTint: 0.08,
-    starsAlpha: 0.45,
+    birdColor: '#6f5972',
+    starsAlpha: 0.42,
   },
   day: {
-    skyBands: ['#4f93c9', '#62a8d8', '#78bde4', '#94d0eb', '#b2e1f1', '#cfedf6', '#e6f6fa'],
-    sunGlowOuter: 'rgba(255, 250, 210, 0.20)',
-    sunGlowInner: 'rgba(255, 252, 220, 0.38)',
-    sunCore: '#fffef0',
+    skyStops: [
+      [0, '#3e84c5'],
+      [0.32, '#62a9da'],
+      [0.65, '#95d0ec'],
+      [1, '#e6f6fb'],
+    ],
+    sunGlowOuter: 'rgba(255, 250, 210, 0.24)',
+    sunGlowInner: 'rgba(255, 252, 224, 0.48)',
+    sunCore: '#fffef2',
     sunRim: '#fff3a8',
     beamColor: 'rgba(255, 255, 225, 0.10)',
     cloudShadow: '#b8d7ea',
@@ -110,22 +134,28 @@ const PALETTES: Record<SkyPhase, SkyPalette> = {
     mountainNear: '#588296',
     oceanHorizon: '#3ba2ba',
     oceanMid: '#2a8aa6',
-    oceanDeep: '#1f708d',
-    oceanFoam: '#f5ffff',
+    oceanDeep: '#1d6b89',
+    oceanShallow: '#73d4dc',
+    oceanFoam: '#f6ffff',
     sunReflect: '#fff7cc',
     sandTop: '#eed29c',
     sandMid: '#e0bf84',
-    sandLit: '#fae4b5',
-    sandWet: '#bd9762',
-    windowGlow: 'rgba(255, 210, 120, 0.16)',
+    sandLit: '#fae5b8',
+    sandWet: 'rgba(164, 128, 82, 0.40)',
+    windowGlow: 'rgba(255, 210, 120, 0.20)',
     windowCore: '#ffe294',
-    nightTint: 0,
+    birdColor: '#4e6c82',
     starsAlpha: 0,
   },
   night: {
-    skyBands: ['#12162c', '#18203f', '#212c54', '#2c3a68', '#38487a', '#48598c', '#5a6b9e'],
-    sunGlowOuter: 'rgba(185, 208, 255, 0.16)',
-    sunGlowInner: 'rgba(218, 232, 255, 0.28)',
+    skyStops: [
+      [0, '#0f1428'],
+      [0.32, '#17203f'],
+      [0.68, '#263560'],
+      [1, '#44578a'],
+    ],
+    sunGlowOuter: 'rgba(185, 208, 255, 0.18)',
+    sunGlowInner: 'rgba(218, 232, 255, 0.36)',
     sunCore: '#f4f8ff',
     sunRim: '#d7e6ff',
     beamColor: 'rgba(190, 215, 255, 0.06)',
@@ -135,281 +165,419 @@ const PALETTES: Record<SkyPhase, SkyPalette> = {
     mountainFar: '#273054',
     mountainNear: '#1d2442',
     oceanHorizon: '#1d405e',
-    oceanMid: '#16334f',
-    oceanDeep: '#10263d',
+    oceanMid: '#15314c',
+    oceanDeep: '#0d2238',
+    oceanShallow: '#2e5779',
     oceanFoam: '#b6d8e6',
     sunReflect: '#c9ddff',
     sandTop: '#8e7c6d',
     sandMid: '#7a685b',
     sandLit: '#a8927c',
-    sandWet: '#5d4f46',
-    windowGlow: 'rgba(255, 190, 82, 0.45)',
+    sandWet: 'rgba(65, 53, 44, 0.50)',
+    windowGlow: 'rgba(255, 190, 82, 0.52)',
     windowCore: '#ffcf5c',
-    nightTint: 0.28,
+    birdColor: '#96b1cf',
     starsAlpha: 1,
   },
 };
 
-function makePainter(ctx: CanvasRenderingContext2D) {
-  const px = (x: number, y: number, color: string) => {
+function drawPainterlyCloud(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  pal: SkyPalette,
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  const puff = (x: number, y: number, rx: number, ry: number, color: string) => {
     ctx.fillStyle = color;
-    ctx.fillRect(Math.floor(x), Math.floor(y), 1, 1);
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
   };
-  const rect = (x: number, y: number, w: number, h: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(Math.floor(x), Math.floor(y), Math.floor(w), Math.floor(h));
-  };
-  const ellipse = (cx: number, cy: number, rx: number, ry: number, color: string) => {
-    ctx.fillStyle = color;
-    for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++) {
-      const t = 1 - (dy * dy) / (ry * ry);
-      if (t <= 0) continue;
-      const hw = Math.floor(rx * Math.sqrt(t));
-      ctx.fillRect(Math.floor(cx - hw), Math.floor(cy + dy), hw * 2 + 1, 1);
-    }
-  };
-  const line = (x0: number, y0: number, x1: number, y1: number, color: string) => {
-    ctx.fillStyle = color;
-    const dx = Math.abs(x1 - x0);
-    const dy = Math.abs(y1 - y0);
-    const sx = x0 < x1 ? 1 : -1;
-    const sy = y0 < y1 ? 1 : -1;
-    let err = dx - dy;
-    let x = Math.floor(x0);
-    let y = Math.floor(y0);
-    const tx = Math.floor(x1);
-    const ty = Math.floor(y1);
-    while (true) {
-      ctx.fillRect(x, y, 1, 1);
-      if (x === tx && y === ty) break;
-      const e2 = err * 2;
-      if (e2 > -dy) { err -= dy; x += sx; }
-      if (e2 < dx) { err += dx; y += sy; }
-    }
-  };
-  return { px, rect, ellipse, line };
+
+  puff(0, 8, 52, 11, pal.cloudShadow);
+  puff(-28, 7, 28, 9, pal.cloudShadow);
+  puff(30, 7, 30, 9, pal.cloudShadow);
+
+  puff(-24, 1, 28, 13, pal.cloudMid);
+  puff(24, 2, 30, 13, pal.cloudMid);
+  puff(0, -4, 34, 16, pal.cloudMid);
+
+  puff(-20, -4, 17, 8, pal.cloudTop);
+  puff(20, -3, 18, 8, pal.cloudTop);
+  puff(0, -10, 24, 10, pal.cloudTop);
+  ctx.restore();
 }
 
 function drawSkyAndSun(ctx: CanvasRenderingContext2D, pal: SkyPalette, phase: SkyPhase, t: number) {
-  const { rect, ellipse, px } = makePainter(ctx);
-  const bandH = 20;
-  for (let i = 0; i < pal.skyBands.length; i++) {
-    rect(0, i * bandH, W, bandH + 2, pal.skyBands[i]);
-    if (i < pal.skyBands.length - 1) {
-      const dy = (i + 1) * bandH;
-      for (let x = 0; x < W; x += 2) {
-        if ((x + i) % 4 === 0) rect(x, dy - 1, 1, 1, pal.skyBands[i + 1]);
-        if ((x + i) % 4 === 2) rect(x, dy, 1, 1, pal.skyBands[i]);
-      }
-    }
-  }
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 274);
+  for (const [stop, color] of pal.skyStops) skyGrad.addColorStop(stop, color);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, 274);
 
-  // Twinkling stars
   if (pal.starsAlpha > 0) {
     for (const s of STARS) {
-      const twinkle = 0.45 + 0.55 * Math.sin(t * 2.2 + s.phase);
-      ctx.fillStyle = `rgba(255, 248, 224, ${(pal.starsAlpha * twinkle * 0.85).toFixed(2)})`;
-      ctx.fillRect(s.x, s.y, s.size, s.size);
+      const tw = 0.42 + 0.58 * Math.sin(t * 2.1 + s.phase);
+      ctx.fillStyle = `rgba(255, 248, 224, ${(pal.starsAlpha * tw * 0.85).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // Sun / Moon position in center-left gap between cottage and right panel
-  const sunX = 232;
-  const sunY = phase === 'day' ? 76 : phase === 'night' ? 68 : 114;
+  const sunX = 464;
+  const sunY = phase === 'day' ? 152 : phase === 'night' ? 136 : 228;
 
-  // Radial sunbeams
+  // Radial atmospheric sunbeams
   ctx.save();
   ctx.fillStyle = pal.beamColor;
   for (let i = 0; i < 9; i++) {
-    const angle = -Math.PI * 0.92 + (i / 8) * Math.PI * 0.84 + Math.sin(t * 0.25 + i) * 0.015;
+    const angle = -Math.PI * 0.92 + (i / 8) * Math.PI * 0.84 + Math.sin(t * 0.25 + i) * 0.014;
     ctx.beginPath();
     ctx.moveTo(sunX, sunY);
-    ctx.lineTo(sunX + Math.cos(angle - 0.055) * 280, sunY + Math.sin(angle - 0.055) * 280);
-    ctx.lineTo(sunX + Math.cos(angle + 0.055) * 280, sunY + Math.sin(angle + 0.055) * 280);
+    ctx.lineTo(sunX + Math.cos(angle - 0.05) * 560, sunY + Math.sin(angle - 0.05) * 560);
+    ctx.lineTo(sunX + Math.cos(angle + 0.05) * 560, sunY + Math.sin(angle + 0.05) * 560);
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 
-  // Glow & disk
-  ellipse(sunX, sunY, 46, 36, pal.sunGlowOuter);
-  ellipse(sunX, sunY, 31, 25, pal.sunGlowInner);
+  const halo = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 96);
+  halo.addColorStop(0, pal.sunGlowInner);
+  halo.addColorStop(0.55, pal.sunGlowOuter);
+  halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 96, 0, Math.PI * 2);
+  ctx.fill();
+
   if (phase === 'night') {
-    ellipse(sunX, sunY, 13, 13, pal.sunCore);
-    ellipse(sunX + 5, sunY - 3, 11, 11, pal.skyBands[3]);
+    ctx.fillStyle = pal.sunCore;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.skyStops[2]?.[1] ?? '#263560';
+    ctx.beginPath();
+    ctx.arc(sunX + 10, sunY - 6, 22, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    ellipse(sunX, sunY, 17, 16, pal.sunRim);
-    ellipse(sunX, sunY, 14, 14, pal.sunCore);
+    ctx.fillStyle = pal.sunRim;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 33, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.sunCore;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Layered pixel clouds drifting gently across horizon
-  const drawCloud = (cx: number, cy: number, scale: number, speed: number) => {
-    const x = ((cx + t * speed) % (W + 120)) - 60;
-    const s = scale;
-    ellipse(x, cy + 4 * s, 26 * s, 5 * s, pal.cloudShadow);
-    ellipse(x - 14 * s, cy + 4 * s, 14 * s, 4 * s, pal.cloudShadow);
-    ellipse(x + 15 * s, cy + 4 * s, 15 * s, 4 * s, pal.cloudShadow);
-    ellipse(x - 12 * s, cy + 1 * s, 14 * s, 6 * s, pal.cloudMid);
-    ellipse(x + 12 * s, cy + 1 * s, 15 * s, 6 * s, pal.cloudMid);
-    ellipse(x, cy - 2 * s, 17 * s, 8 * s, pal.cloudMid);
-    ellipse(x, cy - 5 * s, 12 * s, 4.5 * s, pal.cloudTop);
-    ellipse(x - 11 * s, cy - 2 * s, 8 * s, 3.5 * s, pal.cloudTop);
-    ellipse(x + 11 * s, cy - 2 * s, 9 * s, 3.5 * s, pal.cloudTop);
+  const cloud = (cx: number, cy: number, s: number, speed: number) => {
+    const x = ((cx + t * speed) % (W + 240)) - 120;
+    drawPainterlyCloud(ctx, x, cy, s, pal);
   };
+  cloud(96, 124, 1.35, 3.0);
+  cloud(300, 88, 1.05, 2.3);
+  cloud(510, 116, 1.2, 1.9);
+  cloud(730, 76, 1.3, 2.5);
+  cloud(880, 148, 0.95, 2.1);
 
-  drawCloud(48, 62, 1.35, 1.4);
-  drawCloud(150, 44, 1.05, 1.1);
-  drawCloud(255, 58, 1.2, 0.9);
-  drawCloud(365, 38, 1.3, 1.2);
-  drawCloud(440, 74, 0.95, 1.0);
-
-  // Distant seabirds gliding slowly
+  // Curved-wing gulls soaring over sunlit cove
   for (let b = 0; b < 3; b++) {
-    const bx = ((165 + b * 28 + t * (4 + b)) % 300) + 120;
-    const by = 78 + b * 9 + Math.round(Math.sin(t * 2.4 + b * 1.3) * 2);
-    const wing = Math.sin(t * 5 + b) > 0 ? -1 : 1;
-    px(bx, by, pal.mountainFar);
-    px(bx - 1, by + wing, pal.mountainFar);
-    px(bx - 2, by + wing, pal.mountainFar);
-    px(bx + 1, by + wing, pal.mountainFar);
-    px(bx + 2, by + wing, pal.mountainFar);
+    const bx = ((330 + b * 56 + t * (9 + b * 2.5)) % 600) + 240;
+    const by = 154 + b * 18 + Math.sin(t * 2.2 + b * 1.4) * 5;
+    const wingY = Math.sin(t * 5.2 + b * 1.3) * 4.5;
+    ctx.strokeStyle = pal.birdColor;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bx - 8, by + wingY);
+    ctx.quadraticCurveTo(bx - 4, by - 3 + wingY * 0.3, bx, by);
+    ctx.quadraticCurveTo(bx + 4, by - 3 + wingY * 0.3, bx + 8, by + wingY);
+    ctx.stroke();
   }
 }
 
 function drawMountains(ctx: CanvasRenderingContext2D, pal: SkyPalette) {
-  const { rect } = makePainter(ctx);
-  const horizonY = 136;
+  const horizonY = 272;
 
-  // Far misty mountains left and right of sun
-  for (let x = 0; x < W; x++) {
-    const leftPeak = Math.max(0, 28 - Math.abs(x - 24) * 0.45);
-    const midLeft = Math.max(0, 22 - Math.abs(x - 180) * 0.48);
-    const rightPeak = Math.max(0, 26 - Math.abs(x - 292) * 0.36);
-    const farRight = Math.max(0, 20 - Math.abs(x - 420) * 0.35);
-    const ridge = Math.round(horizonY - Math.max(leftPeak, midLeft, rightPeak, farRight) - Math.sin(x * 0.04) * 2);
-    if (ridge < horizonY) {
-      rect(x, ridge, 1, horizonY - ridge, pal.mountainFar);
-    }
-  }
+  ctx.fillStyle = pal.mountainFar;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(48, horizonY - 62, 145, horizonY - 22);
+  ctx.quadraticCurveTo(255, horizonY - 48, 370, horizonY - 8);
+  ctx.quadraticCurveTo(425, horizonY - 3, 470, horizonY);
+  ctx.quadraticCurveTo(580, horizonY - 56, 700, horizonY - 14);
+  ctx.quadraticCurveTo(840, horizonY - 44, W, horizonY - 10);
+  ctx.lineTo(W, horizonY);
+  ctx.closePath();
+  ctx.fill();
 
-  // Closer coastal hill left behind cottage
-  for (let x = 0; x < 210; x++) {
-    const h = Math.round(horizonY - Math.max(0, 24 - Math.abs(x - 36) * 0.25) - Math.max(0, 12 - Math.abs(x - 165) * 0.3));
-    if (h < horizonY) {
-      rect(x, h, 1, horizonY - h, pal.mountainNear);
-    }
+  ctx.fillStyle = pal.mountainNear;
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(72, horizonY - 50, 210, horizonY - 12);
+  ctx.quadraticCurveTo(320, horizonY - 28, 415, horizonY);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function lobbyShoreX(y: number, t: number): number {
+  const wave = Math.sin(y * 0.065 - t * 1.9) * 5.2 + Math.cos(y * 0.035 + t * 1.1) * 2.4;
+  if (y < 292) return 376 + (y - 272) * 3.8 + wave;
+  if (y < 370) return 452 - (y - 292) * 0.35 + Math.sin(y * 0.045) * 12 + wave;
+  if (y < 464) return 424 - (y - 370) * 1.15 + wave;
+  return 316 - (y - 464) * 3.1 + wave;
+}
+
+function drawRock(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, moss = false) {
+  ctx.fillStyle = 'rgba(26, 38, 48, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + 3, rx + 2, ry * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#312b29';
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx + 1.5, ry + 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const rg = ctx.createLinearGradient(x, y - ry, x, y + ry);
+  rg.addColorStop(0, '#9d958c');
+  rg.addColorStop(0.6, '#6b6764');
+  rg.addColorStop(1, '#4c4947');
+  ctx.fillStyle = rg;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(244, 236, 224, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x - rx * 0.22, y - ry * 0.3, rx * 0.45, ry * 0.32, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (moss) {
+    ctx.fillStyle = '#5e8034';
+    ctx.beginPath();
+    ctx.ellipse(x - rx * 0.15, y - ry * 0.4, rx * 0.48, ry * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 
 function drawOceanAndShore(ctx: CanvasRenderingContext2D, pal: SkyPalette, t: number) {
-  const { rect, ellipse, px } = makePainter(ctx);
-  const horizonY = 136;
+  const horizonY = 272;
 
-  // Curved shoreline boundary x(y) separating beach (left) and ocean (right)
-  const shoreX = (y: number): number => {
-    const wave = Math.sin(y * 0.14 - t * 2.2) * 2.5;
-    if (y < 146) return 188 + (y - 136) * 3.8 + wave;
-    if (y < 185) return 226 - (y - 146) * 0.35 + Math.sin(y * 0.09) * 6 + wave;
-    if (y < 232) return 212 - (y - 185) * 1.15 + wave;
-    return 158 - (y - 232) * 3.1 + wave;
+  // Fill sandy beach first across entire lower half
+  const sandGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+  sandGrad.addColorStop(0, pal.sandTop);
+  sandGrad.addColorStop(0.45, pal.sandLit);
+  sandGrad.addColorStop(1, pal.sandMid);
+  ctx.fillStyle = sandGrad;
+  ctx.fillRect(0, horizonY, W, H - horizonY);
+
+  // Subtle curved wet-sand band inside shore curve
+  const step = 8;
+  ctx.fillStyle = pal.sandWet;
+  ctx.beginPath();
+  ctx.moveTo(W, horizonY);
+  for (let y = horizonY; y <= H + step; y += step) {
+    const cy = Math.min(H, y);
+    ctx.lineTo(lobbyShoreX(cy, t) - 16, cy);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Deep ocean gradient clipping along curved cove shoreline
+  const waterGrad = ctx.createLinearGradient(0, horizonY, 0, H);
+  waterGrad.addColorStop(0, pal.oceanHorizon);
+  waterGrad.addColorStop(0.42, pal.oceanMid);
+  waterGrad.addColorStop(1, pal.oceanDeep);
+  ctx.fillStyle = waterGrad;
+  ctx.beginPath();
+  ctx.moveTo(W, horizonY);
+  for (let y = horizonY; y <= H + step; y += step) {
+    const cy = Math.min(H, y);
+    ctx.lineTo(lobbyShoreX(cy, t), cy);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Translucent turquoise shallow shelf hugging the shore
+  ctx.fillStyle = pal.oceanShallow;
+  ctx.globalAlpha = 0.45;
+  ctx.beginPath();
+  for (let y = horizonY; y <= H + step; y += step) {
+    const cy = Math.min(H, y);
+    const sx = lobbyShoreX(cy, t);
+    if (y === horizonY) ctx.moveTo(sx, cy);
+    else ctx.lineTo(sx, cy);
+  }
+  for (let y = H; y >= horizonY; y -= step) {
+    ctx.lineTo(lobbyShoreX(y, t) + 38 + Math.sin(y * 0.04 + t) * 7, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // Secondary rolling wave swell crest
+  ctx.strokeStyle = pal.oceanFoam;
+  ctx.globalAlpha = 0.36;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let y = horizonY + 8; y <= H; y += step) {
+    const sx = lobbyShoreX(y, t) + 26 + Math.sin(y * 0.055 - t * 1.8) * 6;
+    if (y === horizonY + 8) ctx.moveTo(sx, y);
+    else ctx.lineTo(sx, y);
+  }
+  ctx.stroke();
+
+  // Primary frosted curved foam lip along cove edge
+  ctx.globalAlpha = 0.92;
+  ctx.strokeStyle = pal.oceanFoam;
+  ctx.lineWidth = 5.5;
+  ctx.beginPath();
+  for (let y = horizonY; y <= H + step; y += step) {
+    const cy = Math.min(H, y);
+    const sx = lobbyShoreX(cy, t) + 2;
+    if (y === horizonY) ctx.moveTo(sx, cy);
+    else ctx.lineTo(sx, cy);
+  }
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // Shimmering oval sun-path water glints
+  ctx.fillStyle = pal.sunReflect;
+  for (let y = horizonY + 8; y < 456; y += 7) {
+    const p = (y - horizonY) / 184;
+    const spread = 16 + p * 60;
+    const drift = Math.sin(t * 2.4 + y * 0.12) * 7;
+    const minWaterX = lobbyShoreX(y, t) + 18;
+    const cx = Math.max(minWaterX + spread * 0.35, 464 + drift);
+    ctx.globalAlpha = (1 - p * 0.72) * (0.4 + 0.25 * Math.sin(t * 3 + y * 0.2));
+    ctx.beginPath();
+    ctx.ellipse(cx, y, spread * 0.45, 2.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Soft curved ocean wave swells (replaces rectangular horizontal line segments)
+  for (let i = 0; i < 18; i++) {
+    const wy = 294 + ((i * 38) % 216);
+    const minX = lobbyShoreX(wy, t) + 34;
+    const span = Math.max(40, W - minX - 24);
+    const drift = (i * 85 + t * 14) % span;
+    const wx = minX + drift;
+    const alpha = Math.sin((drift / span) * Math.PI) * 0.34;
+    ctx.strokeStyle = pal.oceanFoam;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(wx - 11, wy + 2);
+    ctx.quadraticCurveTo(wx, wy - 2, wx + 11, wy + 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Coastal sea rocks
+  drawRock(ctx, 500, 304, 14, 8, true);
+  drawRock(ctx, 550, 332, 8, 5, false);
+  drawRock(ctx, 412, 412, 10, 6, true);
+
+  // Curved green coastal knoll behind cottage
+  ctx.fillStyle = '#536e27';
+  ctx.beginPath();
+  ctx.ellipse(116, 292, 136, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#708d32';
+  ctx.beginPath();
+  ctx.ellipse(104, 284, 116, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#86a23b';
+  ctx.beginPath();
+  ctx.ellipse(88, 278, 88, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft deterministic sand pebbles & shells
+  ctx.fillStyle = 'rgba(130, 88, 46, 0.14)';
+  for (let i = 0; i < 95; i++) {
+    const sy = 304 + ((i * 53) % 220);
+    const maxS = Math.max(20, lobbyShoreX(sy, t) - 24);
+    const sx = (i * 107) % maxS;
+    ctx.beginPath();
+    ctx.arc(sx, sy, (i % 2) + 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Painted seashells & starfish
+  ctx.fillStyle = '#f5ebd8';
+  ctx.beginPath();
+  ctx.ellipse(44, 468, 6.5, 4.2, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d9a4a0';
+  ctx.beginPath();
+  ctx.arc(44, 468, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f4c5bc';
+  ctx.beginPath();
+  ctx.ellipse(212, 510, 7, 4.5, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d1807b';
+  ctx.beginPath();
+  ctx.arc(212, 510, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Smooth driftwood log bottom-left
+  ctx.fillStyle = '#3b2116';
+  ctx.beginPath();
+  ctx.roundRect(52, 488, 68, 10, 4);
+  ctx.fill();
+  ctx.fillStyle = '#8b5431';
+  ctx.beginPath();
+  ctx.roundRect(54, 489, 64, 7, 3.5);
+  ctx.fill();
+  ctx.fillStyle = '#b47448';
+  ctx.beginPath();
+  ctx.roundRect(56, 490, 58, 2.5, 1.5);
+  ctx.fill();
+  ctx.fillStyle = '#673b21';
+  ctx.beginPath();
+  ctx.roundRect(112, 482, 14, 6, 3);
+  ctx.fill();
+
+  // Foreground botanical tropical plant & coral blooms
+  const leaf = (bx: number, by: number, rot: number) => {
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(rot);
+    ctx.fillStyle = '#2b4717';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#5a8225';
+    ctx.beginPath();
+    ctx.ellipse(-1, -1.5, 11, 4.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   };
-
-  // Fill ocean bands
-  for (let y = horizonY; y < H; y++) {
-    const sx = Math.max(0, Math.floor(shoreX(y)));
-    const depthRatio = (y - horizonY) / (H - horizonY);
-    const waterColor =
-      depthRatio < 0.28 ? pal.oceanHorizon : depthRatio < 0.65 ? pal.oceanMid : pal.oceanDeep;
-    rect(sx, y, W - sx, 1, waterColor);
-
-    // Wet sand & seafoam crest right along the curved beach edge
-    if (sx > 4 && sx < W - 4) {
-      rect(sx - 6, y, 6, 1, pal.sandWet);
-      const foamWidth = 3 + Math.round(Math.abs(Math.sin(y * 0.15 + t * 2.1)) * 4);
-      rect(sx, y, foamWidth, 1, pal.oceanFoam);
-      if (y % 4 === 0) rect(sx + foamWidth + 3, y, 5, 1, 'rgba(235, 251, 249, 0.55)');
-    }
+  leaf(24, 520, -0.2);
+  leaf(48, 526, 0.25);
+  leaf(12, 504, -0.5);
+  for (const [fx, fy] of [[28, 506], [48, 514]]) {
+    ctx.fillStyle = '#f07b2d';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe26f';
+    ctx.beginPath();
+    ctx.arc(fx, fy, 2, 0, Math.PI * 2);
+    ctx.fill();
   }
-
-  // Shimmering sun reflection path across ocean
-  for (let y = horizonY + 2; y < 228; y += 2) {
-    const spread = 10 + (y - horizonY) * 0.36;
-    const waveOffset = Math.sin(t * 2.8 + y * 0.28) * 4;
-    const rx = Math.round(232 - spread / 2 + waveOffset);
-    const sx = shoreX(y) + 8;
-    const startX = Math.max(rx, Math.ceil(sx));
-    const endX = rx + spread;
-    if (endX > startX) {
-      for (let x = startX; x < endX; x += 6) {
-        const segW = Math.min(4, Math.floor(endX - x));
-        if (segW > 0) rect(x, y, segW, 1, pal.sunReflect);
-      }
-    }
-  }
-
-  // Distant wave sparkles
-  for (let i = 0; i < 24; i++) {
-    const wy = 148 + ((i * 19) % 108);
-    const wx = Math.round(shoreX(wy) + 18 + ((i * 47 + Math.floor(t * 8)) % 220));
-    if (wx < W - 12) rect(wx, wy, 7, 1, 'rgba(255, 255, 255, 0.35)');
-  }
-
-  // Ocean rocks
-  const rocks: [number, number, number, number][] = [
-    [250, 152, 7, 4],
-    [275, 166, 4, 2.5],
-    [206, 206, 5, 3],
-  ];
-  for (const [rx, ry, rwx, rwy] of rocks) {
-    ellipse(rx, ry + 1, rwx + 1, rwy, '#23313d');
-    ellipse(rx, ry, rwx, rwy, '#6b6764');
-    ellipse(rx - 1, ry - 1, rwx * 0.65, rwy * 0.55, '#9d958c');
-  }
-
-  // Fill sandy beach on the left side of shoreline
-  for (let y = horizonY; y < H; y++) {
-    const sx = Math.max(0, Math.floor(shoreX(y)) - 6);
-    if (sx <= 0) continue;
-    const baseSand = y < 176 ? pal.sandTop : y < 224 ? pal.sandLit : pal.sandMid;
-    rect(0, y, sx, 1, baseSand);
-  }
-
-  // Gentle curved beach grass knoll at top-left behind cottage
-  ellipse(58, 146, 68, 18, '#536e27');
-  ellipse(52, 142, 58, 14, '#708d32');
-  ellipse(44, 139, 44, 10, '#86a23b');
-
-  // Subtle sand speckles & seashells
-  for (let i = 0; i < 160; i++) {
-    const sy = 152 + ((i * 29) % 112);
-    const maxS = Math.max(10, Math.floor(shoreX(sy)) - 12);
-    const sx = (i * 53) % maxS;
-    px(sx, sy, i % 2 === 0 ? pal.sandTop : pal.sandLit);
-  }
-  // Seashells & starfish on foreground sand
-  ellipse(22, 234, 3, 2, '#f5ebd8');
-  px(22, 234, '#d9a4a0');
-  ellipse(106, 255, 3.5, 2.2, '#f4c5bc');
-  px(106, 255, '#d1807b');
-  px(105, 255, '#ffe7de');
-  // Driftwood log bottom-left
-  rect(26, 244, 34, 5, '#3b2116');
-  rect(27, 245, 32, 3, '#7d4a2b');
-  rect(28, 245, 30, 1, '#a4683f');
-  rect(56, 241, 7, 3, '#673b21');
-
-  // Foreground bottom-left tropical plant cluster
-  const bushLeaf = (bx: number, by: number) => {
-    ellipse(bx, by, 7, 3, '#2b4717');
-    ellipse(bx - 1, by - 1, 5, 2, '#5a8225');
-  };
-  bushLeaf(12, 260);
-  bushLeaf(24, 263);
-  bushLeaf(6, 252);
-  rect(14, 252, 3, 3, '#f07b2d');
-  px(15, 253, '#ffe26f');
-  rect(24, 256, 3, 3, '#f07b2d');
-  px(25, 257, '#ffe26f');
 }
 
 function drawPalmTree(
@@ -422,28 +590,44 @@ function drawPalmTree(
   t: number,
   seed: number,
 ) {
-  const { ellipse, rect } = makePainter(ctx);
-  const sway = Math.sin(t * 1.15 + seed) * 2.2 * scale;
+  const sway = Math.sin(t * 1.15 + seed) * 4.5 * scale;
   const topX = baseX + curveX + sway;
   const topY = baseY - height;
 
-  // Curved segmented trunk
-  const steps = Math.max(10, Math.floor(height / 3));
-  for (let i = 0; i <= steps; i++) {
-    const p = i / steps;
+  // Curved bark-ringed trunk
+  const segments = Math.max(12, Math.floor(height / 6));
+  for (let i = 0; i <= segments; i++) {
+    const p = i / segments;
     const x = baseX + curveX * p * p + sway * p;
     const y = baseY - height * p;
-    const w = Math.max(3, Math.round((6.5 - p * 3.2) * scale));
-    rect(x - w / 2 - 1, y - 1, w + 2, 4, '#2a160f');
-    rect(x - w / 2, y, w, 3, i % 2 === 0 ? '#784628' : '#5e341c');
-    rect(x - w / 2, y, Math.max(1, Math.floor(w / 2)), 2, '#995b34');
+    const w = Math.max(5.5, (13 - p * 6.5) * scale);
+    ctx.fillStyle = '#2a160f';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.58, 5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = i % 2 === 0 ? '#7c4829' : '#63371d';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w * 0.46, 3.8 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a06038';
+    ctx.beginPath();
+    ctx.ellipse(x - w * 0.14, y - 0.5, w * 0.2, 2.2 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Coconuts tucked under fronds
-  ellipse(topX - 2, topY + 2, 2.5 * scale, 2.2 * scale, '#422214');
-  ellipse(topX + 3, topY + 2, 2.5 * scale, 2.2 * scale, '#422214');
+  // Coconuts nestled at crown
+  for (const [ox, oy] of [[-4, 4], [5, 5], [0, 7]]) {
+    ctx.fillStyle = '#3b1d10';
+    ctx.beginPath();
+    ctx.arc(topX + ox, topY + oy, 5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6e3d21';
+    ctx.beginPath();
+    ctx.arc(topX + ox - 1, topY + oy - 1, 3.5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // 7 lush swaying palm fronds
+  // Smooth curved feathered palm fronds
   const fronds = [
     [-1.05, -0.35],
     [-0.75, -0.75],
@@ -455,51 +639,87 @@ function drawPalmTree(
   ];
   for (let f = 0; f < fronds.length; f++) {
     const [dx, dy] = fronds[f];
-    const fSway = Math.sin(t * 1.4 + seed + f * 0.6) * 1.4;
-    const len = Math.round(28 * scale);
-    for (let s = 2; s <= len; s += 2) {
+    const fSway = Math.sin(t * 1.45 + seed + f * 0.65) * 3.5 * scale;
+    const len = 58 * scale;
+    const endX = topX + dx * len + fSway;
+    const endY = topY + dy * len + 22 * scale;
+    const midX = topX + dx * len * 0.5 + fSway * 0.4;
+    const midY = topY + dy * len * 0.5 - 6 * scale;
+
+    // Frond spine shadow + body
+    for (let s = 4; s <= len; s += 5) {
       const p = s / len;
-      const fx = topX + dx * s + fSway * p;
-      const fy = topY + dy * s + p * p * 11 * scale;
-      const leafW = Math.max(1.5, (1 - Math.abs(p - 0.45)) * 5.2 * scale);
-      ellipse(fx, fy + 1, leafW, leafW * 0.65, '#1f3611');
-      ellipse(fx, fy, leafW * 0.9, leafW * 0.55, p < 0.5 ? '#5c8424' : '#3d6319');
-      if (p < 0.65) ellipse(fx, fy - 0.6, leafW * 0.55, leafW * 0.3, '#8fb234');
+      const u = 1 - p;
+      const px = u * u * topX + 2 * u * p * midX + p * p * endX;
+      const py = u * u * topY + 2 * u * p * midY + p * p * endY;
+      const leafSize = Math.max(3, Math.sin(p * Math.PI) * 10.5 * scale);
+      ctx.fillStyle = '#1f3611';
+      ctx.beginPath();
+      ctx.ellipse(px, py + 1.5, leafSize, leafSize * 0.58, dx * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = p < 0.5 ? '#5c8424' : '#3d6319';
+      ctx.beginPath();
+      ctx.ellipse(px, py, leafSize * 0.88, leafSize * 0.5, dx * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (p < 0.65) {
+        ctx.fillStyle = '#8fb234';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 1.2, leafSize * 0.5, leafSize * 0.25, dx * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }
 
 function drawWoodenPier(ctx: CanvasRenderingContext2D, pal: SkyPalette, t: number) {
-  const { rect } = makePainter(ctx);
-  // Perspective wooden dock jutting right-down into surf
-  for (let row = 0; row < 13; row++) {
-    const p = row / 12;
-    const y = 216 + row * 2.3;
-    const xLeft = Math.round(176 + p * 28);
-    const width = Math.round(48 + p * 12);
-    rect(xLeft - 1, y, width + 2, 3, '#2d170f');
-    rect(xLeft, y, width, 2, row % 2 === 0 ? '#a46133' : '#8a4c25');
-    rect(xLeft + 1, y, width - 2, 1, '#c47b43');
+  // Perspective wooden dock jutting smoothly into surf
+  for (let row = 0; row < 14; row++) {
+    const p = row / 13;
+    const y = 432 + row * 4.5;
+    const xLeft = 352 + p * 56;
+    const width = 96 + p * 24;
+    ctx.fillStyle = '#2d170f';
+    ctx.beginPath();
+    ctx.roundRect(xLeft - 1.5, y - 0.5, width + 3, 5.5, 2);
+    ctx.fill();
+    ctx.fillStyle = row % 2 === 0 ? '#a46133' : '#8a4c25';
+    ctx.beginPath();
+    ctx.roundRect(xLeft, y, width, 4, 1.5);
+    ctx.fill();
+    ctx.fillStyle = '#c47b43';
+    ctx.fillRect(xLeft + 2, y + 0.5, width - 4, 1.4);
   }
 
-  // Timber dock posts standing in foam
   const posts: [number, number, number][] = [
-    [176, 206, 15],
-    [222, 208, 15],
-    [194, 232, 19],
-    [244, 234, 22],
-    [206, 244, 20],
-    [258, 244, 21],
+    [352, 412, 30],
+    [444, 416, 30],
+    [388, 464, 38],
+    [488, 468, 44],
+    [412, 488, 40],
+    [516, 488, 42],
   ];
   for (const [pxX, pyY, ph] of posts) {
-    rect(pxX - 1, pyY - 1, 6, ph + 2, '#2d170f');
-    rect(pxX, pyY, 4, ph, '#7a4222');
-    rect(pxX, pyY, 2, ph, '#a65e32');
-    rect(pxX, pyY, 4, 2, '#c87e48');
-    // Foam ring around submerged post base
-    if (pyY > 220) {
-      const ripple = Math.round(Math.sin(t * 2.5 + pxX) * 1.2);
-      rect(pxX - 2 + ripple, pyY + ph - 1, 8, 1, pal.oceanFoam);
+    ctx.fillStyle = '#2d170f';
+    ctx.beginPath();
+    ctx.roundRect(pxX - 1.5, pyY - 1.5, 11, ph + 3, 3);
+    ctx.fill();
+    ctx.fillStyle = '#7a4222';
+    ctx.beginPath();
+    ctx.roundRect(pxX, pyY, 8, ph, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#a65e32';
+    ctx.fillRect(pxX + 1, pyY + 1, 3.5, ph - 2);
+    ctx.fillStyle = '#c87e48';
+    ctx.beginPath();
+    ctx.ellipse(pxX + 4, pyY + 1.5, 4, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (pyY > 440) {
+      const ripple = Math.sin(t * 2.5 + pxX) * 2.4;
+      ctx.strokeStyle = pal.oceanFoam;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pxX + 4 + ripple * 0.4, pyY + ph - 1, 9 + Math.abs(ripple), 2.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 }
@@ -510,394 +730,822 @@ function drawCottageAndWell(
   t: number,
   smoke: SmokePuff[],
 ) {
-  const { rect, ellipse, line, px } = makePainter(ctx);
+  // Soft elliptical sand shadow under cottage
+  ctx.fillStyle = 'rgba(62, 38, 22, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(230, 408, 126, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Soft cast shadow on sand
-  ellipse(115, 204, 62, 10, 'rgba(62, 38, 22, 0.34)');
-
-  // --- WOODPILE LEFT OF VERANDA ---
+  // Stacked firewood pile left of veranda
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 4 - (r % 2); c++) {
-      const lx = 39 + c * 4 + (r % 2) * 2;
-      const ly = 185 - r * 3;
-      ellipse(lx, ly, 2.5, 2, '#2c170f');
-      ellipse(lx, ly, 1.8, 1.4, '#b87643');
+      const lx = 78 + c * 8 + (r % 2) * 4;
+      const ly = 370 - r * 6;
+      ctx.fillStyle = '#2c170f';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c5824c';
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 3.6, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // --- LEFT SIDE VERANDA ---
-  rect(44, 147, 36, 42, '#2c170f');
-  rect(45, 148, 34, 40, '#7c4826');
-  // Window on side porch
-  rect(53, 157, 18, 14, '#2c170f');
-  rect(54, 158, 16, 12, pal.windowCore);
-  rect(61, 158, 2, 12, '#4a2614');
-  rect(54, 163, 16, 2, '#4a2614');
-  ellipse(62, 164, 15, 11, pal.windowGlow);
-  // Window flower box
-  rect(52, 170, 20, 4, '#2c170f');
-  rect(53, 171, 18, 2, '#9a5429');
-  for (let fx = 54; fx < 70; fx += 3) {
-    rect(fx, 168, 2, 3, '#527c23');
-    px(fx, 168, fx % 2 === 0 ? '#f45b48' : '#ffd55a');
-  }
-  // Veranda posts & deck
-  rect(44, 146, 3, 44, '#2c170f');
-  rect(45, 147, 1, 42, '#9f582b');
-  rect(42, 176, 38, 11, '#2c170f');
-  rect(43, 177, 36, 3, '#b56c38');
-  for (let pxX = 48; pxX < 76; pxX += 5) rect(pxX, 178, 1, 7, '#582c17');
-  rect(44, 186, 36, 4, '#5e5652');
+  // Left Side Veranda
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(88, 294, 72, 84, 3);
+  ctx.fill();
+  ctx.fillStyle = '#7c4826';
+  ctx.fillRect(90, 296, 68, 80);
 
-  // --- MAIN CABIN WALL & FRONT DOOR ---
-  rect(79, 126, 86, 68, '#2c170f');
-  rect(80, 127, 84, 66, '#96562c');
-  for (let y = 131; y < 191; y += 5) {
-    rect(80, y, 84, 1, '#5e3117');
-    rect(80, y + 1, 84, 1, '#b66c39');
+  // Side veranda glowing window
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(106, 314, 36, 28, 3);
+  ctx.fill();
+  ctx.fillStyle = pal.windowCore;
+  ctx.fillRect(108, 316, 32, 24);
+  ctx.fillStyle = '#4a2614';
+  ctx.fillRect(122, 316, 4, 24);
+  ctx.fillRect(108, 326, 32, 4);
+  ctx.fillStyle = pal.windowGlow;
+  ctx.beginPath();
+  ctx.ellipse(124, 328, 30, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Flower box on veranda window
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(104, 340, 40, 8, 2);
+  ctx.fill();
+  ctx.fillStyle = '#9a5429';
+  ctx.fillRect(106, 342, 36, 4);
+  for (let fx = 108; fx < 140; fx += 6) {
+    ctx.fillStyle = '#527c23';
+    ctx.beginPath();
+    ctx.arc(fx + 2, 338, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = fx % 12 === 0 ? '#f45b48' : '#ffd55a';
+    ctx.beginPath();
+    ctx.arc(fx + 2, 336, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Side veranda posts & deck
+  ctx.fillStyle = '#2c170f';
+  ctx.fillRect(88, 292, 6, 88);
+  ctx.fillStyle = '#9f582b';
+  ctx.fillRect(90, 294, 2.5, 84);
+  ctx.fillStyle = '#2c170f';
+  ctx.fillRect(84, 352, 76, 22);
+  ctx.fillStyle = '#b56c38';
+  ctx.fillRect(86, 354, 72, 6);
+  for (let pxX = 96; pxX < 152; pxX += 10) {
+    ctx.fillStyle = '#582c17';
+    ctx.fillRect(pxX, 356, 2.5, 14);
+  }
+  ctx.fillStyle = '#5e5652';
+  ctx.fillRect(88, 372, 72, 8);
+
+  // Main Cabin Log Wall
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(158, 252, 172, 136, 4);
+  ctx.fill();
+  ctx.fillStyle = '#96562c';
+  ctx.fillRect(160, 254, 168, 132);
+  for (let y = 262; y < 380; y += 10) {
+    ctx.fillStyle = '#5e3117';
+    ctx.fillRect(160, y, 168, 2);
+    ctx.fillStyle = '#b66c39';
+    ctx.fillRect(160, y + 2, 168, 2.5);
   }
   // Stone foundation
-  rect(79, 186, 86, 9, '#2c170f');
-  for (let bx = 81; bx < 162; bx += 7) {
-    rect(bx, 187, 6, 3, bx % 2 === 0 ? '#776d69' : '#8c807a');
-    rect(bx + 2, 191, 5, 3, '#635955');
+  ctx.fillStyle = '#2c170f';
+  ctx.fillRect(158, 372, 172, 18);
+  for (let bx = 162; bx < 324; bx += 14) {
+    ctx.fillStyle = bx % 28 === 0 ? '#776d69' : '#8c807a';
+    ctx.beginPath();
+    ctx.roundRect(bx, 374, 12, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = '#635955';
+    ctx.beginPath();
+    ctx.roundRect(bx + 4, 382, 10, 6, 2);
+    ctx.fill();
   }
 
-  // Front Door + glowing porthole & window
-  rect(91, 157, 17, 15, '#2c170f');
-  rect(92, 158, 15, 13, pal.windowCore);
-  rect(99, 158, 1, 13, '#4e2815');
-  rect(92, 164, 15, 1, '#4e2815');
-  ellipse(100, 164, 15, 11, pal.windowGlow);
+  // Front window & door with brass handle + warm porthole
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(182, 314, 34, 30, 3);
+  ctx.fill();
+  ctx.fillStyle = pal.windowCore;
+  ctx.fillRect(184, 316, 30, 26);
+  ctx.fillStyle = '#4e2815';
+  ctx.fillRect(198, 316, 2.5, 26);
+  ctx.fillRect(184, 328, 30, 2.5);
+  ctx.fillStyle = pal.windowGlow;
+  ctx.beginPath();
+  ctx.ellipse(200, 328, 28, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  rect(118, 155, 17, 30, '#2c170f');
-  rect(119, 156, 15, 28, '#8a4621');
-  rect(121, 158, 11, 24, '#aa5b2d');
-  ellipse(126, 164, 3, 3, pal.windowCore);
-  px(130, 171, '#ffd96a');
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(236, 310, 34, 60, 4);
+  ctx.fill();
+  ctx.fillStyle = '#8a4621';
+  ctx.beginPath();
+  ctx.roundRect(238, 312, 30, 56, 3);
+  ctx.fill();
+  ctx.fillStyle = '#aa5b2d';
+  ctx.beginPath();
+  ctx.roundRect(242, 316, 22, 48, 2);
+  ctx.fill();
+  ctx.fillStyle = pal.windowCore;
+  ctx.beginPath();
+  ctx.arc(253, 328, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd96a';
+  ctx.beginPath();
+  ctx.arc(261, 343, 2.2, 0, Math.PI * 2);
+  ctx.fill();
 
-  // --- ATTIC GABLE & GLOWING UPPER WINDOW ---
-  for (let row = 0; row < 38; row++) {
-    const hw = Math.round(row * 1.18);
-    const y = 90 + row;
-    rect(122 - hw, y, hw * 2, 1, row < 2 ? '#2c170f' : row % 4 === 0 ? '#7a401f' : '#a35d31');
-  }
+  // Attic Gable Triangle
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.moveTo(244, 178);
+  ctx.lineTo(154, 256);
+  ctx.lineTo(334, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#a35d31';
+  ctx.beginPath();
+  ctx.moveTo(244, 183);
+  ctx.lineTo(160, 254);
+  ctx.lineTo(328, 254);
+  ctx.closePath();
+  ctx.fill();
+
   // Upper attic window
-  rect(114, 107, 16, 15, '#2c170f');
-  rect(115, 108, 14, 13, pal.windowCore);
-  rect(121, 108, 2, 13, '#4c2614');
-  rect(115, 114, 14, 2, '#4c2614');
-  ellipse(122, 114, 16, 13, pal.windowGlow);
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(228, 214, 32, 30, 3);
+  ctx.fill();
+  ctx.fillStyle = pal.windowCore;
+  ctx.fillRect(230, 216, 28, 26);
+  ctx.fillStyle = '#4c2614';
+  ctx.fillRect(242, 216, 4, 26);
+  ctx.fillRect(230, 228, 28, 4);
+  ctx.fillStyle = pal.windowGlow;
+  ctx.beginPath();
+  ctx.ellipse(244, 228, 32, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // --- CHIMNEY & ANIMATED SMOKE PUFFS ---
-  rect(103, 66, 14, 25, '#2c170f');
-  rect(104, 67, 12, 23, '#6d6563');
-  for (let sy = 70; sy < 88; sy += 5) {
-    rect(104, sy, 12, 1, '#443d3b');
-    rect(106, sy + 2, 4, 2, '#8b817d');
+  // Stone Chimney & Soft Curving Billowing Smoke
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(206, 132, 28, 50, 3);
+  ctx.fill();
+  ctx.fillStyle = '#6d6563';
+  ctx.fillRect(208, 134, 24, 46);
+  for (let sy = 140; sy < 176; sy += 10) {
+    ctx.fillStyle = '#443d3b';
+    ctx.fillRect(208, sy, 24, 2);
+    ctx.fillStyle = '#8b817d';
+    ctx.beginPath();
+    ctx.roundRect(212 + ((sy % 20) ? 4 : 0), sy + 3, 9, 4.5, 1.5);
+    ctx.fill();
   }
-  rect(101, 64, 18, 4, '#2c170f');
-  rect(102, 65, 16, 2, '#998e89');
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(202, 128, 36, 8, 2.5);
+  ctx.fill();
+  ctx.fillStyle = '#998e89';
+  ctx.fillRect(204, 130, 32, 4);
 
   for (const p of smoke) {
-    ctx.fillStyle = `rgba(255, 244, 232, ${p.a.toFixed(2)})`;
-    ellipse(p.x, p.y, p.r, p.r * 0.78, `rgba(255, 244, 232, ${p.a.toFixed(2)})`);
+    const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r);
+    grad.addColorStop(0, `rgba(255, 245, 234, ${p.a.toFixed(2)})`);
+    grad.addColorStop(1, 'rgba(255, 245, 234, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.r * 1.15, p.r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // --- STEEP TERRACOTTA SHINGLED ROOF ---
-  for (let y = 84; y <= 132; y++) {
-    const p = (y - 84) / 48;
-    const x0 = Math.round(74 - p * 36);
-    const x1 = Math.round(122 + p * 48);
-    // Left roof slope (warm shaded rust)
-    const leftEdge = Math.round(122 - p * 44);
-    const shingleRow = Math.floor(y / 5) % 2;
-    rect(x0, y, Math.max(2, leftEdge - x0), 1, shingleRow ? '#8d3626' : '#a8442f');
-    // Front roof gable eaves
-    rect(leftEdge - 2, y, 4, 1, '#3b1c12');
-    rect(x1 - 2, y, 4, 1, '#3b1c12');
-  }
-  // Roof ridge cap
-  line(74, 84, 122, 84, '#2c170f');
-  rect(74, 85, 48, 3, '#b85038');
-  line(122, 84, 170, 132, '#2c170f');
-  line(122, 85, 169, 132, '#d87848');
-  line(74, 84, 38, 132, '#2c170f');
-  // Side veranda sloping roof
-  for (let y = 132; y <= 148; y++) {
-    const p = (y - 132) / 16;
-    const x0 = Math.round(38 - p * 6);
-    rect(x0, y, 45, 1, y % 3 === 0 ? '#742c1f' : '#963b2a');
-  }
-  rect(32, 147, 50, 3, '#2c170f');
+  // Steep Terracotta Shingled Roof
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.moveTo(148, 168);
+  ctx.lineTo(244, 168);
+  ctx.lineTo(340, 264);
+  ctx.lineTo(76, 264);
+  ctx.closePath();
+  ctx.fill();
 
-  // --- FRONT PORCH ROOF, STAIRS & TWINKLING STRING LIGHTS ---
-  for (let y = 136; y <= 152; y++) {
-    const p = (y - 136) / 16;
-    rect(82 - p * 4, y, 88 + p * 8, 1, y % 3 === 0 ? '#782e20' : '#9c402c');
-  }
-  rect(78, 151, 96, 3, '#2c170f');
-  rect(79, 152, 94, 1, '#b85c2d');
+  ctx.fillStyle = '#9c402c';
+  ctx.beginPath();
+  ctx.moveTo(150, 171);
+  ctx.lineTo(242, 171);
+  ctx.lineTo(154, 261);
+  ctx.lineTo(80, 261);
+  ctx.closePath();
+  ctx.fill();
 
-  // Twinkling warm bistro lights along eaves
+  ctx.strokeStyle = '#752b1d';
+  ctx.lineWidth = 2;
+  for (let sy = 182; sy < 258; sy += 11) {
+    const p = (sy - 170) / 92;
+    const x0 = 150 - p * 68;
+    const x1 = 242 - p * 86;
+    ctx.beginPath();
+    ctx.moveTo(x0, sy);
+    ctx.lineTo(x1, sy);
+    ctx.stroke();
+  }
+
+  // Roof eaves fascia trim
+  ctx.strokeStyle = '#2c170f';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(76, 264);
+  ctx.lineTo(148, 168);
+  ctx.lineTo(244, 168);
+  ctx.lineTo(340, 264);
+  ctx.moveTo(244, 168);
+  ctx.lineTo(154, 264);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#d87848';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(244, 170);
+  ctx.lineTo(338, 263);
+  ctx.stroke();
+
+  // Side veranda sloped roof
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.moveTo(76, 264);
+  ctx.lineTo(166, 264);
+  ctx.lineTo(166, 298);
+  ctx.lineTo(64, 298);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#923a29';
+  ctx.beginPath();
+  ctx.moveTo(78, 267);
+  ctx.lineTo(163, 267);
+  ctx.lineTo(163, 294);
+  ctx.lineTo(67, 294);
+  ctx.closePath();
+  ctx.fill();
+
+  // Front Porch Roof overhang + Twinkling Catenary String Lights
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.moveTo(164, 272);
+  ctx.lineTo(340, 272);
+  ctx.lineTo(356, 306);
+  ctx.lineTo(156, 306);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#9c402c';
+  ctx.beginPath();
+  ctx.moveTo(166, 275);
+  ctx.lineTo(338, 275);
+  ctx.lineTo(352, 302);
+  ctx.lineTo(160, 302);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#b85c2d';
+  ctx.fillRect(158, 302, 192, 3);
+
+  // Smooth catenary bistro wire + glowing bulbs
+  ctx.strokeStyle = '#3b1c0e';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(166, 306);
+  ctx.quadraticCurveTo(256, 316, 344, 306);
+  ctx.stroke();
+
   for (let i = 0; i < 11; i++) {
-    const lx = 83 + i * 8;
-    const sag = Math.round(Math.sin((i % 5) * 0.7) * 2.5);
-    const ly = 154 + sag;
+    const p = i / 10;
+    const lx = 166 + p * 178;
+    const ly = 306 + Math.sin(p * Math.PI) * 6.5;
     const twinkle = 0.65 + 0.35 * Math.sin(t * 3.5 + i * 1.4);
-    ctx.fillStyle = `rgba(255, 224, 120, ${(0.35 * twinkle).toFixed(2)})`;
-    ctx.fillRect(lx - 2, ly - 1, 5, 5);
-    px(lx, ly + 1, twinkle > 0.75 ? '#fffbe0' : '#ffd25a');
+    const bulbHalo = ctx.createRadialGradient(lx, ly + 2, 1, lx, ly + 2, 9);
+    bulbHalo.addColorStop(0, `rgba(255, 224, 120, ${(0.55 * twinkle).toFixed(2)})`);
+    bulbHalo.addColorStop(1, 'rgba(255, 224, 120, 0)');
+    ctx.fillStyle = bulbHalo;
+    ctx.beginPath();
+    ctx.arc(lx, ly + 2, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = twinkle > 0.75 ? '#fffbe0' : '#ffd25a';
+    ctx.beginPath();
+    ctx.arc(lx, ly + 2, 2.3, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Hanging lantern on right porch post (gently swaying)
-  const lSway = Math.round(Math.sin(t * 1.9) * 0.7);
-  rect(168, 153, 2, 10, '#2c170f');
-  ellipse(169 + lSway, 166, 9, 8, pal.windowGlow);
-  rect(166 + lSway, 162, 6, 8, '#2c170f');
-  rect(167 + lSway, 163, 4, 6, '#ffdb6e');
+  // Gently swaying brass lantern hanging on porch corner
+  const lSway = Math.sin(t * 1.9) * 1.6;
+  ctx.strokeStyle = '#2c170f';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(338, 305);
+  ctx.lineTo(338 + lSway, 326);
+  ctx.stroke();
+  const lHalo = ctx.createRadialGradient(338 + lSway, 332, 2, 338 + lSway, 332, 24);
+  lHalo.addColorStop(0, pal.windowGlow);
+  lHalo.addColorStop(1, 'rgba(255, 210, 120, 0)');
+  ctx.fillStyle = lHalo;
+  ctx.beginPath();
+  ctx.arc(338 + lSway, 332, 24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(332 + lSway, 324, 12, 16, 3);
+  ctx.fill();
+  ctx.fillStyle = '#ffdb6e';
+  ctx.beginPath();
+  ctx.roundRect(334 + lSway, 326, 8, 12, 2);
+  ctx.fill();
 
-  // Porch railing & wooden steps down to sand
-  rect(82, 178, 84, 4, '#2c170f');
-  rect(83, 179, 82, 2, '#9e582b');
+  // Porch Railing & Wooden Steps
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(164, 356, 168, 8, 2);
+  ctx.fill();
+  ctx.fillStyle = '#9e582b';
+  ctx.fillRect(166, 358, 164, 4);
   for (let step = 0; step < 3; step++) {
-    const sy = 186 + step * 4;
-    rect(116, sy, 26, 4, '#2c170f');
-    rect(117, sy + 1, 24, 2, '#bd713d');
+    const sy = 372 + step * 8;
+    ctx.fillStyle = '#2c170f';
+    ctx.beginPath();
+    ctx.roundRect(232 - step * 2, sy, 52 + step * 4, 8, 2);
+    ctx.fill();
+    ctx.fillStyle = '#bd713d';
+    ctx.fillRect(234 - step * 2, sy + 2, 48 + step * 4, 4);
   }
 
-  // Front sunflower planter box
-  rect(74, 184, 34, 13, '#2c170f');
-  rect(75, 189, 32, 7, '#8d4822');
-  rect(75, 189, 32, 2, '#b66935');
-  const sunflowers = [80, 88, 96, 103];
-  for (const sx of sunflowers) {
-    rect(sx, 180, 2, 9, '#4c731d');
-    ellipse(sx + 1, 178, 3.5, 3, '#f7c839');
-    ellipse(sx + 1, 178, 1.5, 1.5, '#643219');
+  // Front Sunflower Planter Box
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(148, 368, 68, 26, 3);
+  ctx.fill();
+  ctx.fillStyle = '#8d4822';
+  ctx.fillRect(150, 378, 64, 14);
+  ctx.fillStyle = '#b66935';
+  ctx.fillRect(150, 378, 64, 4);
+  for (const sx of [160, 176, 192, 206]) {
+    ctx.strokeStyle = '#4c731d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(sx + 1, 378);
+    ctx.lineTo(sx + 1, 356);
+    ctx.stroke();
+    ctx.fillStyle = '#f7c839';
+    ctx.beginPath();
+    ctx.arc(sx + 1, 356, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#643219';
+    ctx.beginPath();
+    ctx.arc(sx + 1, 356, 3, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Potted flower bush right of stairs
-  ellipse(158, 195, 7, 5, '#466a1d');
-  ellipse(158, 193, 6, 3.5, '#6c992c');
-  px(156, 192, '#ff7878');
-  px(160, 193, '#ffdf6b');
-  rect(154, 197, 8, 5, '#9d532b');
+  // Potted floral bush right of stairs
+  ctx.fillStyle = '#9d532b';
+  ctx.beginPath();
+  ctx.roundRect(308, 394, 16, 10, 2);
+  ctx.fill();
+  ctx.fillStyle = '#466a1d';
+  ctx.beginPath();
+  ctx.ellipse(316, 390, 14, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6c992c';
+  ctx.beginPath();
+  ctx.ellipse(316, 386, 11, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [bx, by, col] of [
+    [312, 384, '#ff7878'],
+    [320, 386, '#ffdf6b'],
+    [316, 380, '#ff8e78'],
+  ] as const) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // --- STONE WISHING WELL (right of cottage) ---
-  ellipse(205, 188, 13, 4, 'rgba(55, 36, 20, 0.28)');
-  rect(195, 173, 20, 14, '#2c170f');
-  rect(196, 174, 18, 12, '#7c7875');
-  for (let by = 176; by < 185; by += 4) {
-    rect(196, by, 18, 1, '#4c4947');
-    rect(198 + (by % 3), by + 1, 5, 2, '#a39c96');
+  // Stone Wishing Well
+  ctx.fillStyle = 'rgba(55, 36, 20, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(410, 376, 26, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.roundRect(390, 346, 40, 28, 4);
+  ctx.fill();
+  ctx.fillStyle = '#7c7875';
+  ctx.fillRect(392, 348, 36, 24);
+  for (let by = 352; by < 370; by += 8) {
+    ctx.fillStyle = '#4c4947';
+    ctx.fillRect(392, by, 36, 2);
+    ctx.fillStyle = '#a39c96';
+    ctx.beginPath();
+    ctx.roundRect(396 + (by % 6), by + 2, 10, 4, 1.5);
+    ctx.fill();
   }
-  ellipse(205, 173, 10, 3, '#2c170f');
-  ellipse(205, 173, 8, 2, '#9d958f');
-  ellipse(205, 173, 6, 1.3, '#29303b');
-  rect(197, 159, 2, 14, '#2c170f');
-  rect(211, 159, 2, 14, '#2c170f');
-  rect(198, 164, 14, 2, '#64361b');
-  rect(204, 165, 2, 7, '#ccb080');
-  // Wishing well pitched roof
-  for (let r = 0; r < 10; r++) {
-    const hw = r + 3;
-    const ry = 150 + r;
-    rect(205 - hw, ry, hw * 2, 1, r === 0 || r === 9 ? '#2c170f' : r % 2 === 0 ? '#9e432d' : '#7b3020');
-  }
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.ellipse(410, 346, 20, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#9d958f';
+  ctx.beginPath();
+  ctx.ellipse(410, 346, 16, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#29303b';
+  ctx.beginPath();
+  ctx.ellipse(410, 346, 12, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#2c170f';
+  ctx.fillRect(394, 318, 4, 28);
+  ctx.fillRect(422, 318, 4, 28);
+  ctx.fillStyle = '#64361b';
+  ctx.fillRect(396, 328, 28, 4);
+  ctx.fillStyle = '#ccb080';
+  ctx.fillRect(408, 330, 3.5, 14);
+
+  // Wishing well pitched shingled roof
+  ctx.fillStyle = '#2c170f';
+  ctx.beginPath();
+  ctx.moveTo(410, 298);
+  ctx.lineTo(384, 320);
+  ctx.lineTo(436, 320);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#9e432d';
+  ctx.beginPath();
+  ctx.moveTo(410, 302);
+  ctx.lineTo(389, 318);
+  ctx.lineTo(431, 318);
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawCampfireAndCharacters(
   ctx: CanvasRenderingContext2D,
-  pal: SkyPalette,
   t: number,
   embers: Ember[],
   heartAt: number | null,
+  ajSprite: HTMLCanvasElement | null,
+  patSprite: HTMLCanvasElement | null,
+  lucySheet: HTMLImageElement | null,
 ) {
-  const { rect, ellipse, line, px } = makePainter(ctx);
-
-  // --- CAMPFIRE & FIRELIGHT ---
-  const fireX = 91;
-  const fireY = 230;
+  const fireX = 182;
+  const fireY = 460;
   const flicker = Math.sin(t * 9.5) * 0.12 + Math.cos(t * 14.3) * 0.08;
-  ellipse(fireX, fireY + 2, 24 + flicker * 8, 9, `rgba(255, 164, 62, ${(0.22 + flicker * 0.08).toFixed(2)})`);
-  ellipse(fireX, fireY + 2, 14, 5, 'rgba(255, 200, 90, 0.25)');
 
-  // Ring of stones
+  // Warm ambient fire glow on sand & logs
+  const glow = ctx.createRadialGradient(fireX, fireY, 6, fireX, fireY, 68 + flicker * 14);
+  glow.addColorStop(0, `rgba(255, 185, 85, ${(0.34 + flicker * 0.08).toFixed(2)})`);
+  glow.addColorStop(1, 'rgba(255, 150, 50, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.ellipse(fireX, fireY + 4, 68, 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Ring of smooth river stones
   const stones = [
-    [-9, 3], [-5, 5], [0, 6], [5, 5], [9, 3], [-7, 0], [7, 0],
+    [-18, 6],
+    [-10, 10],
+    [0, 12],
+    [10, 10],
+    [18, 6],
+    [-14, 0],
+    [14, 0],
   ];
   for (const [ox, oy] of stones) {
-    ellipse(fireX + ox, fireY + oy, 3, 2, '#2d2624');
-    ellipse(fireX + ox, fireY + oy - 0.5, 2.2, 1.4, '#8b817b');
+    ctx.fillStyle = '#2d2624';
+    ctx.beginPath();
+    ctx.ellipse(fireX + ox, fireY + oy, 6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8b817b';
+    ctx.beginPath();
+    ctx.ellipse(fireX + ox, fireY + oy - 1, 4.4, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
-  // Crossed logs
-  line(fireX - 7, fireY + 2, fireX + 7, fireY - 1, '#4f2814');
-  line(fireX - 6, fireY - 1, fireX + 6, fireY + 3, '#6b371b');
 
-  // Dancing multi-layer flames
-  const fh = Math.round(10 + Math.sin(t * 11) * 2.5);
-  const fw = Math.round(6 + Math.cos(t * 8.5) * 1.2);
-  ellipse(fireX, fireY - 3, fw, fh * 0.55, '#eb5b25');
-  ellipse(fireX + Math.round(Math.sin(t * 13)), fireY - 5, fw * 0.72, fh * 0.45, '#ff9c2a');
-  ellipse(fireX, fireY - 3, fw * 0.42, fh * 0.3, '#fff09c');
+  // Crossed burning logs
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#4f2814';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(fireX - 14, fireY + 4);
+  ctx.lineTo(fireX + 14, fireY - 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#6b371b';
+  ctx.beginPath();
+  ctx.moveTo(fireX - 12, fireY - 2);
+  ctx.lineTo(fireX + 12, fireY + 6);
+  ctx.stroke();
 
-  // Rising glowing embers
+  // Smooth curved licking campfire flames
+  const fh = 22 + Math.sin(t * 11) * 5;
+  const fw = 12 + Math.cos(t * 8.5) * 2.4;
+  const swayTip = Math.sin(t * 13) * 3;
+  const drawFlame = (w: number, h: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(fireX, fireY + 3);
+    ctx.quadraticCurveTo(fireX - w, fireY - h * 0.25, fireX + swayTip, fireY - h);
+    ctx.quadraticCurveTo(fireX + w, fireY - h * 0.25, fireX, fireY + 3);
+    ctx.closePath();
+    ctx.fill();
+  };
+  drawFlame(fw, fh, '#eb5b25');
+  drawFlame(fw * 0.7, fh * 0.76, '#ff9c2a');
+  drawFlame(fw * 0.4, fh * 0.48, '#fff09c');
+
+  // Floating embers
   for (const e of embers) {
     const alpha = Math.max(0, 1 - e.life / e.max);
     ctx.fillStyle = `rgba(255, 214, 102, ${alpha.toFixed(2)})`;
-    ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+    ctx.beginPath();
+    ctx.arc(e.x, e.y, 1.4, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // --- AJ SITTING ON LOG HOLDING MUG (left of campfire) ---
-  ellipse(60, 232, 14, 5, 'rgba(62, 38, 22, 0.34)');
-  // Timber log bench
-  rect(47, 222, 24, 9, '#2b170f');
-  rect(48, 223, 22, 7, '#8c512c');
-  rect(48, 223, 22, 2, '#b87240');
-  ellipse(48, 226, 3, 4, '#d9ab75');
+  // --- AJ SITTING ON LOG (REAL IN-GAME MODULAR SPRITE!) ---
+  const drawLog = (lx: number, ly: number, lw: number, lh: number, endLeft: boolean) => {
+    ctx.fillStyle = 'rgba(62, 38, 22, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(lx + lw * 0.5, ly + lh + 2, lw * 0.54, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-  // AJ shoes & legs
-  rect(60, 224, 5, 6, '#231610');
-  rect(61, 225, 3, 4, '#5a3622');
-  rect(65, 224, 5, 6, '#231610');
-  rect(66, 225, 3, 4, '#5a3622');
-  rect(56, 219, 12, 6, '#21273a');
-  rect(57, 220, 10, 4, '#36446b');
+    ctx.fillStyle = '#2b170f';
+    ctx.beginPath();
+    ctx.roundRect(lx - 1.5, ly - 1.5, lw + 3, lh + 3, 6);
+    ctx.fill();
+    ctx.fillStyle = '#8c512c';
+    ctx.beginPath();
+    ctx.roundRect(lx, ly, lw, lh, 5);
+    ctx.fill();
+    ctx.fillStyle = '#b87240';
+    ctx.fillRect(lx + 4, ly + 1.5, lw - 8, 3);
+    ctx.fillStyle = '#d9ab75';
+    ctx.beginPath();
+    ctx.ellipse(endLeft ? lx + 3 : lx + lw - 3, ly + lh * 0.5, 4.5, lh * 0.46, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
 
-  // AJ white tee
-  rect(55, 208, 12, 12, '#241712');
-  rect(56, 209, 10, 10, '#f5f1e6');
-  rect(58, 209, 6, 10, '#ffffff');
-  // Waving right arm
-  const ajWave = Math.round(Math.sin(t * 2.8) * 1.4);
-  rect(67, 206 + ajWave, 4, 8, '#241712');
-  rect(68, 207 + ajWave, 2, 6, '#efc596');
-  // Mug in left hand + tiny coffee steam
-  rect(58, 213, 5, 5, '#241712');
-  rect(59, 214, 3, 3, '#d7b89c');
-  const steamY = Math.round((t * 8) % 6);
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  ctx.fillRect(60, 211 - steamY, 1, 2);
+  // Left campfire log + AJ sprite
+  drawLog(92, 444, 52, 17, true);
+  const ajBob = Math.sin(t * 2.1) * 1.1;
+  if (ajSprite) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(ajSprite, 92, 378 + ajBob, 56, 74);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#efc596';
+    ctx.beginPath();
+    ctx.arc(120, 405 + ajBob, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // AJ head, hair & glasses
-  rect(54, 194, 13, 14, '#241712');
-  rect(55, 195, 11, 12, '#efc596');
-  rect(54, 194, 13, 5, '#2c2824');
-  rect(55, 195, 11, 3, '#413b35');
-  // Glasses frames
-  rect(57, 200, 4, 3, '#241712');
-  rect(62, 200, 4, 3, '#241712');
-  px(58, 201, '#cde7f2');
-  px(63, 201, '#cde7f2');
-  px(61, 201, '#241712');
+  // AJ steaming coffee mug + gently tilted fishing rod
+  ctx.fillStyle = '#241712';
+  ctx.beginPath();
+  ctx.roundRect(128, 424 + ajBob, 8, 8, 2);
+  ctx.fill();
+  ctx.fillStyle = '#e5ccb0';
+  ctx.fillRect(129.5, 425.5 + ajBob, 5, 5);
+  const steamPhase = (t * 0.9) % 1;
+  ctx.strokeStyle = `rgba(255, 250, 240, ${(0.55 * (1 - steamPhase)).toFixed(2)})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(132, 422 + ajBob - steamPhase * 10);
+  ctx.quadraticCurveTo(135, 417 + ajBob - steamPhase * 10, 131, 412 + ajBob - steamPhase * 10);
+  ctx.stroke();
 
-  // Fishing rod leaning by AJ into surf
-  line(54, 219, 24, 201, '#2c170f');
-  line(54, 218, 25, 200, '#8d532a');
-  const bob = Math.round(Math.sin(t * 2.3) * 0.9);
-  line(24, 201, 24, 224 + bob, '#dcecf2');
-  rect(23, 224 + bob, 3, 3, '#2c170f');
-  px(24, 224 + bob, '#e44c3c');
-  px(24, 225 + bob, '#ffffff');
+  // Fishing rod arching gracefully into bobbing water float
+  const bob = Math.sin(t * 2.3) * 2.2;
+  ctx.strokeStyle = '#2c170f';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(106, 434 + ajBob);
+  ctx.quadraticCurveTo(78, 412, 48, 402 + bob * 0.35);
+  ctx.stroke();
+  ctx.strokeStyle = '#8d532a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(106, 434 + ajBob);
+  ctx.quadraticCurveTo(78, 412, 48, 402 + bob * 0.35);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(224, 240, 248, 0.85)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(48, 402 + bob * 0.35);
+  ctx.lineTo(48, 448 + bob);
+  ctx.stroke();
+  ctx.fillStyle = '#e44c3c';
+  ctx.beginPath();
+  ctx.arc(48, 448 + bob, 3, 0, Math.PI, true);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(48, 448 + bob, 3, 0, Math.PI, false);
+  ctx.fill();
 
-  // --- PATRICIA SITTING ON LOG (right of campfire) ---
-  ellipse(122, 226, 13, 4.5, 'rgba(62, 38, 22, 0.32)');
-  rect(111, 217, 23, 8, '#2b170f');
-  rect(112, 218, 21, 6, '#8c512c');
-  rect(112, 218, 21, 2, '#b87240');
-  ellipse(132, 221, 2.5, 3.5, '#d9ab75');
+  // Right campfire log + Patricia sprite
+  drawLog(222, 434, 48, 16, false);
+  const patBob = Math.sin(t * 2.1 + 1.1) * 1.1;
+  if (patSprite) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(patSprite, 218, 368 + patBob, 56, 74);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#f4cfb0';
+    ctx.beginPath();
+    ctx.arc(246, 395 + patBob, 11, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // Patricia boots & skirt/legs
-  rect(112, 220, 5, 6, '#231610');
-  rect(113, 221, 3, 4, '#5a3622');
-  rect(118, 220, 5, 6, '#231610');
-  rect(119, 221, 3, 4, '#5a3622');
-  rect(113, 214, 12, 6, '#241712');
-  rect(114, 215, 10, 4, '#54352c');
+  // Smooth articulated curved wave from Patricia's left shoulder (NO floating rectangle!)
+  const patWaveAngle = Math.sin(t * 3.1) * 0.28;
+  ctx.save();
+  ctx.translate(230, 412 + patBob);
+  ctx.rotate(patWaveAngle);
+  ctx.strokeStyle = '#241712';
+  ctx.lineWidth = 6.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-8, -7, -6, -15);
+  ctx.stroke();
+  ctx.strokeStyle = '#a04a33';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(-6, -5, -6, -11);
+  ctx.stroke();
+  ctx.fillStyle = '#f4cfb0';
+  ctx.beginPath();
+  ctx.arc(-6, -15, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-  // Patricia cozy rust-brown sweater + waving arm
-  rect(114, 203, 12, 12, '#241712');
-  rect(115, 204, 10, 10, '#8d4330');
-  rect(117, 204, 6, 10, '#aa543c');
-  const patWave = Math.round(Math.cos(t * 2.6) * 1.4);
-  rect(109, 201 + patWave, 4, 8, '#241712');
-  rect(110, 202 + patWave, 2, 6, '#f4cfb0');
+  // --- LUCY ON FRINGED BEACH BLANKET (REAL IN-GAME LUCY SPRITESHEET!) ---
+  ctx.fillStyle = '#5e231c';
+  ctx.beginPath();
+  ctx.roundRect(248, 454, 54, 28, 3);
+  ctx.fill();
+  ctx.fillStyle = '#c8533b';
+  ctx.fillRect(250, 456, 50, 24);
+  ctx.fillStyle = '#f4c46b';
+  ctx.fillRect(250, 462, 50, 4);
+  ctx.fillRect(250, 472, 50, 4);
+  for (let fx = 250; fx < 299; fx += 6) {
+    ctx.fillStyle = '#f6dfb2';
+    ctx.fillRect(fx, 482, 2.5, 3);
+  }
 
-  // Patricia head & wavy brown hair
-  rect(113, 189, 14, 14, '#241712');
-  rect(115, 191, 10, 11, '#f4cfb0');
-  rect(113, 189, 14, 5, '#593320');
-  rect(112, 193, 3, 9, '#593320');
-  rect(125, 193, 3, 9, '#593320');
-  px(117, 196, '#241712');
-  px(122, 196, '#241712');
-  px(116, 198, '#ec9892');
-  px(123, 198, '#ec9892');
+  const waking = heartAt !== null && performance.now() - heartAt < 1300;
+  if (lucySheet && lucySheet.complete && lucySheet.naturalWidth > 0) {
+    const fw = lucySheet.naturalWidth / 4;
+    const fhSprite = lucySheet.naturalHeight / 4;
+    // Row 1 Col 2 = curled sleeping tabby; Col 3 = cozy awake happy tabby when petted!
+    const col = waking ? 2 : 3;
+    const row = waking ? 3 : 1;
+    const breathe = 1 + Math.sin(t * 2.2) * 0.025;
+    ctx.save();
+    ctx.translate(275, 472);
+    ctx.scale(1, breathe);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(lucySheet, col * fw, row * fhSprite, fw, fhSprite, -22, -26, 44, 34);
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#ee9442';
+    ctx.beginPath();
+    ctx.ellipse(275, 466, 13, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  // --- LUCY ON STRIPED BEACH BLANKET ---
-  // Fringed warm woven rug
-  rect(124, 227, 27, 14, '#5e231c');
-  rect(125, 228, 25, 12, '#c8533b');
-  rect(125, 231, 25, 2, '#f4c46b');
-  rect(125, 236, 25, 2, '#f4c46b');
-  for (let fx = 125; fx < 149; fx += 3) px(fx, 241, '#f6dfb2');
-
-  // Lucy curled up orange tabby
-  const tailCurl = Math.round(Math.sin(t * 2.0) * 0.9);
-  rect(131, 229, 13, 8, '#2b170f');
-  rect(132, 230, 11, 6, '#ee9442');
-  rect(134, 230, 2, 5, '#c45e20');
-  rect(138, 230, 2, 5, '#c45e20');
-  // Tail
-  rect(143 + tailCurl, 232, 4, 3, '#2b170f');
-  rect(144 + tailCurl, 233, 2, 1, '#ee9442');
-  // Head & ears
-  rect(129, 224, 9, 8, '#2b170f');
-  rect(130, 225, 7, 6, '#f4a550');
-  rect(130, 222, 2, 3, '#2b170f');
-  px(130, 223, '#f4a550');
-  rect(135, 222, 2, 3, '#2b170f');
-  px(136, 223, '#f4a550');
-  // Blinking cozy eyes
-  const blink = Math.sin(t * 1.1) > 0.94;
-  px(131, 228, blink ? '#9c4e1c' : '#2b170f');
-  px(135, 228, blink ? '#9c4e1c' : '#2b170f');
-  px(133, 229, '#f38e96');
-
-  // Floating pixel heart when Lucy is petted
-  if (heartAt !== null) {
+  // Smooth glowing pixel heart rising when Lucy is petted
+  if (waking && heartAt !== null) {
     const elapsed = (performance.now() - heartAt) / 1000;
-    if (elapsed < 1.3) {
-      const hy = Math.round(216 - elapsed * 18);
-      const hx = 133;
-      const heartColor = '#ff5a79';
-      px(hx - 2, hy, heartColor);
-      px(hx + 2, hy, heartColor);
-      rect(hx - 3, hy + 1, 3, 2, heartColor);
-      rect(hx + 1, hy + 1, 3, 2, heartColor);
-      rect(hx - 2, hy + 2, 5, 2, heartColor);
-      rect(hx - 1, hy + 4, 3, 1, heartColor);
-      px(hx, hy + 5, heartColor);
-    }
+    const hy = 440 - elapsed * 36;
+    const hx = 275;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - elapsed / 1.3);
+    ctx.fillStyle = '#ff5a79';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 8);
+    ctx.bezierCurveTo(hx - 10, hy + 1, hx - 9, hy - 7, hx, hy - 2);
+    ctx.bezierCurveTo(hx + 9, hy - 7, hx + 10, hy + 1, hx, hy + 8);
+    ctx.fill();
+    ctx.restore();
   }
 }
 
 export interface LobbyCottageSceneProps {
   className?: string;
   skyPhase?: SkyPhase;
+  avatar?: AvatarConfig;
   onDoorClick?: () => void;
 }
 
 export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
   className = '',
   skyPhase = 'sunset',
+  avatar,
   onDoorClick,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const phaseRef = useRef<SkyPhase>(skyPhase);
   phaseRef.current = skyPhase;
   const heartAtRef = useRef<number | null>(null);
+  const ajSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const patSpriteRef = useRef<HTMLCanvasElement | null>(null);
+  const lucyImgRef = useRef<HTMLImageElement | null>(null);
+
+  // Build real in-game character sprite canvases matching player & partner
+  useEffect(() => {
+    let cancelled = false;
+    const loadSprites = async () => {
+      const who = avatar ? whoFromConfig(avatar) : 'aj';
+      const ajCfg: AvatarConfig =
+        who === 'aj' && avatar
+          ? avatar
+          : {
+              ...DEFAULT_LOOKS.aj,
+              name: 'AJ',
+              glasses: true,
+              beard: false,
+              wardrobe: DEFAULT_WARDROBE.man,
+            };
+      const patCfg: AvatarConfig =
+        who === 'pat' && avatar
+          ? avatar
+          : {
+              ...DEFAULT_LOOKS.pat,
+              name: 'Patricia',
+              glasses: false,
+              beard: false,
+              wardrobe: { ...DEFAULT_WARDROBE.woman, top: 'rust_sweater', bottom: 'black_skirt' },
+            };
+
+      const renderSeat = async (
+        wearer: 'man' | 'woman',
+        cfg: AvatarConfig,
+      ): Promise<HTMLCanvasElement | null> => {
+        const c = document.createElement('canvas');
+        c.width = 93;
+        c.height = 122;
+        const cctx = c.getContext('2d');
+        if (!cctx) return null;
+        await renderCompositeOutfit(
+          cctx,
+          wearer,
+          resolveOutfit(wearer, cfg.wardrobe ?? DEFAULT_WARDROBE[wearer]),
+          outfitFrame(false, false, 0),
+          { dir: 'down', glasses: cfg.glasses, cfg, seated: true },
+        );
+        return c;
+      };
+
+      const [ajCan, patCan] = await Promise.all([
+        renderSeat('man', ajCfg).catch(() => null),
+        renderSeat('woman', patCfg).catch(() => null),
+      ]);
+      if (!cancelled) {
+        if (ajCan) ajSpriteRef.current = ajCan;
+        if (patCan) patSpriteRef.current = patCan;
+      }
+    };
+
+    void loadSprites();
+    return () => {
+      cancelled = true;
+    };
+  }, [avatar]);
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = '/avatars/lucy-sprites.png';
+    img.onload = () => {
+      lucyImgRef.current = img;
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -910,19 +1558,19 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const smoke: SmokePuff[] = Array.from({ length: 8 }, (_, i) => ({
-      x: 110 + i * 2.5,
-      y: 62 - i * 7,
-      r: 3 + i * 0.85,
+      x: 220 + i * 5,
+      y: 124 - i * 14,
+      r: 6 + i * 1.7,
       a: 0.45 - i * 0.045,
-      vx: 3.6,
-      vy: -8.5,
+      vx: 7.2,
+      vy: -17,
     }));
 
-    const embers: Ember[] = Array.from({ length: 12 }, (_, i) => ({
-      x: 91 + ((i * 5) % 9) - 4,
-      y: 224 - ((i * 7) % 24),
-      vx: (((i % 3) - 1) * 3.5),
-      vy: -12 - (i % 4) * 3,
+    const embers: Ember[] = Array.from({ length: 14 }, (_, i) => ({
+      x: 182 + ((i * 10) % 18) - 9,
+      y: 448 - ((i * 14) % 48),
+      vx: ((i % 3) - 1) * 7,
+      vy: -24 - (i % 4) * 6,
       life: (i * 0.25) % 2.4,
       max: 2.4,
     }));
@@ -939,40 +1587,47 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
 
       if (!reduceMotion) {
         for (const p of smoke) {
-          p.x += (p.vx + Math.sin(t + p.y * 0.1) * 1.8) * dt;
+          p.x += (p.vx + Math.sin(t + p.y * 0.05) * 3.5) * dt;
           p.y += p.vy * dt;
-          p.r += 2.2 * dt;
-          p.a -= 0.095 * dt;
-          if (p.a <= 0.02 || p.y < 10) {
-            p.x = 110;
-            p.y = 62;
-            p.r = 2.8;
-            p.a = 0.46;
+          p.r += 4.2 * dt;
+          p.a -= 0.09 * dt;
+          if (p.a <= 0.02 || p.y < 20) {
+            p.x = 220;
+            p.y = 124;
+            p.r = 5.5;
+            p.a = 0.45;
           }
         }
         for (const e of embers) {
           e.life += dt;
-          e.x += (e.vx + Math.sin(t * 4 + e.y) * 2.5) * dt;
+          e.x += (e.vx + Math.sin(t * 4 + e.y * 0.1) * 5) * dt;
           e.y += e.vy * dt;
           if (e.life >= e.max) {
             e.life = 0;
-            e.x = 91 + (Math.random() - 0.5) * 9;
-            e.y = 225;
+            e.x = 182 + (Math.random() - 0.5) * 18;
+            e.y = 450;
           }
         }
       }
 
-      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, W, H);
       drawSkyAndSun(ctx, pal, activePhase, t);
       drawMountains(ctx, pal);
       drawOceanAndShore(ctx, pal, t);
-      // Background palms
-      drawPalmTree(ctx, 20, 146, -12, 74, 1.05, t, 0.4);
-      drawPalmTree(ctx, 56, 142, 8, 56, 0.78, t, 1.7);
-      drawPalmTree(ctx, 198, 145, 16, 76, 1.02, t, 2.8);
+      drawPalmTree(ctx, 40, 292, -24, 148, 1.05, t, 0.4);
+      drawPalmTree(ctx, 112, 284, 16, 112, 0.78, t, 1.7);
+      drawPalmTree(ctx, 396, 290, 32, 152, 1.02, t, 2.8);
       drawWoodenPier(ctx, pal, t);
       drawCottageAndWell(ctx, pal, t, smoke);
-      drawCampfireAndCharacters(ctx, pal, t, embers, heartAtRef.current);
+      drawCampfireAndCharacters(
+        ctx,
+        t,
+        embers,
+        heartAtRef.current,
+        ajSpriteRef.current,
+        patSpriteRef.current,
+        lucyImgRef.current,
+      );
 
       if (!reduceMotion) {
         rafId = requestAnimationFrame(render);
@@ -989,7 +1644,6 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    // Object-cover mapping calculation
     const scale = Math.max(rect.width / W, rect.height / H);
     const drawnW = W * scale;
     const drawnH = H * scale;
@@ -998,14 +1652,12 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
     const gx = (e.clientX - rect.left - offsetX) / scale;
     const gy = (e.clientY - rect.top - offsetY) / scale;
 
-    // Clicking Lucy on the blanket purrs & pops a pixel heart!
-    if (gx >= 122 && gx <= 152 && gy >= 218 && gy <= 245) {
+    if (gx >= 244 && gx <= 304 && gy >= 436 && gy <= 490) {
       heartAtRef.current = performance.now();
       playPurrSound();
       return;
     }
-    // Clicking the cottage door enters if ready
-    if (gx >= 114 && gx <= 140 && gy >= 152 && gy <= 188) {
+    if (gx >= 228 && gx <= 280 && gy >= 304 && gy <= 376) {
       onDoorClick?.();
     }
   };
@@ -1017,8 +1669,8 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
       height={H}
       onClick={handleCanvasClick}
       role="img"
-      aria-label="Animated pixel-art beach cottage at sunset with palm trees, crackling campfire, AJ, Patricia, and Lucy the cat"
-      className={`pixel-canvas block w-full h-full object-cover ${className}`}
+      aria-label="Animated cozy beach cottage with palm trees, crackling campfire, AJ, Patricia, and Lucy the cat"
+      className={`block w-full h-full object-cover ${className}`}
     />
   );
 };

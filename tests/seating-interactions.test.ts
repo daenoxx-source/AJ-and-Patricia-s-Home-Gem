@@ -19,7 +19,7 @@ test('all furniture sitting actions follow the rendered direction at every rotat
     ['v6_living_0_', ['sit', 'watch', 'read']],
     ['v6_living_4_', ['sit', 'read']],
     ['v6_living_16_deck_swing', ['sit']],
-    ['v6_kitchen_6_', ['sit', 'eat', 'sip']],
+    ['v6_kitchen_6_', ['sit', 'eat']],
     ['v6_bathroom_1_', ['toilet']],
   ];
   for (const [id, actions] of cases) {

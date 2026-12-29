@@ -384,17 +384,45 @@ export function animate(
       break;
     }
     case 'sip': {
-      if (away) {
-        hand(6, step(1000) ? -18 : -8);
+      const drawCup = (cx: number, cy: number) => {
+        px(0x1e293b, cx - 1, cy - 1, 7, 9);
+        px(0x38bdf8, cx, cy, 5, 7);
+        px(0xe0f2fe, cx + 1, cy - 2, 1, 3);
+        px(0xf4ead2, cx + 1, cy + 1, 2, 2);
+      };
+      if (t < 1150) {
+        // Stage 1: reach toward open fridge door
+        const reachP = Math.min(1, t / 650);
+        hand(dirX * 8 + (away ? 7 : 9), Math.round(-12 - reachP * 11));
         break;
       }
-      if (towardViewer) break;
-      const up = step(1100);
-      const y = up ? -18 : -6;
-      const ox = dirX * 6 + 3;
-      px(0xf4ead2, ox, y, 7, 7);
-      hand(ox + 4, y + 2);
-      rise(0xffffff, 2, ox + 3, y - 2, 2, 6, 12);
+      if (t < 1900) {
+        // Stage 2: grab chilled cup & bring toward chest
+        const pullP = (t - 1150) / 750;
+        const cx = away ? 9 - pullP * 4 : dirX * 8 + 7 - pullP * 4;
+        const cy = Math.round(-23 + pullP * 11);
+        drawCup(cx, cy);
+        hand(cx + 1, cy + 3);
+        break;
+      }
+      if (t < 4850) {
+        // Stage 3: hold cup in hand, lift to mouth & sip twice with gentle head tilt
+        const sipCycle = (t - 1900) % 1475;
+        const lift = Math.max(0, Math.sin((sipCycle / 1475) * Math.PI));
+        const cx = away ? 5 : dirX * 7 + (towardViewer ? 5 : 4);
+        const cy = Math.round(-11 - lift * 13);
+        body.setAngle((away ? 4 : dirX ? -dirX * 5 : 4) * lift);
+        drawCup(cx, cy);
+        hand(cx + 1, cy + 3);
+        if (lift > 0.45) rise(0xbae6fd, 2, cx + 2, cy - 4, 2, 8, 12);
+        break;
+      }
+      // Stage 4: lower cup and settle cleanly back to idle
+      const endP = Math.min(1, (t - 4850) / 750);
+      const cx = away ? 5 : dirX * 7 + (towardViewer ? 5 : 4);
+      const cy = Math.round(-11 + endP * 6);
+      drawCup(cx, cy);
+      hand(cx + 1, cy + 3);
       break;
     }
     case 'tidy': {

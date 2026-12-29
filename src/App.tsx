@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
-import { createDaily, DailyState, dailyMeters, dayNumber, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+import { createDaily, DailyState, dailyMeters, dayNumber, isQotdComplete, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
 import {
   AvatarConfig,
   BookProgress,
@@ -224,7 +224,13 @@ export default function App() {
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [remotePlayers, setRemotePlayers] = useState<PlayerPresenceState[]>([]);
 
-  const myPeerId = useMemo(() => `cozy-${Math.random().toString(36).slice(2, 9)}`, []);
+  const createPeerId = () => {
+    const rand = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 10)}`;
+    return `cozy-${rand}`;
+  };
+  const [myPeerId, setMyPeerId] = useState<string>(createPeerId);
   const phaserContainerRef = useRef<HTMLDivElement | null>(null);
   const [phaserMountNode, setPhaserMountNode] = useState<HTMLDivElement | null>(null);
   const setPhaserRef = useCallback((node: HTMLDivElement | null) => {
@@ -700,7 +706,6 @@ export default function App() {
           if (isMusicPlayer(item)) {
             setSpotifyOpen(true);
             setSpotifyMinimized(false);
-            scene.doAction('listen', item.id);
             void channelRef.current?.send({
               type: 'broadcast',
               event: 'spotify',
@@ -758,8 +763,12 @@ export default function App() {
           (document.activeElement as HTMLElement | null)?.blur();
         },
         onCouple: (kind, side) => {
-          const to = rosterRef.current[0]?.peerId;
-          void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
+          const localWho = whoFromConfig(latestRef.current.avatar);
+          const to = (
+            rosterRef.current.find((p) => isAjOrPatriciaName(p.config?.name) && whoFromConfig(p.config) !== localWho)
+            ?? rosterRef.current[0]
+          )?.peerId;
+          if (to) void channelRef.current?.send({ type: 'broadcast', event: 'act', payload: { kind, side, to } });
         },
         onAutonomousEmote: (kind) => {
           void channelRef.current?.send({ type: 'broadcast', event: 'move', payload: { kind, peerId: myPeerId } });
@@ -919,8 +928,8 @@ export default function App() {
 
   useEffect(() => {
     sceneRef.current?.setAutonomyPaused(buildMode || showStorage || cinemaOpen || showTheater
-      || bookOpen || gamesOpen || spotifyOpen || bookQuoteIndex !== null || (sceneReady && !askedToJoin && !inCall));
-  }, [buildMode, showStorage, cinemaOpen, showTheater, bookOpen, gamesOpen, spotifyOpen, bookQuoteIndex, sceneReady, askedToJoin, inCall]);
+      || bookOpen || gamesOpen || bookQuoteIndex !== null || (sceneReady && !askedToJoin && !inCall));
+  }, [buildMode, showStorage, cinemaOpen, showTheater, bookOpen, gamesOpen, bookQuoteIndex, sceneReady, askedToJoin, inCall]);
 
   useEffect(() => {
     sceneRef.current?.setSpotifyPlaying(spotifyOpen);
@@ -1345,7 +1354,6 @@ export default function App() {
     } else if (kind === 'listen') {
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
-      scene.doAction('listen', furnitureId);
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'spotify',
@@ -1371,6 +1379,7 @@ export default function App() {
   };
 
   const who = whoFromConfig(avatar);
+  const qotdPerson = isAjOrPatriciaName(avatar.name) ? who : null;
 
   const shareDaily = (next: DailyState) => {
     dailyRef.current = next;
@@ -1378,8 +1387,9 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
   };
   markTaskRef.current = (day, slot, value) => {
+    if (slot === 'qotd' && (!qotdPerson || isQotdComplete(dailyRef.current, day))) return;
     const before = meters(dailyRef.current);
-    const next = mark(dailyRef.current, day, slot, who, value);
+    const next = mark(dailyRef.current, day, slot, slot === 'qotd' ? qotdPerson! : who, value);
     shareDaily(next);
     const after = meters(next);
     const gains = ([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const)
@@ -1621,6 +1631,7 @@ export default function App() {
         onOpenTheater={() => setShowTheater((open) => !open)}
         onMove={(dx, dy, active) => sceneRef.current?.setPad(active ? dx : 0, active ? dy : 0)}
         onAnswerSubmit={(answer) => markTaskRef.current(activeDay, 'qotd', answer)}
+        qotdClosed={!qotdPerson || isQotdComplete(daily, activeDay)}
         showCall={canUseGamesAndCalls}
         showTheater={canUseGamesAndCalls}
         saveStatus={progressStatus}
@@ -1635,6 +1646,7 @@ export default function App() {
         <WardrobeModal
           who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
           outfit={avatar.wardrobe}
+          avatar={avatar}
           onChange={(wardrobe) => setAvatar((a) => ({ ...a, wardrobe }))}
           onClose={() => setShowWardrobe(false)}
         />
@@ -1940,6 +1952,11 @@ export default function App() {
               onTheaterStream={handleTheaterStream}
               onCallChange={setInCall}
               onTalking={(who, talking) => sceneRef.current?.setTalking(who, talking)}
+              onPeerIdUnavailable={() => {
+                const nextId = createPeerId();
+                setMyPeerId(nextId);
+                sceneRef.current?.setSelfId(nextId);
+              }}
             />
           </div>
         </Suspense>

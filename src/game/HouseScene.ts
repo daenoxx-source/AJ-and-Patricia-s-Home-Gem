@@ -1,5 +1,6 @@
 import { SPRITE_ATLAS } from './spriteAtlas';
-import { outfitFrame, outfitTexture } from './outfitRenderer';
+import { outfitFrame, outfitTexture, loadOutfitImage } from './outfitRenderer';
+import { DEFAULT_WARDROBE, resolveOutfit, isSpriteAssetTop, isSpriteAssetBottom } from '../data/outfits';
 import { webp } from '../data/houseAssets';
 import Phaser from 'phaser';
 import { GRID_COLS, GRID_ROWS, ROOM_ZONES, DOORWAYS } from '../data/defaultHouse';
@@ -21,7 +22,8 @@ import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
 import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
-import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION } from './kitchenEffects';
+import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION, SIP_FRIDGE_DURATION } from './kitchenEffects';
+import { buildCroppedHouseCanvas, ExteriorBeachLayer } from './exteriorBeach';
 import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
 import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
@@ -33,12 +35,14 @@ export type SnapMode = 'free' | 'fine' | 'grid';
 
 /** actions that end by themselves, in ms */
 const DURATION: Partial<Record<PlayerAction, number>> = {
-  hug: 5000, kiss: 4000, pet: 3500, dance: 5200,
+  hug: 5000, kiss: 4000, hold: 6500, duet: 7600, cuddle: 7500,
+  pet: 3500, dance: 5200,
   play: 6000,
   toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, toothbrush: 6500,
   mirror: 4000, bathe: 12000, shower: 12000, relax: 9000, laundry: 6500,
   open_fridge: FRIDGE_DURATION,
   close_fridge: 900,
+  sip: SIP_FRIDGE_DURATION,
 };
 const SEATED: PlayerAction[] = ['sit', 'watch', 'floor', 'eat', 'read', 'game', 'toilet', 'pee', 'poop', 'bathe', 'relax'];
 
@@ -320,9 +324,7 @@ export class HouseScene extends Phaser.Scene {
   private bowlId?: string;
   private bowlGfx?: Phaser.GameObjects.Graphics;
   private theaterEl?: HTMLVideoElement;
-  private skyGfx?: Phaser.GameObjects.Graphics;
-  private wavesGfx?: Phaser.GameObjects.Graphics;
-  private birdsGfx?: Phaser.GameObjects.Graphics;
+  private exteriorBeach?: ExteriorBeachLayer;
   private musicNotesGfx?: Phaser.GameObjects.Graphics;
   private spotifyPlaying = false;
 
@@ -392,11 +394,12 @@ export class HouseScene extends Phaser.Scene {
       document.removeEventListener('pointerdown', this.onHumanInput, true);
       document.removeEventListener('keydown', this.onHumanInput, true);
       if (this.pendingTextureRender !== undefined) window.clearTimeout(this.pendingTextureRender);
+      this.exteriorBeach?.destroy();
     });
     this.layoutTheaterScreen();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.rightButtonDown() || this.cinema) return;
+      if (this.isHudEvent(pointer) || pointer.rightButtonDown() || this.cinema) return;
       if (this.buildMode) {
         if (!this.dragItemId && !this.resizingItemId) this.selectBuildItem(null);
         return;
@@ -421,7 +424,30 @@ export class HouseScene extends Phaser.Scene {
       this.layoutTheaterScreen();
     });
     this.callbacks?.onReady();
+    this.warmOutfitAssets();
     this.streamRemainingTextures();
+  }
+
+  private isHudEvent(pointer: Phaser.Input.Pointer): boolean {
+    const target = pointer.event?.target;
+    return target instanceof Element && Boolean(target.closest(
+      '.cozy-direction-pad, .cozy-right-rail, .action-panel, .action-flyout, [data-action-panel], [data-action-picker], [data-reaction-picker], .cozy-bottom-bar, .cozy-left-rail, .cozy-topbar, button, input, form',
+    ));
+  }
+
+  private warmOutfitAssets() {
+    for (const wearer of ['man', 'woman'] as const) {
+      const def = resolveOutfit(wearer, DEFAULT_WARDROBE[wearer]);
+      for (const frame of ['front_2_idle', 'back_2_idle']) {
+        void loadOutfitImage(`/avatars/outfits/${wearer}/base/${frame}.png`).catch(() => undefined);
+        if (isSpriteAssetTop(wearer, def.top)) {
+          void loadOutfitImage(`/avatars/outfits/${wearer}/tops/${def.top}/${frame}.png`).catch(() => undefined);
+        }
+        if (isSpriteAssetBottom(wearer, def.bottom)) {
+          void loadOutfitImage(`/avatars/outfits/${wearer}/bottoms/${def.bottom}/${frame}.png`).catch(() => undefined);
+        }
+      }
+    }
   }
 
   private queueLazyImage(key: string, src: string): boolean {
@@ -835,144 +861,14 @@ export class HouseScene extends Phaser.Scene {
     }
   }
 
-  /** Animated sky (sun in morning/daytime, moon & twinkling stars in evening/night), moving ocean waves, and flapping seagulls */
+  /** Animated sky (sun & moon cycle), curved beach & rolling waves, sailing boat, and flapping seagulls */
   private drawSkyAndOcean() {
     if (!this.textures.exists('house')) return;
-    const now = this.time.now;
-    const phHour = (new Date().getUTCHours() + 8 + new Date().getUTCMinutes() / 60) % 24;
-    const isDay = this.isDaytime || (phHour >= 6 && phHour < 18);
-    const isGolden = (phHour >= 5.5 && phHour < 8) || (phHour >= 16.5 && phHour < 18.2);
-
-    // ─── Sky region above ocean horizon (right of bathroom wall x=1094..1444, y=-132..28) ───
-    this.skyGfx ??= this.add.graphics().setDepth(2);
-    const sky = this.skyGfx.clear();
-    const skyX = 1094;
-    const skyW = 352;
-    const skyTop = -132;
-    const skyH = 160; // ends right at horizon y=28
-
-    if (isDay) {
-      // Smooth stepped pixel sky gradient
-      const bands = isGolden
-        ? [0x3b6cb5, 0x5c89c9, 0x8ea8cf, 0xdca580, 0xf2b87a, 0xfad296]
-        : [0x2d7fd3, 0x459ae0, 0x67b3ea, 0x8bc7f2, 0xb0d9f6, 0xd1eaf9];
-      const bh = Math.ceil(skyH / bands.length);
-      bands.forEach((col, i) => {
-        sky.fillStyle(col, 1).fillRect(skyX, skyTop + i * bh, skyW, bh + 1);
-      });
-
-      // Soft drifting pixel clouds
-      for (let i = 0; i < 3; i++) {
-        const cx = skyX + (((now * (0.008 + i * 0.003)) + i * 130) % (skyW + 80)) - 40;
-        const cy = skyTop + 42 + (i % 2) * 34;
-        sky.fillStyle(0xffffff, 0.72).fillRect(cx, cy, 48, 8).fillRect(cx + 8, cy - 6, 30, 6).fillRect(cx + 14, cy - 10, 16, 4);
-      }
-
-      // Bright rising/midday sun with warm rays
-      const sunProgress = Phaser.Math.Clamp((phHour - 6) / 12, 0, 1);
-      const sunX = 1380 - Math.sin(sunProgress * Math.PI) * 20;
-      const sunY = 54 - Math.sin(sunProgress * Math.PI) * 12;
-      const pulse = 1 + Math.sin(now / 700) * 0.08;
-      sky.fillStyle(0xffe99a, 0.2).fillCircle(sunX, sunY, 34 * pulse);
-      sky.fillStyle(0xffde6a, 0.35).fillCircle(sunX, sunY, 24 * pulse);
-      sky.fillStyle(0xfff6c2, 1);
-      pixelDisc(sky, sunX, sunY, 18);
-      // Warm reflection column on horizon water
-      sky.fillStyle(0xfff0a8, 0.28).fillRect(sunX - 24, 28, 48, 6);
-    } else {
-      // Deep evening / night sky gradient
-      const bands = [0x090f24, 0x0d1736, 0x13204a, 0x1a2a5c, 0x20356b, 0x253b73];
-      const bh = Math.ceil(skyH / bands.length);
-      bands.forEach((col, i) => {
-        sky.fillStyle(col, 1).fillRect(skyX, skyTop + i * bh, skyW, bh + 1);
-      });
-
-      // Twinkling pixel stars
-      const stars = [
-        [1118, -108], [1146, -86], [1174, -118], [1202, -62], [1228, -98],
-        [1256, -44], [1282, -112], [1308, -74], [1338, -102], [1374, -84],
-        [1404, -110], [1422, -58], [1132, -26], [1190, -18], [1268, -22],
-        [1362, -28], [1416, -12], [1238, -56], [1322, -48], [1162, -48],
-      ];
-      stars.forEach(([sx, sy], i) => {
-        const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(now / (550 + i * 70) + i * 2.1));
-        const size = i % 4 === 0 ? 3 : 2;
-        sky.fillStyle(i % 5 === 0 ? 0xfff3c4 : 0xffffff, twinkle).fillRect(sx, sy, size, size);
-      });
-
-      // Glowing crescent moon
-      const moonX = 1344;
-      const moonY = -44;
-      sky.fillStyle(0xc8dcf8, 0.14).fillCircle(moonX, moonY, 34);
-      sky.fillStyle(0xe8f1ff, 0.22).fillCircle(moonX, moonY, 22);
-      sky.fillStyle(0xfff7d6, 1);
-      pixelDisc(sky, moonX, moonY, 15);
-      // Crescent shadow cutout
-      sky.fillStyle(0x13204a, 1);
-      pixelDisc(sky, moonX + 6, moonY - 3, 13);
-      // Soft moonlight shimmer on horizon
-      sky.fillStyle(0xddeaff, 0.2).fillRect(moonX - 20, 28, 40, 5);
+    if (!this.exteriorBeach) {
+      this.exteriorBeach = new ExteriorBeachLayer(this);
+      this.exteriorBeach.mount();
     }
-
-    // Soft horizon line blend so sky meets ocean smoothly
-    sky.fillStyle(isDay ? 0xffffff : 0x6ea8e0, isDay ? 0.22 : 0.12).fillRect(skyX, 26, skyW, 3);
-
-    // ─── Moving ocean waves & shoreline seafoam ───
-    this.wavesGfx ??= this.add.graphics().setDepth(2.2);
-    const w = this.wavesGfx.clear();
-    // Exact shoreline contour sampled from house.png (game x, game y)
-    const shore: [number, number][] = [
-      [1192, 39], [1184, 73], [1168, 107], [1184, 141], [1224, 175],
-      [1227, 210], [1229, 244], [1200, 278], [1169, 312], [1171, 346],
-      [1197, 381], [1226, 415], [1226, 449], [1226, 483], [1190, 517],
-      [1176, 552], [1180, 586], [1211, 620], [1251, 654], [1272, 688],
-      [1271, 723], [1268, 757],
-    ];
-    // Rolling seafoam along the shoreline
-    for (let i = 0; i < shore.length; i++) {
-      const [sx, sy] = shore[i];
-      const swell = Math.sin(now / 700 + i * 0.7) * 6;
-      const foamAlpha = 0.45 + 0.3 * Math.sin(now / 650 + i * 0.8);
-      w.fillStyle(isDay ? 0xf2fbff : 0xa6c8e8, foamAlpha).fillRect(sx - 2 + swell, sy - 4, 10, 14);
-      // Secondary trailing ripple behind the first wave
-      const swell2 = Math.sin(now / 850 + i * 0.7 + 1.8) * 8;
-      w.fillStyle(isDay ? 0xd8f3ff : 0x7aa6d6, foamAlpha * 0.55).fillRect(sx + 28 + swell2, sy, 14, 4);
-    }
-
-    // Drifting horizontal ocean ripples across open water
-    for (let i = 0; i < 14; i++) {
-      const wy = 48 + i * 50;
-      const baseSpan = (wy > 450 && wy < 610) ? 1230 : 1260;
-      const offset = ((now * (0.014 + (i % 3) * 0.005) + i * 47) % 150);
-      const wx = baseSpan + offset;
-      if (wx < 1425) {
-        const alpha = 0.25 + 0.25 * Math.sin(now / 500 + i * 1.4);
-        w.fillStyle(isDay ? 0xe6f8ff : 0x9fc4ec, alpha).fillRect(wx, wy, 18 + (i % 3) * 6, 2);
-      }
-    }
-
-    // ─── Animated flapping seagulls gliding across the sky & ocean ───
-    this.birdsGfx ??= this.add.graphics().setDepth(2.5);
-    const b = this.birdsGfx.clear();
-    const birdCount = isDay ? 5 : 2;
-    for (let i = 0; i < birdCount; i++) {
-      const speed = 0.018 + (i % 3) * 0.006;
-      const dir = i % 2 === 0 ? 1 : -1;
-      const rawX = ((now * speed) + i * 95) % (skyW + 90);
-      const bx = dir > 0 ? skyX - 40 + rawX : skyX + skyW + 40 - rawX;
-      const by = (isDay ? -75 : -45) + i * 32 + Math.sin(now / 600 + i * 1.9) * 8;
-      if (bx < skyX - 10 || bx > skyX + skyW + 10) continue;
-      const flap = Math.sin(now / (180 + i * 25) + i * 1.5);
-      const wingY = Math.round(flap * 5);
-      const col = isDay ? 0xfffdf6 : 0xb8cbe0;
-      // Left wing, body, right wing in crisp pixel art
-      b.fillStyle(col, isDay ? 0.95 : 0.65);
-      b.fillRect(bx - 7, by + wingY, 5, 2);
-      b.fillRect(bx - 3, by + Math.round(wingY * 0.4), 3, 2);
-      b.fillRect(bx, by, 3, 2);
-      b.fillRect(bx + 3, by + Math.round(wingY * 0.4), 3, 2);
-      b.fillRect(bx + 6, by + wingY, 5, 2);
-    }
+    this.exteriorBeach.update(this.time.now, this.isDaytime);
   }
 
   /** Floating musical notes rising above any classic music player while Spotify is playing */
@@ -1008,7 +904,11 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private partner() {
-    return this.remotes[0];
+    const localWho = whoFromConfig(this.localConfig);
+    return this.remotes.find((p) => {
+      const n = p.config?.name?.trim().toLowerCase() ?? '';
+      return (n === 'aj' || n === 'patricia') && whoFromConfig(p.config) !== localWho;
+    }) ?? this.remotes[0];
   }
 
   private nearPartner(range = 3) {
@@ -1234,7 +1134,7 @@ export class HouseScene extends Phaser.Scene {
         return true;
       }
     }
-    if (this.standPos && (kind === 'eat' || kind === 'sip' || kind === 'sit')
+    if (this.standPos && (kind === 'eat' || kind === 'sit')
       && (!furnitureId || this.spotId.split(/[#@]/)[0] === furnitureId)) {
       const current = this.spots(kind).find((spot) => spot.id === this.spotId && spot.item.item_type === 'chair');
       if (current) {
@@ -1457,7 +1357,7 @@ export class HouseScene extends Phaser.Scene {
         return;
       }
       const from = this.localPos;
-      this.settle(kind, px + best.side * 0.65, py, best.side < 0 ? 'right' : 'left', '', from);
+      this.settle(kind, px + best.side * 0.62, py, best.side < 0 ? 'right' : 'left', '', from);
       this.callbacks?.onCouple(kind, best.side);
     });
     return true;
@@ -1470,7 +1370,7 @@ export class HouseScene extends Phaser.Scene {
     if (this.spotId || this.goal || this.localPath.length || this.localAction === 'walk') return;
     this.stand();
     const from = this.localPos;
-    this.settle(kind, from.x + side * 0.1, from.y, side < 0 ? 'left' : 'right', '', from);
+    this.settle(kind, from.x - side * 0.08, from.y, side < 0 ? 'left' : 'right', '', from);
   }
 
   // ─── Lucy ───────────────────────────────────────────────────
@@ -1771,10 +1671,20 @@ export class HouseScene extends Phaser.Scene {
       body.setTexture(key).setFlipX(false).setScale(0.43);
       return true;
     }
-    if (cfg.wardrobe) {
+    {
       const who = whoFromConfig(cfg) === 'aj' ? 'man' : 'woman';
       const frame = outfitFrame(dir === 'up', action === 'walk', step);
-      const key = outfitTexture(this, who, cfg.wardrobe, frame, SEATED.includes(action), !!cfg.glasses, () => this.redrawOutfits());
+      const key = outfitTexture(
+        this,
+        who,
+        cfg.wardrobe ?? DEFAULT_WARDROBE[who],
+        frame,
+        SEATED.includes(action),
+        Boolean(cfg.glasses),
+        () => this.redrawOutfits(),
+        cfg,
+        dir,
+      );
       if (key) {
         body.setTexture(key).setFlipX(false).setScale(0.43);
         return true;
@@ -1833,18 +1743,15 @@ export class HouseScene extends Phaser.Scene {
   /** Draw characters again once their clothes have finished loading. */
   private redrawOutfits() {
     for (const c of [this.playerContainer, ...this.remoteContainers.values()]) {
-      if (!c?.active || !c.getData('cfg')?.wardrobe) continue;
+      if (!c?.active) continue;
       const action = (c.getData('action') ?? 'idle') as PlayerAction;
       this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, c.getData('cfg'), action, (c.getData('dir') ?? 'down') as Dir, 0);
     }
   }
 
-  private canUseEightView(cfg: AvatarConfig, pose: 'standing' | 'seated'): boolean {
-    if (cfg.wardrobe) return false;
-    const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
-    return isDefaultLook(cfg) && !cfg.dress && !cfg.hairStyle && !cfg.eyeColor
-      && (!cfg.outfitStyle || cfg.outfitStyle === 'default')
-      && this.textures.exists(`eight_${who}_${pose}`);
+  private canUseEightView(_cfg: AvatarConfig, _pose: 'standing' | 'seated'): boolean {
+    // Unified modular base avatar is always used across the house
+    return false;
   }
 
   private applyEightView(body: Phaser.GameObjects.Image, cfg: AvatarConfig, pose: 'standing' | 'seated', angle: number): boolean {
@@ -1902,7 +1809,6 @@ export class HouseScene extends Phaser.Scene {
     }
     // Smart furniture-aware depth so players sit BEHIND dining/coffee tables and cleanly ON beds/sofas
     const dining = this.isDiningSeat(c);
-    const seatedDrink = action === 'sip' && dining;
     const posed = !['idle', 'walk', 'wave', 'dance'].includes(action);
     let targetDepth = 11.6 + y;
     if (posed) {
@@ -1925,7 +1831,7 @@ export class HouseScene extends Phaser.Scene {
           ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
         targetDepth = depth + 0.3;
-      } else if (dining && ['sit', 'eat', 'sip', 'game'].includes(action)) {
+      } else if (dining && ['sit', 'eat', 'game'].includes(action)) {
         const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
         const seat = this.furniture.find((f) => f.id === seatId);
         const table = seat && this.furniture.find((f) => f.item_type === 'dining_table'
@@ -1935,7 +1841,7 @@ export class HouseScene extends Phaser.Scene {
         targetDepth = table && tableDepth !== undefined
           ? diningSeatDepth(seatDepth, tableDepth, y <= table.grid_y + 0.8)
           : seatDepth + 0.3;
-      } else if (action === 'eat' || seatedDrink) {
+      } else if (action === 'eat') {
         const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
         const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
         // Tuck legs cleanly behind the dining table if sitting above/behind it
@@ -1961,7 +1867,7 @@ export class HouseScene extends Phaser.Scene {
     // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
     const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
     if (nameLabel) {
-      nameLabel.setY(seat ? -80 : posed && (seatedDrink || [...SEATED, 'lie', 'eat'].includes(action)) ? -60 : 14);
+      nameLabel.setY(seat ? -80 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -60 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2) : 0;
@@ -1986,16 +1892,16 @@ export class HouseScene extends Phaser.Scene {
     if (action !== 'lie') body.setOrigin(0.5, 1);
     const cfg = c.getData('cfg') as AvatarConfig;
     const usesEightView = seat && seatAngle !== undefined && this.applyEightView(body, cfg, 'seated', seatAngle);
-    const usesSeatedFront = !usesEightView && !cfg.wardrobe && !!seat && dir === 'down' && this.textures.exists('sprites');
+    const usesSeatedFront = false;
     if (!usesEightView) {
       if (usesSeatedFront) {
         this.applySeatedFrontTexture(body, cfg);
       } else {
         const seatedRead = action === 'read' && this.isFurnitureSeat(c);
-        this.applyBodyTexture(body, cfg, seatedDrink || (seatedRead && dir === 'down') ? 'sit' : action, dir, step);
+        this.applyBodyTexture(body, cfg, seatedRead && dir === 'down' ? 'sit' : action, dir, step);
       }
     }
-    if (seat && dining && ['sit', 'eat', 'sip', 'game'].includes(action)) {
+    if (seat && dining && ['sit', 'eat', 'game'].includes(action)) {
       const sprite = usesEightView ? 'eight' : usesSeatedFront ? 'front'
         : body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
       body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, sprite));
@@ -2012,7 +1918,6 @@ export class HouseScene extends Phaser.Scene {
     const who = whoFromConfig(cfg);
     if (action === 'lie') return `${who}_sleep`;
     if (action === 'read' && dir === 'down') return `${who}_read`;
-    if (action === 'sip' && dir === 'down') return `${who}_mug`;
     if (action === 'pet' || action === 'feed') {
       if (dir === 'left') return `${who}_crouchleft`;
       if (dir === 'right') return `${who}_crouchright`;
@@ -2146,7 +2051,7 @@ export class HouseScene extends Phaser.Scene {
     );
     // sheet art sits with its hips on the cushion rather than standing on it
     if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('eight_'))
-      && (SEATED.includes(action) || (action === 'sip' && this.isDiningSeat(c)))) body.y += 8;
+      && SEATED.includes(action)) body.y += 8;
   }
 
   private isDiningSeat(c: Phaser.GameObjects.Container): boolean {
@@ -2187,7 +2092,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private seatedFurniture(c: Phaser.GameObjects.Container, action: PlayerAction): FurnitureItem | undefined {
-    if (!['sit', 'watch', 'read', 'game', 'eat', 'sip', 'toilet'].includes(action)) return;
+    if (!['sit', 'watch', 'read', 'game', 'eat', 'toilet'].includes(action)) return;
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
     return this.furniture.find((f) => f.id === id && (SEATS.includes(f.item_type) || f.item_type === 'toilet'));
   }
@@ -2269,11 +2174,11 @@ export class HouseScene extends Phaser.Scene {
       const item = this.furniture.find((f) => f.id === id);
       if (!art || !item) continue;
       const player = active.find((c) => (c.getData('spot') as string | undefined)?.split(/[#@]/)[0] === id
-        && ((item.item_type === 'fridge' && ['open_fridge', 'close_fridge'].includes(c.getData('action')))
+        && ((item.item_type === 'fridge' && ['open_fridge', 'close_fridge', 'sip'].includes(c.getData('action')))
           || (item.item_type === 'stove' && c.getData('action') === 'cook')
           || (item.item_type === 'sink' && c.getData('action') === 'wash_dishes')));
       if (!player) continue;
-      const action = player.getData('action') as 'open_fridge' | 'close_fridge' | 'cook' | 'wash_dishes';
+      const action = player.getData('action') as 'open_fridge' | 'close_fridge' | 'sip' | 'cook' | 'wash_dishes';
       const elapsed = this.time.now - (player.getData('since') ?? this.time.now);
       const geometry = this.localArtworkGeometry(container, art);
       const surfaceKind = item.item_type === 'fridge' ? 'door' : 'top';
@@ -2293,7 +2198,7 @@ export class HouseScene extends Phaser.Scene {
     const players = [
       ...(this.playerContainer ? [this.playerContainer] : []),
       ...this.remoteContainers.values(),
-    ].filter((c) => this.isDiningSeat(c) && ['sit', 'eat', 'sip'].includes(c.getData('action'))
+    ].filter((c) => this.isDiningSeat(c) && ['sit', 'eat'].includes(c.getData('action'))
       && this.furniture.some((f) => f.room === 'kitchen'
         && f.id === (c.getData('spot') as string).split(/[#@]/)[0]));
     if (!players.length) {
@@ -2514,7 +2419,7 @@ export class HouseScene extends Phaser.Scene {
 
   public setDaytime(isDaytime: boolean) {
     this.isDaytime = isDaytime;
-    if (this.isReady) this.drawSkyAndOcean();
+    if (this.isReady) this.exteriorBeach?.update(this.time.now, this.isDaytime, true);
   }
 
   public setPetState(pet: PetState) {
@@ -2691,7 +2596,7 @@ export class HouseScene extends Phaser.Scene {
       Phaser.Display.Color.ValueToColor(a[1]), Phaser.Display.Color.ValueToColor(b[1]), 100, t * 100
     );
     g.fillStyle(Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b), a[2] + (b[2] - a[2]) * t);
-    g.fillRect(0, 0, GRID_COLS * T, GRID_ROWS * T);
+    g.fillRect(-160, -140, VIEW_W + 200, GRID_ROWS * T + 200);
   }
 
   public toggleMap() {
@@ -3005,15 +2910,15 @@ export class HouseScene extends Phaser.Scene {
     const g = this.floorGraphics.clear();
     this.labelsLayer.removeAll(true);
     if (this.textures.exists('house')) {
-      this.labelsLayer.add(
-        this.add.image(HOUSE_BG.x, HOUSE_BG.y, 'house').setOrigin(0).setScale(HOUSE_BG.scaleX, HOUSE_BG.scaleY)
-      );
-      // glints on the water (in game px)
-      for (const [x, y] of [[1200, 462], [1378, 517], [1345, 640], [1228, 709], [1406, 736]]) {
-        const glint = this.add.star(x, y, 4, 1.5, 6, 0xfff6d5).setAlpha(0);
-        this.tweens.add({ targets: glint, alpha: 0.9, duration: 900, yoyo: true, repeat: -1, delay: (x * 7) % 1700 });
-        this.labelsLayer.add(glint);
+      if (!this.textures.exists('house_rooms_only')) {
+        const srcImg = this.textures.get('house').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+        const cropped = buildCroppedHouseCanvas(srcImg);
+        this.textures.addCanvas('house_rooms_only', cropped);
       }
+      this.labelsLayer.add(
+        this.add.image(HOUSE_BG.x, HOUSE_BG.y, 'house_rooms_only').setOrigin(0).setScale(HOUSE_BG.scaleX, HOUSE_BG.scaleY)
+      );
+      this.drawSkyAndOcean();
       return;
     }
     const look: Record<RoomId, number[]> = {
@@ -3171,7 +3076,7 @@ export class HouseScene extends Phaser.Scene {
 
         container.setInteractive(new Phaser.Geom.Rectangle(hitX, hitY, hitW, hitH), Phaser.Geom.Rectangle.Contains);
         container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-          if (this.dragItemId || this.resizingItemId) return;
+          if (this.isHudEvent(pointer) || this.dragItemId || this.resizingItemId) return;
           pointer.event?.stopPropagation?.();
           if (this.buildMode) {
             this.selectBuildItem(item.id);
@@ -3187,7 +3092,10 @@ export class HouseScene extends Phaser.Scene {
         const p = this.gridToScreen(item.grid_x, item.grid_y);
         const hit = this.add.container(p.x, p.y).setDepth(6);
         hit.setInteractive(new Phaser.Geom.Rectangle(0, 0, 7 * T, 3 * T), Phaser.Geom.Rectangle.Contains);
-        hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y));
+        hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+          if (this.isHudEvent(pointer)) return;
+          this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y);
+        });
         this.furnitureContainers.set(item.id, hit);
         continue;
       }
@@ -3464,7 +3372,7 @@ export class HouseScene extends Phaser.Scene {
     c.setInteractive(new Phaser.Geom.Rectangle(0, 0, W, H), Phaser.Geom.Rectangle.Contains);
 
     c.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.dragItemId) return;
+      if (this.isHudEvent(pointer) || this.dragItemId) return;
       pointer.event?.stopPropagation?.();
       if (!this.buildMode) {
         this.callbacks?.onSelectFurniture(item, pointer.x, pointer.y);

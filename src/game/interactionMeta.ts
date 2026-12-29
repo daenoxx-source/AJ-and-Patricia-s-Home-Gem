@@ -23,7 +23,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['wash_dishes', 'Wash dishes', ['sink']],
   ['open_fridge', 'Open fridge', ['fridge']],
   ['eat', 'Eat', ['chair']],
-  ['sip', 'Drink', ['chair', 'coffee_table', 'side_table', 'island', 'fridge']],
+  ['sip', 'Drink', ['fridge']],
   ['read', 'Read a book', ['sofa', 'reading_chair', 'bookshelf_classics']],
   ['warm', 'Warm hands', ['fireplace']],
   ['log', 'Add log', ['fireplace']],
@@ -46,7 +46,7 @@ export const ACTIVITIES: [PlayerAction, string, string[]][] = [
   ['time', 'Check time', ['clock']],
   ['play', 'Play with Lucy', ['cat_tree', 'cat_bed']],
   ['dress', 'Change clothes', ['wardrobe', 'coat_rack', 'shoe_rack']],
-  ['listen', 'Play Spotify', ['console']],
+  ['listen', 'Play Music', ['console']],
   ['game', 'Play games', ['coffee_table', 'console', 'tv']],
   ['tidy', 'Tidy up', ['shelf', 'nightstand', 'rack']],
 ];

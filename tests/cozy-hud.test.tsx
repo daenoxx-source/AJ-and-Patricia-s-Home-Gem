@@ -120,3 +120,85 @@ test('an open fridge offers its close action', () => {
   assert.match(html, />Close fridge</);
   assert.doesNotMatch(html, />Get up</);
 });
+
+test('Together button disables when partner is away and enables when partner is present', () => {
+  const away = renderToStaticMarkup(<ActionPanel
+    context={{ near: [], room: [], busy: false, partner: false }}
+    gait="walk"
+    onAction={() => {}}
+    onReactions={() => {}}
+  />);
+  assert.match(away, /disabled=""[^>]*>.*Together/);
+  assert.match(away, /action-hud-disabled/);
+  assert.match(away, />Room</);
+
+  const present = renderToStaticMarkup(<ActionPanel
+    context={{ near: [], room: [], busy: false, partner: true }}
+    gait="walk"
+    onAction={() => {}}
+    onReactions={() => {}}
+  />);
+  assert.match(present, />Together</);
+  assert.doesNotMatch(present, /action-hud-disabled/);
+});
+
+test('QOTD hides answer input once both partners answer or qotdClosed is set', () => {
+  const baseProps = {
+    map: <div />,
+    tasks: [],
+    questionOfTheDay: 'What made you smile?',
+    roomName: 'Living Room',
+    dayLabel: 'Day 1',
+    meters: { earned: { aj: 0, pat: 0, love: 0, lucy: 0 }, possible: { aj: 20, pat: 20, love: 85, lucy: 20 } },
+    currentMood: { emoji: '😊', label: 'Happy' },
+    moodOptions: [],
+    settingsControl: null,
+    actions: null,
+    buildControls: null,
+    presence: null,
+    journalExtras: null,
+    onTaskToggle: () => {},
+    onTaskLoss: () => {},
+    onMoodChange: () => {},
+    onReaction: () => {},
+    onChatSend: () => {},
+    onSave: () => {},
+    onOpenStorage: () => {},
+    onOpenArrange: () => {},
+    onOpenCall: () => {},
+    onOpenTheater: () => {},
+    onMove: () => {},
+    onAnswerSubmit: () => {},
+    showCall: false,
+    showTheater: false,
+    saveStatus: '',
+    callLabel: 'Call',
+    arrangeActive: false,
+    storageOpen: false,
+    theaterActive: false,
+  };
+  const openHtml = renderToStaticMarkup(<CozyGameHUD
+    {...baseProps}
+    answers={[{ id: '1', author: 'AJ', answer: 'Coffee together', createdAt: '08:00' }]}
+  />);
+  assert.match(openHtml, /Write your answer/);
+
+  const bothHtml = renderToStaticMarkup(<CozyGameHUD
+    {...baseProps}
+    answers={[
+      { id: '1', author: 'AJ', answer: 'Coffee together', createdAt: '08:00' },
+      { id: '2', author: 'PATRICIA', answer: 'Morning hug', createdAt: '08:01' },
+    ]}
+  />);
+  assert.doesNotMatch(bothHtml, /Write your answer/);
+  assert.match(bothHtml, /Coffee together/);
+  assert.match(bothHtml, /Morning hug/);
+
+  const closedHtml = renderToStaticMarkup(<CozyGameHUD
+    {...baseProps}
+    answers={[]}
+    qotdClosed
+  />);
+  assert.doesNotMatch(closedHtml, /Write your answer/);
+});
+

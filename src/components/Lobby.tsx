@@ -1,11 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { DoorOpen, Pencil, RotateCcw, Upload, Users } from 'lucide-react';
 import { AvatarConfig } from '../types/game';
 import { isSupabaseConfigured } from '../lib/supabaseClient';
 import { HeaderWallClock } from './HeaderWallClock';
-import { LobbyCottageScene } from './LobbyCottageScene';
-import { DEFAULT_LOOKS, renderStyledSprite, whoFromConfig } from '../game/avatarRenderer';
-import { SPRITE_ATLAS } from '../game/spriteAtlas';
+import { DEFAULT_LOOKS, whoFromConfig } from '../game/avatarRenderer';
+import { outfitFrame, renderCompositeOutfit } from '../game/outfitRenderer';
+
+const LobbyCottageScene = lazy(() =>
+  import('./LobbyCottageScene').then((m) => ({ default: m.LobbyCottageScene })),
+);
+import { DEFAULT_WARDROBE, FULL_OUTFIT_PRESETS, outfitLabel, resolveOutfit, WARDROBE } from '../data/outfits';
 import { isPersonality, personalityFor } from '../game/personality';
 import { getWorldTimeState, skyPhaseForTime, SkyClockSource } from '../utils/worldClocks';
 
@@ -81,7 +85,6 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [pixelSize, setPixelSize] = useState(28);
-  const [sheetImg, setSheetImg] = useState<HTMLImageElement | null>(null);
   const [facing, setFacing] = useState<'down' | 'left' | 'right' | 'up'>('down');
   const [rawFaceSrc, setRawFaceSrc] = useState<string | null>(null);
   const [skySource, setSkySource] = useState<SkyClockSource>('sunset');
@@ -89,13 +92,35 @@ export const Lobby: React.FC<LobbyProps> = ({
   const preview = useRef<HTMLCanvasElement>(null);
 
   const who = whoFromConfig(avatar);
-  const frameName = `${who}_${facing}`;
-  const frameRect = SPRITE_ATLAS[frameName] ?? SPRITE_ATLAS.aj_down;
+  const wearer = who === 'aj' ? 'man' : 'woman';
+  const resolvedOutfit = resolveOutfit(wearer, avatar.wardrobe ?? DEFAULT_WARDROBE[wearer]);
 
   useEffect(() => {
     const id = window.setInterval(() => setWorldTime(getWorldTimeState()), 30_000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Re-render live preview matching the unified in-game modular avatar
+  useEffect(() => {
+    const canvas = preview.current;
+    if (!canvas) return;
+    canvas.width = 93;
+    canvas.height = 151;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    let cancelled = false;
+    const frame = outfitFrame(facing === 'up', false, 0);
+    void renderCompositeOutfit(ctx, wearer, resolvedOutfit, frame, {
+      dir: facing,
+      glasses: avatar.glasses,
+      cfg: avatar,
+    }).catch(() => {
+      if (!cancelled) ctx.clearRect(0, 0, 93, 151);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [avatar, wearer, resolvedOutfit, facing]);
 
   const activeSkyPhase =
     skySource === 'sunset'
@@ -103,25 +128,6 @@ export const Lobby: React.FC<LobbyProps> = ({
       : skySource === 'sydney'
         ? skyPhaseForTime(worldTime.sydneyHours, worldTime.sydneyMinutes)
         : skyPhaseForTime(worldTime.dumagueteHours, worldTime.dumagueteMinutes);
-
-  // Load the exact sprites.webp used inside the house
-  useEffect(() => {
-    const img = new Image();
-    img.src = '/sprites.webp';
-    img.onload = () => setSheetImg(img);
-  }, []);
-
-  // Re-render live preview matching the in-game avatar exactly
-  useEffect(() => {
-    const canvas = preview.current;
-    if (!canvas || !sheetImg) return;
-    canvas.width = frameRect[2];
-    canvas.height = frameRect[3];
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const draw = () => renderStyledSprite(ctx, sheetImg, frameName, avatar, draw);
-    draw();
-  }, [avatar, sheetImg, frameName, frameRect]);
 
   const pixelateFaceFromSrc = async (src: string, size: number) => {
     const img = new Image();
@@ -191,6 +197,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   const applyPreset = (preset: 'aj' | 'pat') => {
     const def = DEFAULT_LOOKS[preset];
+    const presetWearer = preset === 'aj' ? 'man' : 'woman';
     const trimmed = avatar.name.trim();
     const lower = trimmed.toLowerCase();
     const nextName =
@@ -210,6 +217,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       jacketColor: def.jacketColor,
       pantsColor: def.pantsColor,
       shoeColor: def.shoeColor,
+      wardrobe: { ...DEFAULT_WARDROBE[presetWearer] },
       faceDataUrl: undefined,
       facePublicUrl: undefined,
       glasses: preset === 'aj',
@@ -229,6 +237,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       jacketColor: def.jacketColor,
       pantsColor: def.pantsColor,
       shoeColor: def.shoeColor,
+      wardrobe: { ...DEFAULT_WARDROBE[wearer] },
       glasses: false,
       beard: false,
       faceDataUrl: undefined,
@@ -243,14 +252,17 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-[#2b1a14] select-none">
-      {/* Full-bleed animated pixel-art beach & cottage backdrop */}
-      <div className="fixed inset-0 z-0">
-        <LobbyCottageScene
-          skyPhase={activeSkyPhase}
-          onDoorClick={() => {
-            if (canEnter) onEnterHouse();
-          }}
-        />
+      {/* Full-bleed animated cozy beach & cottage backdrop */}
+      <div className="fixed inset-0 z-0 bg-gradient-to-b from-[#b57b9c] via-[#f0a678] to-[#35748c]">
+        <Suspense fallback={null}>
+          <LobbyCottageScene
+            skyPhase={activeSkyPhase}
+            avatar={avatar}
+            onDoorClick={() => {
+              if (canEnter) onEnterHouse();
+            }}
+          />
+        </Suspense>
       </div>
 
       {/* Subtle edge vignette for legibility */}
@@ -356,8 +368,8 @@ export const Lobby: React.FC<LobbyProps> = ({
                   <div className="flex h-[104px] w-[82px] items-center justify-center overflow-hidden rounded-xl border-[3px] border-[#5d331a] bg-gradient-to-b from-[#3d2920] to-[#231712] shadow-inner">
                     <canvas
                       ref={preview}
-                      width={frameRect[2]}
-                      height={frameRect[3]}
+                      width={93}
+                      height={151}
                       aria-label="Your in-game character preview"
                       className="h-[92px] w-auto pixel-canvas"
                     />
@@ -499,6 +511,57 @@ export const Lobby: React.FC<LobbyProps> = ({
                   />
                   Allow independent idle activities
                 </label>
+              </div>
+
+              {/* Quick Outfit & Hat Selection */}
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#c9a873] pt-2 text-[11px]">
+                <span className="w-12 shrink-0 font-semibold text-[#5a371e]">Outfit</span>
+                <select
+                  aria-label="Starter outfit"
+                  value={resolvedOutfit.fullOutfit || ''}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    if (!id) {
+                      onChangeAvatar({ ...avatar, wardrobe: { ...DEFAULT_WARDROBE[wearer] } });
+                      return;
+                    }
+                    const preset = FULL_OUTFIT_PRESETS[wearer][id];
+                    if (preset) {
+                      onChangeAvatar({
+                        ...avatar,
+                        wardrobe: {
+                          ...resolvedOutfit,
+                          top: preset.top,
+                          bottom: preset.bottom,
+                          hat: preset.hat ?? resolvedOutfit.hat,
+                          accessory: preset.accessory ?? resolvedOutfit.accessory,
+                          fullOutfit: id,
+                        },
+                      });
+                    }
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border border-[#4f2c16] bg-[#3d2213] px-2 py-1 text-[11px] text-amber-100 focus:outline-none"
+                >
+                  <option value="">Classic Signature</option>
+                  {WARDROBE[wearer].fullOutfits.map((id) => (
+                    <option key={id} value={id}>{outfitLabel(id)}</option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Hat style"
+                  value={resolvedOutfit.hat}
+                  onChange={(event) => {
+                    onChangeAvatar({
+                      ...avatar,
+                      wardrobe: { ...resolvedOutfit, hat: event.target.value },
+                    });
+                  }}
+                  className="rounded-lg border border-[#4f2c16] bg-[#3d2213] px-2 py-1 text-[11px] text-amber-100 focus:outline-none"
+                >
+                  {WARDROBE[wearer].hats.map((id) => (
+                    <option key={id} value={id}>Hat: {outfitLabel(id)}</option>
+                  ))}
+                </select>
               </div>
 
               {/* Color Swatches */}

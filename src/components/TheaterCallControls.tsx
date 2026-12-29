@@ -32,6 +32,7 @@ export interface TheaterCallControlsProps {
   onTalking: (who: string, talking: boolean) => void;
   onCallChange: (inCall: boolean) => void;
   onPanelVisibilityChange?: (visible: boolean) => void;
+  onPeerIdUnavailable?: () => void;
 }
 
 export const isAndroid =
@@ -111,6 +112,7 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
   const joinedRef = useRef(false);
   const readyRef = useRef(false);
   const wantJoin = useRef(false);
+  const idRetryRef = useRef(0);
 
   const callMeta = useRef({
     outgoing: false,
@@ -875,95 +877,124 @@ export function TheaterCallControls(props: TheaterCallControlsProps) {
       });
     }
 
-    const peer = new Peer(myPeerId, {
-      debug: 2,
-      config: {
-        iceServers,
-        iceCandidatePoolSize: 10,
-      },
-    });
+    let disposed = false;
+    const initTimer = window.setTimeout(() => {
+      if (disposed) return;
 
-    peerRef.current = peer;
+      const peer = new Peer(myPeerId, {
+        debug: 2,
+        config: {
+          iceServers,
+          iceCandidatePoolSize: 10,
+        },
+      });
 
-    peer.on('open', () => {
-      readyRef.current = true;
-      setStatus('Ready');
+      peerRef.current = peer;
 
-      if (wantJoin.current) {
-        wantJoin.current = false;
-        void join();
-      }
-    });
+      peer.on('open', () => {
+        if (disposed || peer !== peerRef.current) return;
+        idRetryRef.current = 0;
+        readyRef.current = true;
+        setStatus('Ready');
 
-    peer.on('disconnected', () => {
-      console.warn('[CALL] PeerJS server disconnected');
+        if (wantJoin.current) {
+          wantJoin.current = false;
+          void join();
+        }
+      });
 
-      readyRef.current = false;
+      peer.on('disconnected', () => {
+        if (disposed || peer !== peerRef.current) return;
+        console.warn('[CALL] PeerJS server disconnected');
 
-      if (!peer.destroyed) {
-        peer.reconnect();
-      }
-    });
+        readyRef.current = false;
 
-    peer.on('close', () => {
-      console.warn('[CALL] PeerJS connection closed');
-      readyRef.current = false;
-    });
+        if (!peer.destroyed) {
+          peer.reconnect();
+        }
+      });
 
-    peer.on('error', (error) => {
-      console.error('[CALL] PeerJS error:', error.type, error);
+      peer.on('close', () => {
+        if (peer !== peerRef.current) return;
+        console.warn('[CALL] PeerJS connection closed');
+        readyRef.current = false;
+      });
 
-      if (error.type === 'unavailable-id') {
-        setStatus('Peer ID unavailable. Please refresh.');
-      } else if (error.type === 'peer-unavailable') {
-        setStatus('Partner is not reachable. Retrying…');
-      } else if (error.type === 'network' || error.type === 'socket-error') {
-        setStatus('Call server connection problem');
-      } else {
-        setStatus('Call connection error');
-      }
-    });
+      peer.on('error', (error) => {
+        if (disposed || peer !== peerRef.current) return;
 
-    peer.on('call', (call) => {
-      if (!joinedRef.current) {
-        if (pendingRef.current && pendingRef.current !== call) {
+        if (error.type === 'unavailable-id') {
+          if (idRetryRef.current < 3 && latest.current.onPeerIdUnavailable) {
+            idRetryRef.current += 1;
+            console.warn('[CALL] Peer ID taken, regenerating…');
+            setStatus('Refreshing call ID…');
+            readyRef.current = false;
+            peerRef.current = null;
+            peer.destroy();
+            latest.current.onPeerIdUnavailable();
+            return;
+          }
+          console.error('[CALL] PeerJS error:', error.type, error);
+          setStatus('Peer ID unavailable. Please refresh.');
+        } else {
+          console.error('[CALL] PeerJS error:', error.type, error);
+          if (error.type === 'peer-unavailable') {
+            setStatus('Partner is not reachable. Retrying…');
+          } else if (error.type === 'network' || error.type === 'socket-error') {
+            setStatus('Call server connection problem');
+          } else {
+            setStatus('Call connection error');
+          }
+        }
+      });
+
+      peer.on('call', (call) => {
+        if (disposed || peer !== peerRef.current) {
+          call.close();
+          return;
+        }
+        if (!joinedRef.current) {
+          if (pendingRef.current && pendingRef.current !== call) {
+            call.close();
+            return;
+          }
+
+          pendingRef.current = call;
+          setIncoming(true);
+          setStatus('Your partner is calling');
+
+          return;
+        }
+
+        const current = callRef.current;
+        const mine = callMeta.current;
+
+        const racing =
+          !!current &&
+          mine.outgoing &&
+          Date.now() - mine.at < 10000 &&
+          current.peerConnection?.connectionState !== 'connected';
+
+        // When both players dial simultaneously, the lower ID keeps its call.
+        if (racing && myPeerId < call.peer) {
           call.close();
           return;
         }
 
-        pendingRef.current = call;
-        setIncoming(true);
-        setStatus('Your partner is calling');
-
-        return;
-      }
-
-      const current = callRef.current;
-      const mine = callMeta.current;
-
-      const racing =
-        !!current &&
-        mine.outgoing &&
-        Date.now() - mine.at < 10000 &&
-        current.peerConnection?.connectionState !== 'connected';
-
-      // When both players dial simultaneously, the lower ID keeps its call.
-      if (racing && myPeerId < call.peer) {
-        call.close();
-        return;
-      }
-
-      answer(call);
-    });
+        answer(call);
+      });
+    }, 40);
 
     return () => {
+      disposed = true;
+      window.clearTimeout(initTimer);
       hangUp();
 
       readyRef.current = false;
 
-      peer.destroy();
-
+      const peer = peerRef.current;
       peerRef.current = null;
+      peer?.destroy();
 
       void spare.current?.ctx.close();
 

@@ -54,10 +54,19 @@ export function mergeDaily(a?: DailyState, b?: DailyState): DailyState {
 export const valueOf = (s: DailyState, day: number, slot: Slot, who: Who) =>
   s.done[`${day}|${slot}|${who}`]?.v ?? null;
 
-export const mark = (s: DailyState, day: number, slot: Slot, who: Who, v: string | null): DailyState => ({
-  ...s,
-  done: { ...s.done, [`${day}|${slot}|${who}`]: { v, at: Date.now() } },
-});
+export const isQotdComplete = (s: DailyState, day: number) =>
+  PEOPLE.every((who) => {
+    const v = valueOf(s, day, 'qotd', who);
+    return v !== null && v.trim().length > 0;
+  });
+
+export const mark = (s: DailyState, day: number, slot: Slot, who: Who, v: string | null): DailyState => {
+  if (slot === 'qotd' && isQotdComplete(s, day)) return s;
+  return {
+    ...s,
+    done: { ...s.done, [`${day}|${slot}|${who}`]: { v, at: Date.now() } },
+  };
+};
 
 export interface Meters { aj: number; pat: number; love: number; lucy: number }
 

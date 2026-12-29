@@ -44,6 +44,14 @@ export type FurnitureType =
   | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
   | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace' | 'telescope';
 
+export interface AvatarWardrobe {
+  top: string;
+  bottom: string;
+  fullOutfit?: string;
+  hat?: string;
+  accessory?: string;
+}
+
 export interface AvatarConfig {
   name: string;
   personality?: Personality;
@@ -60,7 +68,7 @@ export interface AvatarConfig {
   glasses?: boolean;
   beard?: boolean;
   dress?: boolean;
-  wardrobe?: { top: string; bottom: string };
+  wardrobe?: AvatarWardrobe;
   faceDataUrl?: string;
   facePublicUrl?: string;
 }

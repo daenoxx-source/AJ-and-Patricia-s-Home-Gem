@@ -61,6 +61,7 @@ type CozyGameHUDProps = {
   arrangeActive: boolean;
   storageOpen: boolean;
   theaterActive: boolean;
+  qotdClosed?: boolean;
 };
 
 const REACTIONS = ['😊', '❤️', '🎁'];
@@ -172,11 +173,13 @@ const CSS = `
   .cozy-pinned-answer strong { color: #ffd08e; }
   .cozy-pinned-answer time { display: block; margin-top: 2px; color: #c7a17b; font-size: 11px; }
   .cozy-right-rail > .action-panel { position: static; width: 100%; min-height: 0; flex: 0 1 auto; overflow-y: auto; }
-  .cozy-right-rail .action-tabs { gap: 5px; }
-  .cozy-right-rail .action-hud-button { width: 90px; height: 56px; min-height: 56px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
-  .cozy-right-rail .action-tabs { align-items: center; }
-  .cozy-direction-pad { flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; }
-  .cozy-direction-pad button { width: 42px; height: 42px; color: #ffe5c0; cursor: pointer; font-size: 16px; touch-action: none; }
+  .cozy-right-rail .action-tabs { gap: 4px; align-items: center; }
+  .cozy-right-rail .action-hud-button { width: 92px; height: 44px; min-height: 44px; padding: 4px 10px; font-size: 12px; white-space: nowrap; transition: transform .12s ease, filter .12s ease, opacity .15s ease; }
+  .cozy-right-rail .action-hud-button:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+  .cozy-right-rail .action-hud-button.action-hud-disabled { opacity: .42; filter: grayscale(.65); cursor: not-allowed; box-shadow: inset 0 0 0 2px #8a5630; }
+  .cozy-direction-pad { position: relative; z-index: 12; flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; padding: 4px; border-radius: 14px; background: rgba(23, 14, 10, 0.55); border: 1px solid #b96a3545; touch-action: none; }
+  .cozy-direction-pad button { width: 42px; height: 42px; color: #ffe5c0; cursor: pointer; font-size: 16px; touch-action: none; user-select: none; transition: transform .08s ease, filter .08s ease; }
+  .cozy-direction-pad button:active { transform: scale(.93); filter: brightness(1.2); }
   .cozy-direction-pad button:nth-child(1) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(2) { grid-column: 1; }
   .cozy-direction-pad button:nth-child(3) { grid-column: 2; }
@@ -258,7 +261,7 @@ export function CozyGameHUD({
   currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
-  callActive, arrangeActive, storageOpen, theaterActive,
+  callActive, arrangeActive, storageOpen, theaterActive, qotdClosed,
 }: CozyGameHUDProps) {
   const [answer, setAnswer] = useState('');
   const [chat, setChat] = useState('');
@@ -333,12 +336,23 @@ export function CozyGameHUD({
     onChatSend(message);
     setChat('');
   };
+  const bothAnswered = useMemo(() => {
+    const hasAj = answers.some((item) => item.author === 'AJ' && item.answer.trim().length > 0);
+    const hasPat = answers.some((item) => item.author === 'PATRICIA' && item.answer.trim().length > 0);
+    return hasAj && hasPat;
+  }, [answers]);
+  const isQotdClosed = Boolean(qotdClosed) || bothAnswered;
+
   const submitAnswer = (event: FormEvent) => {
     event.preventDefault();
+    if (isQotdClosed) return;
     const value = answer.trim();
     if (!value) return;
     onAnswerSubmit(value);
     setAnswer('');
+  };
+  const stopPadEvent = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
   };
   const directions = [
     { label: 'Move up', icon: '▲', dx: 0, dy: -1 },
@@ -421,10 +435,10 @@ export function CozyGameHUD({
         <section className="cozy-qotd-card">
           <div className="cozy-qotd-title">📌 Question of the day</div>
           <div className="cozy-qotd-question">{questionOfTheDay}</div>
-          <form className="cozy-answer-input" onSubmit={submitAnswer}>
+          {!isQotdClosed && <form className="cozy-answer-input" onSubmit={submitAnswer}>
             <input value={answer} maxLength={500} onChange={(event) => setAnswer(event.target.value)} placeholder="Write your answer..." aria-label="Your answer to the question of the day" />
             <button type="submit" aria-label="Save answer">↗</button>
-          </form>
+          </form>}
           <div className="cozy-pinned-answers">{answers.map((item) =>
             <article className="cozy-pinned-answer" key={item.id}>
               <strong>{item.author}:</strong> {item.answer}<time>{item.createdAt}</time>
@@ -436,17 +450,46 @@ export function CozyGameHUD({
 
       <aside className="cozy-right-rail" aria-label="Game actions">
         {actions}
-        <div className="cozy-direction-pad" aria-label="Movement controls">
+        <div
+          className="cozy-direction-pad"
+          aria-label="Movement controls"
+          onPointerDown={stopPadEvent}
+          onPointerMove={stopPadEvent}
+          onPointerUp={stopPadEvent}
+          onPointerCancel={stopPadEvent}
+          onMouseDown={stopPadEvent}
+          onMouseUp={stopPadEvent}
+          onTouchStart={stopPadEvent}
+          onTouchEnd={stopPadEvent}
+          onClick={stopPadEvent}
+        >
           {directions.map(({ label, icon, dx, dy }) =>
             <button
               className="cozy-wood"
               key={label}
               type="button"
               aria-label={label}
-              onPointerDown={(event) => { event.preventDefault(); onMove(dx, dy, true); }}
-              onPointerUp={() => onMove(dx, dy, false)}
-              onPointerLeave={() => onMove(dx, dy, false)}
-              onPointerCancel={() => onMove(dx, dy, false)}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* ignore unsupported */ }
+                onMove(dx, dy, true);
+              }}
+              onPointerMove={(event) => event.stopPropagation()}
+              onPointerUp={(event) => {
+                event.stopPropagation();
+                try { event.currentTarget.releasePointerCapture?.(event.pointerId); } catch { /* ignore unsupported */ }
+                onMove(dx, dy, false);
+              }}
+              onPointerCancel={(event) => {
+                event.stopPropagation();
+                onMove(dx, dy, false);
+              }}
+              onMouseDown={stopPadEvent}
+              onMouseUp={stopPadEvent}
+              onTouchStart={stopPadEvent}
+              onTouchEnd={(event) => { event.stopPropagation(); onMove(dx, dy, false); }}
+              onClick={stopPadEvent}
               onContextMenu={(event) => event.preventDefault()}
             >{icon}</button>,
           )}

@@ -34,7 +34,7 @@ export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boo
     if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face';
     return false;
   }
-  if (item.room === 'kitchen' && kind === 'sip') return item.item_type === 'chair';
+  if (kind === 'sip') return item.item_type === 'fridge';
   if (kind === 'laundry') return false;
   if (kind === 'listen') return isMusicPlayer(item);
   if (kind === 'game') return !isMusicPlayer(item);
@@ -174,8 +174,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
         + Math.max(bounds.y - p.y, 0, p.y - (bounds.y + bounds.h - 1));
       out.push({ id, item: f, x: p.x, y: p.y, face, approach: [p], rank, approachDistance });
     };
-    const seatUse = kind === 'sit' || kind === 'watch' || kind === 'read' || kind === 'eat'
-      || (kind === 'sip' && f.item_type === 'chair');
+    const seatUse = kind === 'sit' || kind === 'watch' || kind === 'read' || kind === 'eat';
     const add = (slot: number, x: number, y: number, face: Dir, rank = 0, ap = approach) => {
       const available = seatUse
         ? ap.filter((p) => p.x !== Math.round(x) || p.y !== Math.round(y))
@@ -195,7 +194,7 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
       const table = tables
         .filter((t) => t.room === f.room && reach(t, { x: f.grid_x, y: f.grid_y }) <= 1)
         .sort((a, b) => Number(b.item_type === 'dining_table') - Number(a.item_type === 'dining_table'))[0];
-      if ((kind === 'eat' || kind === 'sip') && table?.item_type !== 'dining_table') continue;
+      if (kind === 'eat' && table?.item_type !== 'dining_table') continue;
       const face = seatFacing(f);
       for (const anchor of chairAnchors(f, face, table?.item_type ?? null)) {
         add(anchor.slot, anchor.x, anchor.y, anchor.face, anchor.rank);
@@ -203,7 +202,8 @@ export function spotsFor(kind: PlayerAction, furniture: FurnitureItem[]): Spot[]
     } else if (kind === 'bathe' || kind === 'shower' || kind === 'relax') {
       const surface = furnitureSurfacePosition(f, 'interior');
       add(0, surface?.x ?? f.grid_x + (w - 1) / 2, surface?.y ?? f.grid_y + (h - 1) / 2 + 0.2, 'down');
-    } else if (f.room === 'kitchen' && (kind === 'cook' || kind === 'wash_dishes' || kind === 'open_fridge')) {
+    } else if ((f.room === 'kitchen' && (kind === 'cook' || kind === 'wash_dishes' || kind === 'open_fridge'))
+      || (f.item_type === 'fridge' && kind === 'sip')) {
       const front = approach.filter((p) => p.y >= f.grid_y + h && toward(p, centre(f)) === 'up');
       for (const p of front.length ? front : approach) {
         addStanding(`${f.id}#0`, p, toward(p, centre(f)));

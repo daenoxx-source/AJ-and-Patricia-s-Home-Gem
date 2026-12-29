@@ -2,7 +2,15 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { isAvailableForItem, isTaken, pickSpot, spotsFor } from '../src/game/interactions';
-import { drawDiningMeal, fridgeOpenAmount, FRIDGE_DURATION, kitchenEffectPosition } from '../src/game/kitchenEffects';
+import {
+  drawDiningMeal,
+  fridgeDrinkGrabbed,
+  fridgeOpenAmount,
+  fridgeSipOpenAmount,
+  FRIDGE_DURATION,
+  kitchenEffectPosition,
+  SIP_FRIDGE_DURATION,
+} from '../src/game/kitchenEffects';
 import { chairAnchors, diningSeatDepth } from '../src/game/spatial';
 import { diningSeatCropHeight, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y } from '../src/game/avatarViews';
 
@@ -13,27 +21,31 @@ const item = (type: string) => {
   return found;
 };
 
-test('dining actions use the same chair slots and face with the chair', () => {
+test('dining eat actions use chair slots while Drink (sip) is strictly bound to the fridge', () => {
   const chairs = kitchen.filter((furniture) => furniture.item_type === 'chair');
   for (const chair of chairs) {
     const sit = spotsFor('sit', DEFAULT_FURNITURE).find((spot) => spot.item.id === chair.id);
     const eat = spotsFor('eat', DEFAULT_FURNITURE).find((spot) => spot.item.id === chair.id);
-    const drink = spotsFor('sip', DEFAULT_FURNITURE).find((spot) => spot.item.id === chair.id);
-    assert.ok(sit && eat && drink);
+    assert.ok(sit && eat);
     assert.equal(sit.id, eat.id);
-    assert.equal(eat.id, drink.id);
     assert.deepEqual([sit.x, sit.y], [eat.x, eat.y]);
-    assert.deepEqual([sit.x, sit.y], [drink.x, drink.y]);
     assert.ok(Math.abs(sit.y - (chair.grid_y - 0.2)) < 1e-9);
     assert.ok(sit.approach.length && sit.approach.every((point) =>
       point.x !== Math.round(sit.x) || point.y !== Math.round(sit.y)));
     assert.equal(sit.face, 'down');
-    assert.equal(drink.face, sit.face);
-    assert.ok(isTaken(drink, [{ spot: sit.id }]));
+    assert.equal(eat.face, sit.face);
+    assert.ok(isTaken(eat, [{ spot: sit.id }]));
     assert.equal(typeof pickSpot([eat], { x: 4, y: 21 }, 'kitchen', DEFAULT_FURNITURE, []), 'object');
+    assert.equal(isAvailableForItem('sip', chair), false);
+    assert.equal(spotsFor('sip', DEFAULT_FURNITURE).some((spot) => spot.item.id === chair.id), false);
   }
-  assert.equal(isAvailableForItem('sip', item('fridge')), false);
-  assert.equal(spotsFor('sip', DEFAULT_FURNITURE).some((spot) => spot.item.id === item('fridge').id), false);
+  const fridge = item('fridge');
+  assert.equal(isAvailableForItem('sip', fridge), true);
+  const sipSpots = spotsFor('sip', DEFAULT_FURNITURE);
+  assert.ok(sipSpots.length > 0);
+  assert.ok(sipSpots.every((spot) => spot.item.id === fridge.id));
+  assert.ok(sipSpots.every((spot) => spot.face === 'up'));
+  assert.ok(sipSpots.every((spot) => spot.y >= fridge.grid_y + (fridge.h ?? 1)));
 });
 
 test('dining seat adjustment follows moved chairs without changing other seats', () => {
@@ -105,3 +117,15 @@ test('fridge door opens, stays open, and closes', () => {
   assert.equal(fridgeOpenAmount(FRIDGE_DURATION), 0);
   assert.equal(fridgeOpenAmount(FRIDGE_DURATION + 1), 0);
 });
+
+test('fridge sip sequence opens door, hides chilled drink on grab, and shuts smoothly', () => {
+  assert.equal(SIP_FRIDGE_DURATION, 5600);
+  assert.equal(fridgeSipOpenAmount(0), 0);
+  assert.equal(fridgeSipOpenAmount(350), 0.5);
+  assert.equal(fridgeSipOpenAmount(700), 1);
+  assert.equal(fridgeSipOpenAmount(2100), 1);
+  assert.equal(fridgeSipOpenAmount(2800), 0);
+  assert.equal(fridgeDrinkGrabbed(1000), false);
+  assert.equal(fridgeDrinkGrabbed(1250), true);
+});
+

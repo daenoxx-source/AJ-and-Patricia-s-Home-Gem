@@ -1,9 +1,22 @@
 import type Phaser from 'phaser';
 
 export const FRIDGE_DURATION = 4400;
+export const SIP_FRIDGE_DURATION = 5600;
 
 export function fridgeOpenAmount(elapsed: number): number {
   return Math.max(0, Math.min(1, elapsed / 700, (FRIDGE_DURATION - elapsed) / 900));
+}
+
+/** Doors open 0..700ms, hold 700..2100ms while grabbing chilled drink, then shut 2100..2800ms. */
+export function fridgeSipOpenAmount(elapsed: number): number {
+  if (elapsed <= 0 || elapsed >= 2800) return 0;
+  if (elapsed < 700) return elapsed / 700;
+  if (elapsed <= 2100) return 1;
+  return (2800 - elapsed) / 700;
+}
+
+export function fridgeDrinkGrabbed(elapsed: number): boolean {
+  return elapsed >= 1250;
 }
 
 type Bounds = { x: number; y: number; width: number; height: number };
@@ -38,15 +51,15 @@ export function drawDiningMeal(
 
 export function drawKitchenEffect(
   g: Phaser.GameObjects.Graphics,
-  kind: 'open_fridge' | 'cook' | 'wash_dishes',
+  kind: 'open_fridge' | 'sip' | 'cook' | 'wash_dishes',
   bounds: { x: number; y: number; width: number; height: number },
   elapsed: number,
   surface?: Bounds,
   doorRise?: number,
 ) {
   const { x, y, width: w, height: h } = bounds;
-  if (kind === 'open_fridge') {
-    const open = fridgeOpenAmount(elapsed);
+  if (kind === 'open_fridge' || kind === 'sip') {
+    const open = kind === 'sip' ? fridgeSipOpenAmount(elapsed) : fridgeOpenAmount(elapsed);
     if (!open) return;
     const left = surface?.x ?? x + w * 0.39;
     const top = surface?.y ?? y + h * 0.28;
@@ -64,7 +77,10 @@ export function drawKitchenEffect(
     g.lineStyle(2, 0x75988b, open);
     g.lineBetween(left + 2, top + height * 0.5, left + width - 2, top + height * 0.5 - rise);
     g.fillStyle(0xe4ab69, open).fillRect(left + width * 0.22, top + height * 0.29, 4, 6);
-    g.fillStyle(0xa6c9bc, open).fillRect(left + width * 0.58, top + height * 0.59, 4, 7);
+    if (kind !== 'sip' || !fridgeDrinkGrabbed(elapsed)) {
+      g.fillStyle(0x38bdf8, open).fillRect(left + width * 0.56, top + height * 0.58, 5, 8);
+      g.fillStyle(0xe0f2fe, open).fillRect(left + width * 0.58, top + height * 0.56, 2, 3);
+    }
     const doorX = left - open * width;
     g.fillStyle(0x48665b).fillPoints(panel(doorX, 0), true);
     g.fillStyle(0xa9ccbd).fillPoints(panel(doorX, 2), true);
