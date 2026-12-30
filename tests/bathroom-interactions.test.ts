@@ -23,9 +23,9 @@ test('the bathing appearance applies only while bathing or showering', () => {
 });
 
 test('bathroom furniture exposes only its requested actions', () => {
-  assert.deepEqual(actions('bathtub'), ['shower', 'bathe']);
-  assert.deepEqual(actions('toilet'), ['toilet']);
-  assert.deepEqual(actions('basin'), ['toothbrush', 'wash_face']);
+  assert.deepEqual(actions('bathtub'), ['shower', 'condition_hair', 'bathe']);
+  assert.deepEqual(actions('toilet'), ['toilet', 'flush']);
+  assert.deepEqual(actions('basin'), ['toothbrush', 'wash_face', 'face_mask', 'mirror']);
   assert.deepEqual(actions('basket'), []);
   assert.deepEqual(actions('rug'), []);
 });

@@ -100,7 +100,7 @@ export function verifyTaskEvent(taskId: string, event: TaskEvent): 'done' | 'los
     case 'SC01': return action === 'make_bed' ? 'done' : null;
     case 'SC02': return action === 'dress' ? 'done' : null;
     case 'SC03': return action === 'lie' ? 'done' : null;
-    case 'SC04': return action === 'write' ? 'done' : null;
+    case 'SC04': return null; // Verified strictly by saving a dated entry in JournalModal (journal_saved)
     case 'SC05': return action === 'change_pillowcases' || action === 'make_bed' ? 'done' : null;
     case 'SC06': return action === 'brew' || (action === 'sip' && itemType === 'coffee_maker') ? 'done' : null;
     case 'SC07': return action === 'cook' ? 'done' : null;

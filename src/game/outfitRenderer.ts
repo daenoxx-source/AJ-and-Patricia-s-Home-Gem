@@ -20,18 +20,20 @@ import {
 } from './poseRenderer';
 
 /**
- * Modular 4-direction outfit animation frames.
- * Front/back use layered PNGs in /avatars/outfits/<who>/; left/right render true
- * side-profile pixel-art frames from /sprites.png recolored to match the exact active outfit.
+ * Modular 4-direction outfit animation frames backed by true PNG layers in
+ * public/avatars/outfits/<who>/{base,tops/*,bottoms/*}/{front,back,left,right}_*.png.
  */
-export const outfitFrame = (up: boolean, walking: boolean, step: number) => {
-  const dirPrefix = up ? 'back' : 'front';
+export const outfitFrameForDir = (dir: Dir, walking: boolean, step: number) => {
+  const dirPrefix = dir === 'up' ? 'back' : dir === 'left' ? 'left' : dir === 'right' ? 'right' : 'front';
   if (!walking) return `${dirPrefix}_2_idle`;
   const phase = ((Math.floor(step) % 4) + 4) % 4;
   return `${dirPrefix}_${
     phase === 1 ? '1_step_left' : phase === 3 ? '3_step_right' : phase === 2 ? '4_idle2' : '2_idle'
   }`;
 };
+
+export const outfitFrame = (up: boolean, walking: boolean, step: number) =>
+  outfitFrameForDir(up ? 'up' : 'down', walking, step);
 
 export const ALL_OUTFIT_FRAMES = [
   'front_2_idle',
@@ -42,6 +44,14 @@ export const ALL_OUTFIT_FRAMES = [
   'back_1_step_left',
   'back_4_idle2',
   'back_3_step_right',
+  'left_2_idle',
+  'left_1_step_left',
+  'left_4_idle2',
+  'left_3_step_right',
+  'right_2_idle',
+  'right_1_step_left',
+  'right_4_idle2',
+  'right_3_step_right',
 ] as const;
 
 const images = new Map<string, Promise<HTMLImageElement>>();
@@ -205,6 +215,82 @@ function sampleGarmentColor(img: HTMLImageElement, cacheKey: string, yMin: numbe
  * Normalizes the raw PNG base so the neutral undershirt/shorts underneath become cohesive
  * unclothed skin + minimal base brief, while customizing skinTone and hairColor seamlessly.
  */
+/**
+ * Composites a custom uploaded face photo cleanly onto front or left/right angled poses:
+ * - Front views frame the full face inside a soft jawline contour.
+ * - Side/profile views crop the leading 62% of the photo, orient gently toward the nose,
+ *   apply an elliptical cheek/jaw alpha feather, and softly harmonize with the skin tone
+ *   so the character's hair and temple stay naturally crisp.
+ */
+export function applyFaceOverlay(
+  ctx: CanvasRenderingContext2D,
+  face: HTMLImageElement,
+  dir: Dir,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  skinHex: string,
+): void {
+  if (dir === 'up') return;
+  const fw = face.naturalWidth || face.width;
+  const fh = face.naturalHeight || face.height;
+  if (!fw || !fh) return;
+
+  const isLeft = dir === 'left';
+  const isRight = dir === 'right';
+  const isSide = isLeft || isRight;
+
+  // Source crop focuses on the leading side of the photo for profile poses
+  const sx = isLeft ? 0 : isRight ? Math.round(fw * 0.38) : 0;
+  const sw = isSide ? Math.max(1, Math.round(fw * 0.62)) : fw;
+  const sy = 0;
+  const sh = fh;
+
+  const ow = Math.max(4, Math.round(rx * 2));
+  const oh = Math.max(4, Math.round(ry * 2));
+  const off = document.createElement('canvas');
+  off.width = ow;
+  off.height = oh;
+  const octx = off.getContext('2d');
+  if (!octx) return;
+
+  // 1. Draw directional crop slightly angled for natural profile fit
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(face, sx, sy, sw, sh, 0, 0, ow, oh);
+
+  // 2. Soft skin-tone edge tint for seamless seam integration
+  octx.globalCompositeOperation = 'source-atop';
+  octx.fillStyle = skinHex;
+  octx.globalAlpha = isSide ? 0.18 : 0.1;
+  octx.fillRect(0, 0, ow, oh);
+
+  // 3. Elliptical cheek/jaw feathered alpha mask (so temples fade naturally into hair)
+  octx.globalCompositeOperation = 'destination-in';
+  octx.globalAlpha = 1;
+  const grad = octx.createRadialGradient(
+    ow * (isLeft ? 0.42 : isRight ? 0.58 : 0.5),
+    oh * 0.48,
+    Math.min(ow, oh) * (isSide ? 0.22 : 0.30),
+    ow * 0.5,
+    oh * 0.5,
+    Math.max(ow, oh) * 0.52,
+  );
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.76, 'rgba(255,255,255,0.92)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  octx.fillStyle = grad;
+  octx.fillRect(0, 0, ow, oh);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, isLeft ? -0.06 : isRight ? 0.06 : 0, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, Math.round(cx - rx), Math.round(cy - ry), ow, oh);
+  ctx.restore();
+}
+
 function prepareBaseCanvas(
   baseImg: HTMLImageElement,
   who: Wearer,
@@ -228,6 +314,11 @@ function prepareBaseCanvas(
   const changeHair = Boolean(cfg?.hairColor && cfg.hairColor.toLowerCase() !== defaultHairHex.toLowerCase());
   const defaultSkinHex = DEFAULT_LOOKS[who === 'man' ? 'aj' : 'pat'].skinTone;
   const changeSkin = Boolean(cfg?.skinTone && cfg.skinTone.toLowerCase() !== defaultSkinHex.toLowerCase());
+
+  const isLeft = frame.startsWith('left');
+  const isRight = frame.startsWith('right');
+  const isBack = frame.startsWith('back');
+  const isSide = isLeft || isRight;
 
   const imgData = ctx.getImageData(0, 0, w, h);
   const d = imgData.data;
@@ -286,22 +377,19 @@ function prepareBaseCanvas(
   }
   ctx.putImageData(imgData, 0, 0);
 
-  const isBack = frame.startsWith('back');
   if (cfg?.faceDataUrl && !isBack) {
     const face = getFaceImage(cfg.faceDataUrl, onFaceLoad);
     if (face) {
-      const cy = who === 'man' ? 46 : 40;
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(46.5, cy, 16.5, 14.5, 0, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(face, 30, cy - 14.5, 33, 29);
-      ctx.restore();
+      const faceDir: Dir = isLeft ? 'left' : isRight ? 'right' : 'down';
+      const cx = isLeft ? 39 : isRight ? 54 : 46.5;
+      const cy = who === 'man' ? 46 : 41;
+      const rx = isSide ? 11.5 : 16.5;
+      const ry = isSide ? 13.5 : 14.5;
+      applyFaceOverlay(ctx, face, faceDir, cx, cy, rx, ry, skinHex);
     }
   }
 
-  if (cfg?.beard && !isBack && !cfg.faceDataUrl) {
+  if (cfg?.beard && !isBack && !isSide && !cfg.faceDataUrl) {
     ctx.fillStyle = cfg.hairColor || '#2e1a15';
     const beardTop = who === 'man' ? 53 : 48;
     ctx.fillRect(36, beardTop, 21, 5);
@@ -687,19 +775,14 @@ async function renderSideProfile(
   }
   wctx.putImageData(imgData, 0, 0);
 
-  // Optional custom face photo on side view
+  // Angled/profile custom face photo blending on side fallback view
   if (cfg?.faceDataUrl) {
     const face = getFaceImage(cfg.faceDataUrl, onFaceLoad);
     if (face) {
       const cx = dir === 'left' ? 37 : 56;
       const cy = drawY + sh * 0.305;
-      wctx.save();
-      wctx.beginPath();
-      wctx.ellipse(cx, cy, 11, 14, 0, 0, Math.PI * 2);
-      wctx.clip();
-      wctx.imageSmoothingEnabled = false;
-      wctx.drawImage(face, cx - 11, cy - 14, 22, 28);
-      wctx.restore();
+      const skinHex = cfg?.skinTone ?? def.skinTone;
+      applyFaceOverlay(wctx, face, dir, cx, cy, 11.5, 13.5, skinHex);
     }
   }
 
@@ -802,13 +885,38 @@ export async function renderCompositeOutfit(
   const wctx = work.getContext('2d')!;
   wctx.imageSmoothingEnabled = false;
 
-  if (headDir === 'left' || headDir === 'right') {
+  const phaseSuffix = frame.replace(/^(front|back|left|right)_/, '') || '2_idle';
+  const dirPrefix = headDir === 'up' ? 'back' : headDir === 'left' ? 'left' : headDir === 'right' ? 'right' : 'front';
+  const baseFrame = isFullBodyPose(pose) ? `${dirPrefix}_2_idle` : `${dirPrefix}_${phaseSuffix}`;
+
+  const srcs: { part: 'base' | 'bottom' | 'top'; src: string }[] = [
+    { part: 'base', src: `/avatars/outfits/${who}/base/${baseFrame}.png` },
+  ];
+  if (isSpriteAssetBottom(who, resolved.bottom)) {
+    srcs.push({ part: 'bottom', src: `/avatars/outfits/${who}/bottoms/${resolved.bottom}/${baseFrame}.png` });
+  }
+  if (isSpriteAssetTop(who, resolved.top)) {
+    srcs.push({ part: 'top', src: `/avatars/outfits/${who}/tops/${resolved.top}/${baseFrame}.png` });
+  }
+
+  let loaded: { part: 'base' | 'bottom' | 'top'; img: HTMLImageElement }[] | null;
+  try {
+    loaded = await Promise.all(srcs.map(async (entry) => ({
+      part: entry.part,
+      img: await loadOutfitImage(entry.src),
+    })));
+  } catch {
+    loaded = null;
+  }
+
+  // Fallback to recolored /sprites.png side profile only if true side PNG layers are unavailable
+  if (!loaded && (headDir === 'left' || headDir === 'right')) {
     const ok = await renderSideProfile(
       wctx,
       who,
       resolved,
       headDir,
-      frame,
+      baseFrame,
       false,
       Boolean(options.glasses),
       options.cfg,
@@ -827,21 +935,9 @@ export async function renderCompositeOutfit(
     }
   }
 
-  const baseFrame = headDir === 'up' ? 'back_2_idle' : headDir === 'down' && isFullBodyPose(pose) ? 'front_2_idle' : frame;
-  const srcs: { part: 'base' | 'bottom' | 'top'; src: string }[] = [
-    { part: 'base', src: `/avatars/outfits/${who}/base/${baseFrame}.png` },
-  ];
-  if (isSpriteAssetBottom(who, resolved.bottom)) {
-    srcs.push({ part: 'bottom', src: `/avatars/outfits/${who}/bottoms/${resolved.bottom}/${baseFrame}.png` });
+  if (!loaded) {
+    throw new Error(`Unable to load outfit frames for ${who}/${baseFrame}`);
   }
-  if (isSpriteAssetTop(who, resolved.top)) {
-    srcs.push({ part: 'top', src: `/avatars/outfits/${who}/tops/${resolved.top}/${baseFrame}.png` });
-  }
-
-  const loaded = await Promise.all(srcs.map(async (entry) => ({
-    part: entry.part,
-    img: await loadOutfitImage(entry.src),
-  })));
 
   const baseEntry = loaded.find((l) => l.part === 'base')!;
   const bottomEntry = loaded.find((l) => l.part === 'bottom');

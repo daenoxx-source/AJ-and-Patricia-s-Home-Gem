@@ -239,21 +239,57 @@ export function renderStyledSprite(
   const isRight = frameName.includes('right');
   const isSide = isLeft || isRight;
 
-  // Optional pixelated face photo composited cleanly onto the real sprite's face!
+  // Directional custom face photo blending for front and angled/profile poses
   if (cfg.faceDataUrl && !isBack) {
     const face = getFaceImage(cfg.faceDataUrl, onAsyncReady);
     if (face) {
-      const cx = isSide ? (isLeft ? sw * 0.41 : sw * 0.59) : sw * 0.5;
+      const fw = face.naturalWidth || face.width;
+      const fh = face.naturalHeight || face.height;
+      const cx = isSide ? (isLeft ? sw * 0.40 : sw * 0.60) : sw * 0.5;
       const cy = sh * 0.305;
-      const rx = isSide ? sw * 0.16 : sw * 0.22;
+      const rx = isSide ? sw * 0.165 : sw * 0.22;
       const ry = sh * 0.12;
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(face, cx - rx, cy - ry, rx * 2, ry * 2);
-      ctx.restore();
+      const ow = Math.max(4, Math.round(rx * 2));
+      const oh = Math.max(4, Math.round(ry * 2));
+      const sx = isLeft ? 0 : isRight ? Math.round(fw * 0.38) : 0;
+      const cropW = isSide ? Math.max(1, Math.round(fw * 0.62)) : fw;
+
+      const off = document.createElement('canvas');
+      off.width = ow;
+      off.height = oh;
+      const octx = off.getContext('2d');
+      if (octx && fw && fh) {
+        octx.imageSmoothingEnabled = false;
+        octx.drawImage(face, sx, 0, cropW, fh, 0, 0, ow, oh);
+        octx.globalCompositeOperation = 'source-atop';
+        octx.fillStyle = cfg.skinTone || def.skinTone;
+        octx.globalAlpha = isSide ? 0.18 : 0.1;
+        octx.fillRect(0, 0, ow, oh);
+
+        octx.globalCompositeOperation = 'destination-in';
+        octx.globalAlpha = 1;
+        const grad = octx.createRadialGradient(
+          ow * (isLeft ? 0.42 : isRight ? 0.58 : 0.5),
+          oh * 0.48,
+          Math.min(ow, oh) * (isSide ? 0.22 : 0.3),
+          ow * 0.5,
+          oh * 0.5,
+          Math.max(ow, oh) * 0.52,
+        );
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.76, 'rgba(255,255,255,0.92)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        octx.fillStyle = grad;
+        octx.fillRect(0, 0, ow, oh);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, isLeft ? -0.06 : isRight ? 0.06 : 0, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, cx - rx, cy - ry, ow, oh);
+        ctx.restore();
+      }
     }
   }
 

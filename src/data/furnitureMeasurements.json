@@ -1,139 +1,3982 @@
 {
-  "v6_bedroom_0_": {"src": "furniture/bedroom/bedroom_nightstand_left.png","sourceWidth": 144,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 144,"height": 256},"surfaces": [{"kind": "top","bounds": {"x": 11.52,"y": 97.28,"width": 120.96,"height": 48.64}}],"projectedCollision": [{"x": 11.52,"y": 199.68,"width": 120.96,"height": 56.32}]},
-  "v6_bedroom_1_": {"src": "furniture/bedroom/bedroom_bed.png","sourceWidth": 285,"sourceHeight": 384,"visibleBounds": {"x": 1,"y": 1,"width": 283,"height": 382},"surfaces": [{"kind": "mattress","bounds": {"x": 23.64,"y": 69.76,"width": 237.72,"height": 225.38}}],"projectedCollision": [{"x": 9.49,"y": 77.4,"width": 266.02,"height": 305.6}]},
-  "v6_bedroom_2_": {"src": "furniture/bedroom/bedroom_nightstand_right.png","sourceWidth": 122,"sourceHeight": 256,"visibleBounds": {"x": 1,"y": 0,"width": 120,"height": 255},"surfaces": [{"kind": "top","bounds": {"x": 10.6,"y": 96.9,"width": 100.8,"height": 48.45}}],"projectedCollision": [{"x": 10.6,"y": 198.9,"width": 100.8,"height": 56.1}]},
-  "v6_bedroom_3_": {"src": "furniture/bedroom/bedroom_wardrobe.png","sourceWidth": 236,"sourceHeight": 384,"visibleBounds": {"x": 0,"y": 0,"width": 236,"height": 384},"surfaces": [],"projectedCollision": [{"x": 9.44,"y": 314.88,"width": 217.12,"height": 69.12}]},
-  "v6_bedroom_4_": {"src": "furniture/bedroom/bedroom_dresser.png","sourceWidth": 256,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 256},"surfaces": [{"kind": "top","bounds": {"x": 7.68,"y": 5.12,"width": 240.64,"height": 40.96}}],"projectedCollision": [{"x": 7.68,"y": 215.04,"width": 240.64,"height": 40.96}]},
-  "v6_bedroom_5_": {"src": "furniture/bedroom/bedroom_desk_left.png","sourceWidth": 244,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 1,"width": 243,"height": 254},"surfaces": [{"kind": "top","bounds": {"x": 19.44,"y": 6.08,"width": 211.41,"height": 116.84}}],"projectedCollision": [{"x": 7.29,"y": 158.48,"width": 228.42,"height": 96.52}]},
-  "v6_bedroom_6_": {"src": "furniture/bedroom/bedroom_plant_br.png","sourceWidth": 191,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 191,"height": 256},"surfaces": [{"kind": "watering","bounds": {"x": 55,"y": 148,"width": 80,"height": 30}}],"projectedCollision": [{"x": 53.48,"y": 179.2,"width": 84.04,"height": 76.8}]},
-  "v6_bedroom_7_rug": {"src": "furniture/bedroom/bedroom_rug_main.png","sourceWidth": 384,"sourceHeight": 247,"visibleBounds": {"x": 1,"y": 1,"width": 382,"height": 246},"surfaces": [{"kind": "floor","bounds": {"x": 1,"y": 1,"width": 382,"height": 246}}],"projectedCollision": []},
-  "v6_bedroom_8_plant_tl": {"src": "furniture/bedroom/bedroom_plant_tl.png","sourceWidth": 118,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 117,"height": 256},"surfaces": [{"kind": "watering","bounds": {"x": 34,"y": 164,"width": 50,"height": 24}}],"projectedCollision": [{"x": 32.76,"y": 184.32,"width": 51.48,"height": 71.68}]},
-  "v6_bedroom_9_plant_bl": {"src": "furniture/bedroom/bedroom_plant_bl.png","sourceWidth": 177,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 1,"width": 177,"height": 255},"surfaces": [{"kind": "watering","bounds": {"x": 54,"y": 110,"width": 70,"height": 25}}],"projectedCollision": [{"x": 44.25,"y": 159.1,"width": 88.5,"height": 73.95}]},
-  "v6_bedroom_10_art": {"src": "furniture/bedroom/bedroom_art_main.png","sourceWidth": 256,"sourceHeight": 189,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 189},"surfaces": [],"projectedCollision": []},
-  "v6_bathroom_0_": {"src": "furniture/bathroom/bathroom_bathtub.png","sourceWidth": 320,"sourceHeight": 224,"visibleBounds": {"x": 1,"y": 0,"width": 319,"height": 224},"surfaces": [{"kind": "interior","bounds": {"x": 39.28,"y": 56.0,"width": 248.82,"height": 62.72}}],"projectedCollision": [{"x": 26.52,"y": 161.28,"width": 274.34,"height": 62.72}]},
-  "v6_bathroom_1_": {"src": "furniture/bathroom/bathroom_toilet.png","sourceWidth": 136,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 136,"height": 256},"surfaces": [{"kind": "seat","bounds": {"x": 27.2,"y": 117.76,"width": 81.6,"height": 66.56}}],"projectedCollision": [{"x": 32.64,"y": 194.56,"width": 70.72,"height": 61.44}]},
-  "v6_bathroom_2_": {"src": "furniture/bathroom/bathroom_sink_cabinet.png","sourceWidth": 207,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 1,"width": 207,"height": 255},"surfaces": [{"kind": "top","bounds": {"x": 8.28,"y": 11.2,"width": 190.44,"height": 91.8}}],"projectedCollision": [{"x": 8.28,"y": 207.55,"width": 190.44,"height": 48.45}]},
-  "v6_bathroom_4_mat": {"src": "furniture/bathroom/bathroom_bath_mat.png","sourceWidth": 256,"sourceHeight": 167,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 167},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 256,"height": 167}}],"projectedCollision": []},
-  "v6_bathroom_5_hamper": {"src": "furniture/bathroom/bathroom_hamper_bottom.png","sourceWidth": 244,"sourceHeight": 256,"visibleBounds": {"x": 1,"y": 1,"width": 242,"height": 255},"surfaces": [{"kind": "interior","bounds": {"x": 34.88,"y": 21.4,"width": 174.24,"height": 66.3}}],"projectedCollision": [{"x": 30.04,"y": 192.25,"width": 183.92,"height": 63.75}]},
-  "v6_theater_0_": {"src": "furniture/theater/theater_screen_set.png","sourceWidth": 480,"sourceHeight": 332,"visibleBounds": {"x": 1,"y": 1,"width": 478,"height": 330},"surfaces": [],"projectedCollision": [{"x": 77.48,"y": 274.9,"width": 325.04,"height": 56.1}]},
-  "v6_theater_2_back": {"src": "furniture/theater/theater_sectional_sofa.png","sourceWidth": 420,"sourceHeight": 288,"visibleBounds": {"x": 0,"y": 0,"width": 420,"height": 288},"surfaces": [{"kind": "cushion","bounds": {"x": 16.8,"y": 97.92,"width": 117.6,"height": 172.8}},{"kind": "cushion","bounds": {"x": 105.0,"y": 72.0,"width": 298.2,"height": 112.32}}],"projectedCollision": [{"x": 8.4,"y": 167.04,"width": 134.4,"height": 120.96},{"x": 109.2,"y": 144.0,"width": 302.4,"height": 57.6}]},
-  "v6_living_0_": {"src": "furniture/living/living_sofa.png","sourceWidth": 360,"sourceHeight": 201,"visibleBounds": {"x": 0,"y": 0,"width": 360,"height": 201},"surfaces": [{"kind": "cushion","bounds": {"x": 43.2,"y": 98.49,"width": 273.6,"height": 60.3}}],"projectedCollision": [{"x": 10.8,"y": 146.73,"width": 338.4,"height": 54.27}]},
-  "v6_living_4_": {"src": "furniture/living/living_single_sofa.png","sourceWidth": 280,"sourceHeight": 210,"visibleBounds": {"x": 0,"y": 0,"width": 280,"height": 210},"surfaces": [{"kind": "cushion","bounds": {"x": 42.0,"y": 102.9,"width": 196.0,"height": 63.0}}],"projectedCollision": [{"x": 8.4,"y": 153.3,"width": 263.2,"height": 56.7}]},
-  "v6_living_6_": {"src": "furniture/living/living_coffee_table.png","sourceWidth": 320,"sourceHeight": 232,"visibleBounds": {"x": 0,"y": 1,"width": 319,"height": 230},"surfaces": [{"kind": "top","bounds": {"x": 12.76,"y": 5.6,"width": 293.48,"height": 147.2}}],"projectedCollision": [{"x": 12.76,"y": 143.6,"width": 293.48,"height": 87.4}]},
-  "v6_living_15_art": {"src": "furniture/living/art_frame.png","sourceWidth": 256,"sourceHeight": 187,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 187},"surfaces": [],"projectedCollision": []},
-  "v6_kitchen_0_": {"src": "furniture/kitchen/kitchen_stove_unit.png","sourceWidth": 154,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 154,"height": 256},"surfaces": [{"kind": "top","bounds": {"x": 6.16,"y": 79.36,"width": 141.68,"height": 74.24}}],"projectedCollision": [{"x": 7.7,"y": 179.2,"width": 138.6,"height": 76.8}]},
-  "v6_kitchen_2_": {"src": "furniture/kitchen/kitchen_fridge.png","sourceWidth": 155,"sourceHeight": 280,"visibleBounds": {"x": 0,"y": 0,"width": 155,"height": 280},"surfaces": [{"kind": "door","bounds": {"x": 60,"y": 147,"width": 88,"height": 115},"rise": 37}],"projectedCollision": [{"x": 6.2,"y": 218.4,"width": 142.6,"height": 61.6}]},
-  "v6_kitchen_3_": {"src": "furniture/kitchen/kitchen_sink.png","sourceWidth": 224,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 224,"height": 256},"surfaces": [{"kind": "top","bounds": {"x": 8.96,"y": 5.12,"width": 206.08,"height": 135.68}}],"projectedCollision": [{"x": 8.96,"y": 179.2,"width": 206.08,"height": 76.8}]},
-  "v6_kitchen_4_": {"src": "furniture/kitchen/kitchen_sideboard.png","sourceWidth": 280,"sourceHeight": 223,"visibleBounds": {"x": 0,"y": 0,"width": 280,"height": 223},"surfaces": [{"kind": "top","bounds": {"x": 8.4,"y": 6.69,"width": 263.2,"height": 82.51}}],"projectedCollision": [{"x": 8.4,"y": 160.56,"width": 263.2,"height": 62.44}]},
-  "v6_kitchen_5_": {"src": "furniture/kitchen/kitchen_dining_table.png","sourceWidth": 320,"sourceHeight": 257,"visibleBounds": {"x": 1,"y": 0,"width": 318,"height": 257},"surfaces": [{"kind": "top","bounds": {"x": 10.54,"y": 5.14,"width": 298.92,"height": 161.91}}],"projectedCollision": [{"x": 13.72,"y": 169.62,"width": 292.56,"height": 87.38}]},
-  "v6_kitchen_6_": {"src": "furniture/kitchen/dining_chair_left.png","sourceWidth": 237,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 237,"height": 256},"surfaces": [{"kind": "seat","bounds": {"x": 14.22,"y": 138.24,"width": 201.45,"height": 56.32}}],"projectedCollision": [{"x": 9.48,"y": 184.32,"width": 218.04,"height": 71.68}]},
-  "v6_kitchen_7_": {"src": "furniture/kitchen/dining_chair_right.png","sourceWidth": 246,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 246,"height": 256},"surfaces": [{"kind": "seat","bounds": {"x": 14.76,"y": 138.24,"width": 209.1,"height": 56.32}}],"projectedCollision": [{"x": 9.84,"y": 184.32,"width": 226.32,"height": 71.68}]},
-  "v6_kitchen_10_": {"src": "furniture/kitchen/kitchen_dining_rug.png","sourceWidth": 384,"sourceHeight": 283,"visibleBounds": {"x": 1,"y": 1,"width": 382,"height": 282},"surfaces": [{"kind": "floor","bounds": {"x": 1,"y": 1,"width": 382,"height": 282}}],"projectedCollision": []},
-  "v6_kitchen_11_corner": {"src": "furniture/kitchen/kitchen_counter_right.png","sourceWidth": 280,"sourceHeight": 200,"visibleBounds": {"x": 0,"y": 1,"width": 279,"height": 199},"surfaces": [{"kind": "top","bounds": {"x": 5.58,"y": 4.98,"width": 267.84,"height": 99.5}}],"projectedCollision": [{"x": 5.58,"y": 136.32,"width": 267.84,"height": 63.68}]},
-  "v6_kitchen_12_mat": {"src": "furniture/kitchen/kitchen_mat_bottom.png","sourceWidth": 256,"sourceHeight": 145,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 145},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 256,"height": 145}}],"projectedCollision": []},
-  "v6_library_0_": {"src": "furniture/library/fireplace_bookshelf_left.png","sourceWidth": 177,"sourceHeight": 320,"visibleBounds": {"x": 0,"y": 0,"width": 177,"height": 320},"surfaces": [],"projectedCollision": [{"x": 5.31,"y": 262.4,"width": 166.38,"height": 57.6}]},
-  "v6_library_1_": {"src": "furniture/library/fireplace.png","sourceWidth": 260,"sourceHeight": 360,"visibleBounds": {"x": 1,"y": 0,"width": 258,"height": 360},"surfaces": [{"kind": "top","bounds": {"x": 6.16,"y": 180.0,"width": 247.68,"height": 39.6}},{"kind": "hearth","bounds": {"x": 75,"y": 253,"width": 110,"height": 73}}],"projectedCollision": [{"x": 6.16,"y": 298.8,"width": 247.68,"height": 61.2}]},
-  "v6_library_2_": {"src": "furniture/library/fireplace_bookshelf_right.png","sourceWidth": 185,"sourceHeight": 320,"visibleBounds": {"x": 0,"y": 0,"width": 185,"height": 320},"surfaces": [],"projectedCollision": [{"x": 5.55,"y": 262.4,"width": 173.9,"height": 57.6}]},
-  "v6_library_3_": {"src": "furniture/library/fireplace_armchair.png","sourceWidth": 239,"sourceHeight": 280,"visibleBounds": {"x": 0,"y": 0,"width": 239,"height": 280},"surfaces": [{"kind": "cushion","bounds": {"x": 47.8,"y": 137.2,"width": 150.57,"height": 67.2}}],"projectedCollision": [{"x": 11.95,"y": 196.0,"width": 215.1,"height": 84.0}]},
-  "v6_library_4_": {"src": "furniture/library/fireplace_side_table.png","sourceWidth": 239,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 239,"height": 256},"surfaces": [{"kind": "top","bounds": {"x": 11.95,"y": 5.12,"width": 215.1,"height": 135.68}}],"projectedCollision": [{"x": 11.95,"y": 179.2,"width": 215.1,"height": 76.8}]},
-  "v6_library_5_": {"src": "furniture/library/fireplace_rug.png","sourceWidth": 384,"sourceHeight": 267,"visibleBounds": {"x": 0,"y": 0,"width": 384,"height": 267},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 384,"height": 267}}],"projectedCollision": []},
-  "v6_library_6_": {"src": "furniture/library/fireplace_coffee_table.png","sourceWidth": 256,"sourceHeight": 153,"visibleBounds": {"x": 1,"y": 1,"width": 254,"height": 151},"surfaces": [{"kind": "top","bounds": {"x": 11.16,"y": 4.02,"width": 233.68,"height": 75.5}}],"projectedCollision": [{"x": 8.62,"y": 109.72,"width": 238.76,"height": 42.28}]},
-  "v6_library_9_mat": {"src": "furniture/library/fireplace_mat_door.png","sourceWidth": 256,"sourceHeight": 139,"visibleBounds": {"x": 0,"y": 0,"width": 256,"height": 139},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 256,"height": 139}}],"projectedCollision": []},
-  "v6_living_11_": {"src": "furniture/deck/deck_table.png","sourceWidth": 256,"sourceHeight": 256,"visibleBounds": {"x": 1,"y": 1,"width": 254,"height": 254},"surfaces": [{"kind": "top","bounds": {"x": 8.62,"y": 16.24,"width": 238.76,"height": 144.78}}],"projectedCollision": [{"x": 11.16,"y": 178.8,"width": 233.68,"height": 76.2}]},
-  "v6_living_13_deck": {"src": "furniture/deck/deck_bench.png","sourceWidth": 280,"sourceHeight": 179,"visibleBounds": {"x": 0,"y": 0,"width": 280,"height": 179},"surfaces": [{"kind": "seat","bounds": {"x": 22.4,"y": 91.29,"width": 235.2,"height": 41.17}}],"projectedCollision": [{"x": 8.4,"y": 130.67,"width": 263.2,"height": 48.33}]},
-  "v6_living_16_deck_swing": {"src": "furniture/deck/deck_swing.png","sourceWidth": 360,"sourceHeight": 314,"visibleBounds": {"x": 0,"y": 0,"width": 360,"height": 314},"surfaces": [{"kind": "seat","bounds": {"x": 79.2,"y": 200.96,"width": 201.6,"height": 47.1}}],"projectedCollision": [{"x": 10.8,"y": 235.5,"width": 338.4,"height": 78.5}]},
-  "v6_living_17_deck_plant_tl": {"src": "furniture/deck/deck_plant_tl.png","sourceWidth": 213,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 213,"height": 256},"surfaces": [{"kind": "watering","bounds": {"x": 59,"y": 135,"width": 96,"height": 30}}],"projectedCollision": [{"x": 57.51,"y": 174.08,"width": 97.98,"height": 81.92}]},
-  "v6_living_18_deck_plant_bl": {"src": "furniture/deck/deck_plant_bl.png","sourceWidth": 124,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 124,"height": 256},"surfaces": [{"kind": "watering","bounds": {"x": 37,"y": 160,"width": 50,"height": 25}}],"projectedCollision": [{"x": 37.2,"y": 184.32,"width": 49.6,"height": 71.68}]},
-  "v6_living_19_deck_plant_br": {"src": "furniture/deck/deck_plant_br.png","sourceWidth": 189,"sourceHeight": 256,"visibleBounds": {"x": 0,"y": 0,"width": 188,"height": 256},"surfaces": [{"kind": "watering","bounds": {"x": 51,"y": 145,"width": 86,"height": 28}}],"projectedCollision": [{"x": 50.76,"y": 174.08,"width": 86.48,"height": 81.92}]},
-  "storage_armchair": {"src": "furniture/storage/armchair.png","sourceWidth": 99,"sourceHeight": 110,"visibleBounds": {"x": 0,"y": 0,"width": 99,"height": 110},"surfaces": [{"kind": "cushion","bounds": {"x": 17.82,"y": 52.8,"width": 61.38,"height": 28.6}}],"projectedCollision": [{"x": 4.95,"y": 79.2,"width": 89.1,"height": 30.8}]},
-  "storage_armchair_leather": {"src": "furniture/storage/armchair_leather.png","sourceWidth": 175,"sourceHeight": 185,"visibleBounds": {"x": 0,"y": 0,"width": 175,"height": 185},"surfaces": [{"kind": "cushion","bounds": {"x": 31.5,"y": 90.65,"width": 112.0,"height": 48.1}}],"projectedCollision": [{"x": 7.0,"y": 133.2,"width": 161.0,"height": 51.8}]},
-  "storage_basin": {"src": "furniture/storage/basin.png","sourceWidth": 80,"sourceHeight": 164,"visibleBounds": {"x": 0,"y": 0,"width": 80,"height": 164},"surfaces": [{"kind": "top","bounds": {"x": 12.0,"y": 78.72,"width": 56.0,"height": 26.24}}],"projectedCollision": [{"x": 14.4,"y": 129.56,"width": 51.2,"height": 34.44}]},
-  "storage_basket": {"src": "furniture/storage/basket.png","sourceWidth": 116,"sourceHeight": 116,"visibleBounds": {"x": 0,"y": 0,"width": 116,"height": 116},"surfaces": [{"kind": "interior","bounds": {"x": 11.6,"y": 11.6,"width": 92.8,"height": 37.12}}],"projectedCollision": [{"x": 11.6,"y": 87.0,"width": 92.8,"height": 29.0}]},
-  "storage_bathmat": {"src": "furniture/storage/bathmat.png","sourceWidth": 109,"sourceHeight": 64,"visibleBounds": {"x": 0,"y": 0,"width": 109,"height": 64},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 109,"height": 64}}],"projectedCollision": []},
-  "storage_bathtub": {"src": "furniture/storage/bathtub.png","sourceWidth": 164,"sourceHeight": 119,"visibleBounds": {"x": 0,"y": 0,"width": 164,"height": 119},"surfaces": [{"kind": "interior","bounds": {"x": 19.68,"y": 35.7,"width": 127.92,"height": 33.32}}],"projectedCollision": [{"x": 13.12,"y": 86.87,"width": 141.04,"height": 32.13}]},
-  "storage_bed": {"src": "furniture/storage/bed.png","sourceWidth": 150,"sourceHeight": 164,"visibleBounds": {"x": 0,"y": 0,"width": 150,"height": 164},"surfaces": [{"kind": "mattress","bounds": {"x": 12.0,"y": 34.44,"width": 126.0,"height": 88.56}}],"projectedCollision": [{"x": 6.0,"y": 32.8,"width": 138.0,"height": 131.2}]},
-  "storage_bookshelf": {"src": "furniture/storage/bookshelf.png","sourceWidth": 112,"sourceHeight": 167,"visibleBounds": {"x": 0,"y": 0,"width": 112,"height": 167},"surfaces": [],"projectedCollision": [{"x": 11.2,"y": 136.94,"width": 89.6,"height": 30.06}]},
-  "storage_bowls": {"src": "furniture/storage/bowls.png","sourceWidth": 150,"sourceHeight": 56,"visibleBounds": {"x": 0,"y": 0,"width": 150,"height": 56},"surfaces": [{"kind": "interior","bounds": {"x": 3.0,"y": 8.96,"width": 144.0,"height": 28.56}}],"projectedCollision": [{"x": 3.0,"y": 38.08,"width": 144.0,"height": 17.92}]},
-  "storage_cat_bowl": {"src": "furniture/storage/cat_bowl.png","sourceWidth": 75,"sourceHeight": 56,"visibleBounds": {"x": 0,"y": 0,"width": 75,"height": 56},"surfaces": [{"kind": "interior","bounds": {"x": 13,"y": 10,"width": 48,"height": 16}}],"projectedCollision": [{"x": 3,"y": 38,"width": 69,"height": 18}]},
-  "storage_braided_rug": {"src": "furniture/storage/braided_rug.png","sourceWidth": 225,"sourceHeight": 101,"visibleBounds": {"x": 0,"y": 0,"width": 225,"height": 101},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 225,"height": 101}}],"projectedCollision": []},
-  "storage_cat_bed": {"src": "furniture/storage/cat_bed.png","sourceWidth": 152,"sourceHeight": 106,"visibleBounds": {"x": 0,"y": 0,"width": 152,"height": 106},"surfaces": [{"kind": "cushion","bounds": {"x": 27.36,"y": 31.8,"width": 97.28,"height": 44.52}}],"projectedCollision": [{"x": 6.08,"y": 72.08,"width": 139.84,"height": 33.92}]},
-  "storage_cat_tree": {"src": "furniture/storage/cat_tree.png","sourceWidth": 139,"sourceHeight": 149,"visibleBounds": {"x": 0,"y": 0,"width": 139,"height": 149},"surfaces": [{"kind": "top","bounds": {"x": 20.85,"y": 2.98,"width": 70.89,"height": 28.31}}],"projectedCollision": [{"x": 34.75,"y": 116.22,"width": 76.45,"height": 32.78}]},
-  "storage_chair": {"src": "furniture/storage/chair.png","sourceWidth": 52,"sourceHeight": 102,"visibleBounds": {"x": 0,"y": 0,"width": 52,"height": 102},"surfaces": [{"kind": "seat","bounds": {"x": 7.28,"y": 58.14,"width": 37.44,"height": 19.38}}],"projectedCollision": [{"x": 5.2,"y": 75.48,"width": 41.6,"height": 26.52}]},
-  "storage_coffee_table": {"src": "furniture/storage/coffee_table.png","sourceWidth": 137,"sourceHeight": 97,"visibleBounds": {"x": 0,"y": 0,"width": 137,"height": 97},"surfaces": [{"kind": "top","bounds": {"x": 6.85,"y": 11.64,"width": 123.3,"height": 41.71}}],"projectedCollision": [{"x": 5.48,"y": 67.9,"width": 126.04,"height": 29.1}]},
-  "storage_counter": {"src": "furniture/storage/counter.png","sourceWidth": 134,"sourceHeight": 110,"visibleBounds": {"x": 0,"y": 0,"width": 134,"height": 110},"surfaces": [{"kind": "top","bounds": {"x": 4.02,"y": 2.2,"width": 125.96,"height": 41.8}}],"projectedCollision": [{"x": 4.02,"y": 77.0,"width": 125.96,"height": 33.0}]},
-  "storage_deck_swing": {"src": "furniture/deck/deck_swing.png","sourceWidth": 360,"sourceHeight": 314,"visibleBounds": {"x": 0,"y": 0,"width": 360,"height": 314},"surfaces": [{"kind": "seat","bounds": {"x": 79.2,"y": 200.96,"width": 201.6,"height": 47.1}}],"projectedCollision": [{"x": 10.8,"y": 235.5,"width": 338.4,"height": 78.5}]},
-  "storage_dining_table": {"src": "furniture/storage/dining_table.png","sourceWidth": 136,"sourceHeight": 105,"visibleBounds": {"x": 0,"y": 0,"width": 136,"height": 105},"surfaces": [{"kind": "top","bounds": {"x": 5.44,"y": 3.15,"width": 125.12,"height": 60.9}}],"projectedCollision": [{"x": 6.8,"y": 71.4,"width": 122.4,"height": 33.6}]},
-  "storage_fireplace": {"src": "furniture/storage/fireplace.png","sourceWidth": 138,"sourceHeight": 168,"visibleBounds": {"x": 0,"y": 0,"width": 138,"height": 168},"surfaces": [{"kind": "top","bounds": {"x": 6.9,"y": 60.48,"width": 124.2,"height": 18.48}},{"kind": "hearth","bounds": {"x": 42,"y": 110,"width": 55,"height": 39}}],"projectedCollision": [{"x": 4.14,"y": 137.76,"width": 129.72,"height": 30.24}]},
-  "storage_fridge": {"src": "furniture/storage/fridge.png","sourceWidth": 71,"sourceHeight": 148,"visibleBounds": {"x": 0,"y": 0,"width": 71,"height": 148},"surfaces": [{"kind": "door","bounds": {"x": 4,"y": 65,"width": 63,"height": 70}}],"projectedCollision": [{"x": 2.84,"y": 118.4,"width": 65.32,"height": 29.6}]},
-  "storage_gramophone": {"src": "furniture/storage/gramophone.png","sourceWidth": 186,"sourceHeight": 293,"visibleBounds": {"x": 0,"y": 0,"width": 186,"height": 293},"surfaces": [{"kind": "top","bounds": {"x": 11.16,"y": 164.08,"width": 163.68,"height": 55.67}}],"projectedCollision": [{"x": 18.6,"y": 216.82,"width": 148.8,"height": 76.18}]},
-  "storage_hanging_plant": {"src": "furniture/storage/hanging_plant.png","sourceWidth": 108,"sourceHeight": 216,"visibleBounds": {"x": 0,"y": 0,"width": 108,"height": 216},"surfaces": [{"kind": "watering","bounds": {"x": 30,"y": 110,"width": 48,"height": 25}}],"projectedCollision": []},
-  "storage_herbs": {"src": "furniture/storage/herbs.png","sourceWidth": 156,"sourceHeight": 103,"visibleBounds": {"x": 0,"y": 0,"width": 156,"height": 103},"surfaces": [{"kind": "top","bounds": {"x": 4.68,"y": 74.16,"width": 146.64,"height": 15.45}},{"kind": "watering","bounds": {"x": 14,"y": 46,"width": 128,"height": 15}}],"projectedCollision": [{"x": 4.68,"y": 82.4,"width": 146.64,"height": 20.6}]},
-  "storage_lamp": {"src": "furniture/storage/lamp.png","sourceWidth": 56,"sourceHeight": 124,"visibleBounds": {"x": 0,"y": 0,"width": 56,"height": 124},"surfaces": [],"projectedCollision": [{"x": 16.8,"y": 105.4,"width": 22.4,"height": 18.6}]},
-  "storage_lamp_table": {"src": "furniture/storage/lamp_table.png","sourceWidth": 64,"sourceHeight": 113,"visibleBounds": {"x": 0,"y": 0,"width": 64,"height": 113},"surfaces": [{"kind": "top","bounds": {"x": 6.4,"y": 42.94,"width": 51.2,"height": 20.34}}],"projectedCollision": [{"x": 6.4,"y": 85.88,"width": 51.2,"height": 27.12}]},
-  "storage_leafy_shelf": {"src": "furniture/storage/leafy_shelf.png","sourceWidth": 154,"sourceHeight": 214,"visibleBounds": {"x": 0,"y": 0,"width": 154,"height": 214},"surfaces": [],"projectedCollision": [{"x": 18.48,"y": 162.64,"width": 117.04,"height": 51.36}]},
-  "storage_logs": {"src": "furniture/storage/logs.png","sourceWidth": 161,"sourceHeight": 137,"visibleBounds": {"x": 0,"y": 0,"width": 161,"height": 137},"surfaces": [],"projectedCollision": [{"x": 8.05,"y": 98.64,"width": 144.9,"height": 38.36}]},
-  "storage_night_painting": {"src": "furniture/storage/night_painting.png","sourceWidth": 142,"sourceHeight": 113,"visibleBounds": {"x": 0,"y": 0,"width": 142,"height": 113},"surfaces": [],"projectedCollision": []},
-  "storage_nightstand": {"src": "furniture/storage/nightstand.png","sourceWidth": 65,"sourceHeight": 118,"visibleBounds": {"x": 0,"y": 0,"width": 65,"height": 118},"surfaces": [{"kind": "top","bounds": {"x": 5.85,"y": 44.84,"width": 53.3,"height": 21.24}}],"projectedCollision": [{"x": 5.85,"y": 90.86,"width": 53.3,"height": 27.14}]},
-  "storage_ottoman": {"src": "furniture/storage/ottoman.png","sourceWidth": 163,"sourceHeight": 126,"visibleBounds": {"x": 0,"y": 0,"width": 163,"height": 126},"surfaces": [{"kind": "cushion","bounds": {"x": 22.82,"y": 20.16,"width": 132.03,"height": 49.14}}],"projectedCollision": [{"x": 13.04,"y": 86.94,"width": 145.07,"height": 39.06}]},
-  "storage_painting": {"src": "furniture/storage/painting.png","sourceWidth": 127,"sourceHeight": 87,"visibleBounds": {"x": 0,"y": 0,"width": 127,"height": 87},"surfaces": [],"projectedCollision": []},
-  "storage_plant": {"src": "furniture/storage/plant.png","sourceWidth": 81,"sourceHeight": 102,"visibleBounds": {"x": 0,"y": 0,"width": 81,"height": 102},"surfaces": [{"kind": "watering","bounds": {"x": 24,"y": 63,"width": 33,"height": 12}}],"projectedCollision": [{"x": 24.3,"y": 74.46,"width": 32.4,"height": 27.54}]},
-  "storage_plant_small": {"src": "furniture/storage/plant_small.png","sourceWidth": 66,"sourceHeight": 82,"visibleBounds": {"x": 0,"y": 0,"width": 66,"height": 82},"surfaces": [{"kind": "watering","bounds": {"x": 20,"y": 49,"width": 26,"height": 11}}],"projectedCollision": [{"x": 19.8,"y": 59.04,"width": 26.4,"height": 22.96}]},
-  "storage_radio": {"src": "furniture/storage/radio.png","sourceWidth": 173,"sourceHeight": 229,"visibleBounds": {"x": 0,"y": 0,"width": 173,"height": 229},"surfaces": [],"projectedCollision": [{"x": 13.84,"y": 174.04,"width": 145.32,"height": 54.96}]},
-  "storage_record_crate": {"src": "furniture/storage/record_crate.png","sourceWidth": 144,"sourceHeight": 135,"visibleBounds": {"x": 0,"y": 0,"width": 144,"height": 135},"surfaces": [{"kind": "interior","bounds": {"x": 11.52,"y": 13.5,"width": 120.96,"height": 59.4}}],"projectedCollision": [{"x": 8.64,"y": 94.5,"width": 126.72,"height": 40.5}]},
-  "storage_record_player": {"src": "furniture/storage/record_player.png","sourceWidth": 136,"sourceHeight": 91,"visibleBounds": {"x": 0,"y": 0,"width": 136,"height": 91},"surfaces": [{"kind": "top","bounds": {"x": 5.44,"y": 16.38,"width": 125.12,"height": 43.68}}],"projectedCollision": [{"x": 6.8,"y": 68.25,"width": 122.4,"height": 22.75}]},
-  "storage_rug": {"src": "furniture/storage/rug.png","sourceWidth": 202,"sourceHeight": 124,"visibleBounds": {"x": 0,"y": 0,"width": 202,"height": 124},"surfaces": [{"kind": "floor","bounds": {"x": 0,"y": 0,"width": 202,"height": 124}}],"projectedCollision": []},
-  "storage_sconce": {"src": "furniture/storage/sconce.png","sourceWidth": 77,"sourceHeight": 101,"visibleBounds": {"x": 0,"y": 0,"width": 77,"height": 101},"surfaces": [],"projectedCollision": []},
-  "storage_shelf": {"src": "furniture/storage/shelf.png","sourceWidth": 112,"sourceHeight": 163,"visibleBounds": {"x": 0,"y": 0,"width": 112,"height": 163},"surfaces": [],"projectedCollision": [{"x": 8.96,"y": 130.4,"width": 94.08,"height": 32.6}]},
-  "storage_sink": {"src": "furniture/storage/sink.png","sourceWidth": 100,"sourceHeight": 111,"visibleBounds": {"x": 0,"y": 0,"width": 100,"height": 111},"surfaces": [{"kind": "top","bounds": {"x": 4.0,"y": 21.09,"width": 92.0,"height": 37.74}}],"projectedCollision": [{"x": 5.0,"y": 86.58,"width": 90.0,"height": 24.42}]},
-  "storage_sofa_pink": {"src": "furniture/storage/sofa_pink.png","sourceWidth": 183,"sourceHeight": 114,"visibleBounds": {"x": 0,"y": 0,"width": 183,"height": 114},"surfaces": [{"kind": "cushion","bounds": {"x": 21.96,"y": 57.0,"width": 139.08,"height": 31.92}}],"projectedCollision": [{"x": 5.49,"y": 83.22,"width": 172.02,"height": 30.78}]},
-  "storage_sofa_pink_back": {"src": "furniture/storage/sofa_pink_back.png","sourceWidth": 153,"sourceHeight": 88,"visibleBounds": {"x": 0,"y": 0,"width": 153,"height": 88},"surfaces": [{"kind": "cushion","bounds": {"x": 18.36,"y": 43.12,"width": 116.28,"height": 24.64},"inferred": true}],"projectedCollision": [{"x": 4.59,"y": 64.24,"width": 143.82,"height": 23.76}]},
-  "storage_sofa_red": {"src": "furniture/storage/sofa_red.png","sourceWidth": 182,"sourceHeight": 114,"visibleBounds": {"x": 0,"y": 0,"width": 182,"height": 114},"surfaces": [{"kind": "cushion","bounds": {"x": 21.84,"y": 57.0,"width": 138.32,"height": 31.92}}],"projectedCollision": [{"x": 5.46,"y": 83.22,"width": 171.08,"height": 30.78}]},
-  "storage_sofa_red_back": {"src": "furniture/storage/sofa_red_back.png","sourceWidth": 153,"sourceHeight": 89,"visibleBounds": {"x": 0,"y": 0,"width": 153,"height": 89},"surfaces": [{"kind": "cushion","bounds": {"x": 18.36,"y": 43.61,"width": 116.28,"height": 24.92},"inferred": true}],"projectedCollision": [{"x": 4.59,"y": 64.97,"width": 143.82,"height": 24.03}]},
-  "storage_stove": {"src": "furniture/storage/stove.png","sourceWidth": 137,"sourceHeight": 112,"visibleBounds": {"x": 0,"y": 0,"width": 137,"height": 112},"surfaces": [{"kind": "top","bounds": {"x": 4.11,"y": 13.44,"width": 128.78,"height": 40.32}}],"projectedCollision": [{"x": 4.11,"y": 82.88,"width": 128.78,"height": 29.12}]},
-  "storage_string_lights": {"src": "furniture/storage/string_lights.png","sourceWidth": 194,"sourceHeight": 65,"visibleBounds": {"x": 0,"y": 0,"width": 194,"height": 65},"surfaces": [],"projectedCollision": []},
-  "storage_tall_plant": {"src": "furniture/storage/tall_plant.png","sourceWidth": 60,"sourceHeight": 130,"visibleBounds": {"x": 0,"y": 0,"width": 60,"height": 130},"surfaces": [{"kind": "watering","bounds": {"x": 17,"y": 85,"width": 26,"height": 12}}],"projectedCollision": [{"x": 17.4,"y": 96.2,"width": 25.2,"height": 33.8}]},
-  "storage_tea_cart": {"src": "furniture/storage/tea_cart.png","sourceWidth": 142,"sourceHeight": 149,"visibleBounds": {"x": 0,"y": 0,"width": 142,"height": 149},"surfaces": [{"kind": "top","bounds": {"x": 14.2,"y": 17.88,"width": 116.44,"height": 58.11}}],"projectedCollision": [{"x": 5.68,"y": 107.28,"width": 130.64,"height": 41.72}]},
-  "storage_tea_table": {"src": "furniture/storage/tea_table.png","sourceWidth": 143,"sourceHeight": 165,"visibleBounds": {"x": 0,"y": 0,"width": 143,"height": 165},"surfaces": [{"kind": "top","bounds": {"x": 5.72,"y": 31.35,"width": 131.56,"height": 59.4}}],"projectedCollision": [{"x": 28.6,"y": 122.1,"width": 85.8,"height": 42.9}]},
-  "storage_telescope": {"src": "furniture/storage/telescope.png","sourceWidth": 110,"sourceHeight": 150,"visibleBounds": {"x": 0,"y": 0,"width": 110,"height": 150},"surfaces": [{"kind": "eyepiece","bounds": {"x": 2,"y": 52,"width": 15,"height": 14}},{"kind": "objective","bounds": {"x": 91,"y": 1,"width": 17,"height": 27}}],"projectedCollision": [{"x": 19.8,"y": 100.5,"width": 73.7,"height": 49.5}]},
-  "storage_toilet": {"src": "furniture/storage/toilet.png","sourceWidth": 57,"sourceHeight": 110,"visibleBounds": {"x": 0,"y": 0,"width": 57,"height": 110},"surfaces": [{"kind": "seat","bounds": {"x": 11.4,"y": 50.6,"width": 34.2,"height": 28.6}}],"projectedCollision": [{"x": 13.68,"y": 83.6,"width": 29.64,"height": 26.4}]},
-  "storage_walnut_console": {"src": "furniture/storage/walnut_console.png","sourceWidth": 224,"sourceHeight": 297,"visibleBounds": {"x": 0,"y": 0,"width": 224,"height": 297},"surfaces": [{"kind": "top","bounds": {"x": 26.88,"y": 136.62,"width": 179.2,"height": 68.31}}],"projectedCollision": [{"x": 17.92,"y": 213.84,"width": 194.88,"height": 83.16}]},
-  "storage_wardrobe": {"src": "furniture/storage/wardrobe.png","sourceWidth": 107,"sourceHeight": 149,"visibleBounds": {"x": 0,"y": 0,"width": 107,"height": 149},"surfaces": [],"projectedCollision": [{"x": 4.28,"y": 122.18,"width": 98.44,"height": 26.82}]},
-  "storage_yarn": {"src": "furniture/storage/yarn.png","sourceWidth": 139,"sourceHeight": 108,"visibleBounds": {"x": 0,"y": 0,"width": 139,"height": 108},"surfaces": [{"kind": "interior","bounds": {"x": 5.56,"y": 14.04,"width": 127.88,"height": 46.44}}],"projectedCollision": [{"x": 11.12,"y": 75.6,"width": 116.76,"height": 32.4}]},
-  "storage_coffee_maker": {"src": "furniture/storage/coffee_maker.png","sourceWidth": 140,"sourceHeight": 172,"visibleBounds": {"x": 2,"y": 2,"width": 136,"height": 168},"surfaces": [{"kind": "top","bounds": {"x": 12,"y": 54,"width": 116,"height": 46}}],"projectedCollision": [{"x": 14,"y": 130,"width": 112,"height": 38}]},
-  "storage_easel": {"src": "furniture/storage/easel.png","sourceWidth": 101,"sourceHeight": 186,"visibleBounds": {"x": 2,"y": 2,"width": 97,"height": 182},"surfaces": [],"projectedCollision": [{"x": 18,"y": 144,"width": 66,"height": 38}]},
-  "storage_litter_box": {"src": "furniture/storage/litter_box.png","sourceWidth": 144,"sourceHeight": 144,"visibleBounds": {"x": 2,"y": 2,"width": 140,"height": 140},"surfaces": [{"kind": "interior","bounds": {"x": 28,"y": 54,"width": 64,"height": 40}}],"projectedCollision": [{"x": 16,"y": 102,"width": 112,"height": 38}]},
-  "storage_popcorn_stand": {"src": "furniture/storage/popcorn_stand.png","sourceWidth": 113,"sourceHeight": 190,"visibleBounds": {"x": 2,"y": 2,"width": 109,"height": 186},"surfaces": [{"kind": "top","bounds": {"x": 16,"y": 72,"width": 78,"height": 42}}],"projectedCollision": [{"x": 14,"y": 148,"width": 84,"height": 36}]},
-  "storage_yoga_mat": {"src": "furniture/storage/yoga_mat.png","sourceWidth": 200,"sourceHeight": 84,"visibleBounds": {"x": 2,"y": 2,"width": 196,"height": 80},"surfaces": [{"kind": "floor","bounds": {"x": 2,"y": 2,"width": 196,"height": 80}}],"projectedCollision": []},
-  "dir_armchair_front": {"src": "furniture/directional/armchair_front.png","sourceWidth": 264,"sourceHeight": 338,"visibleBounds": {"x": 0,"y": 0,"width": 264,"height": 338},"surfaces": [{"kind": "cushion","bounds": {"x": 42.24,"y": 162.24,"width": 179.52,"height": 91.26}}],"projectedCollision": [{"x": 10.56,"y": 243.36,"width": 242.88,"height": 94.64}]},
-  "dir_armchair_back": {"src": "furniture/directional/armchair_back.png","sourceWidth": 264,"sourceHeight": 306,"visibleBounds": {"x": 0,"y": 0,"width": 264,"height": 306},"surfaces": [{"kind": "cushion","bounds": {"x": 42.24,"y": 146.88,"width": 179.52,"height": 82.62},"inferred": true}],"projectedCollision": [{"x": 10.56,"y": 223.38,"width": 242.88,"height": 82.62}]},
-  "dir_armchair_left": {"src": "furniture/directional/armchair_left.png","sourceWidth": 249,"sourceHeight": 338,"visibleBounds": {"x": 0,"y": 0,"width": 249,"height": 338},"surfaces": [{"kind": "cushion","bounds": {"x": 24.9,"y": 162.24,"width": 164.34,"height": 81.12}}],"projectedCollision": [{"x": 9.96,"y": 246.74,"width": 229.08,"height": 91.26}]},
-  "dir_armchair_right": {"src": "furniture/directional/armchair_right.png","sourceWidth": 248,"sourceHeight": 338,"visibleBounds": {"x": 0,"y": 0,"width": 248,"height": 338},"surfaces": [{"kind": "cushion","bounds": {"x": 59.52,"y": 162.24,"width": 163.68,"height": 81.12}}],"projectedCollision": [{"x": 9.92,"y": 246.74,"width": 228.16,"height": 91.26}]},
-  "dir_armchair_leather_front": {"src": "furniture/directional/armchair_leather_front.png","sourceWidth": 295,"sourceHeight": 357,"visibleBounds": {"x": 0,"y": 0,"width": 295,"height": 357},"surfaces": [{"kind": "cushion","bounds": {"x": 47.2,"y": 174.93,"width": 200.6,"height": 92.82}}],"projectedCollision": [{"x": 11.8,"y": 257.04,"width": 271.4,"height": 99.96}]},
-  "dir_armchair_leather_back": {"src": "furniture/directional/armchair_leather_back.png","sourceWidth": 284,"sourceHeight": 324,"visibleBounds": {"x": 0,"y": 0,"width": 284,"height": 324},"surfaces": [{"kind": "cushion","bounds": {"x": 45.44,"y": 158.76,"width": 193.12,"height": 84.24},"inferred": true}],"projectedCollision": [{"x": 11.36,"y": 236.52,"width": 261.28,"height": 87.48}]},
-  "dir_armchair_leather_left": {"src": "furniture/directional/armchair_leather_left.png","sourceWidth": 272,"sourceHeight": 351,"visibleBounds": {"x": 0,"y": 0,"width": 272,"height": 351},"surfaces": [{"kind": "cushion","bounds": {"x": 27.2,"y": 168.48,"width": 179.52,"height": 84.24}}],"projectedCollision": [{"x": 10.88,"y": 256.23,"width": 250.24,"height": 94.77}]},
-  "dir_armchair_leather_right": {"src": "furniture/directional/armchair_leather_right.png","sourceWidth": 272,"sourceHeight": 351,"visibleBounds": {"x": 0,"y": 0,"width": 272,"height": 351},"surfaces": [{"kind": "cushion","bounds": {"x": 65.28,"y": 168.48,"width": 179.52,"height": 84.24}}],"projectedCollision": [{"x": 10.88,"y": 256.23,"width": 250.24,"height": 94.77}]},
-  "dir_bed_front": {"src": "furniture/directional/bed_front.png","sourceWidth": 290,"sourceHeight": 319,"visibleBounds": {"x": 0,"y": 0,"width": 290,"height": 319},"surfaces": [{"kind": "mattress","bounds": {"x": 23.2,"y": 66.99,"width": 243.6,"height": 172.26}}],"projectedCollision": [{"x": 11.6,"y": 63.8,"width": 266.8,"height": 255.2}]},
-  "dir_bed_back": {"src": "furniture/directional/bed_back.png","sourceWidth": 286,"sourceHeight": 228,"visibleBounds": {"x": 0,"y": 0,"width": 286,"height": 228},"surfaces": [{"kind": "mattress","bounds": {"x": 22.88,"y": 47.88,"width": 240.24,"height": 123.12},"inferred": true}],"projectedCollision": [{"x": 11.44,"y": 68.4,"width": 263.12,"height": 159.6}]},
-  "dir_bed_left": {"src": "furniture/directional/bed_left.png","sourceWidth": 287,"sourceHeight": 319,"visibleBounds": {"x": 0,"y": 0,"width": 287,"height": 319},"surfaces": [{"kind": "mattress","bounds": {"x": 22.96,"y": 102.08,"width": 229.6,"height": 165.88}}],"projectedCollision": [{"x": 8.61,"y": 95.7,"width": 269.78,"height": 223.3}]},
-  "dir_bed_right": {"src": "furniture/directional/bed_right.png","sourceWidth": 287,"sourceHeight": 319,"visibleBounds": {"x": 0,"y": 0,"width": 287,"height": 319},"surfaces": [{"kind": "mattress","bounds": {"x": 34.44,"y": 102.08,"width": 229.6,"height": 165.88}}],"projectedCollision": [{"x": 8.61,"y": 95.7,"width": 269.78,"height": 223.3}]},
-  "dir_chair_front": {"src": "furniture/directional/chair_front.png","sourceWidth": 272,"sourceHeight": 532,"visibleBounds": {"x": 0,"y": 0,"width": 272,"height": 532},"surfaces": [{"kind": "seat","bounds": {"x": 32.64,"y": 281.96,"width": 206.72,"height": 106.4}}],"projectedCollision": [{"x": 21.76,"y": 388.36,"width": 228.48,"height": 143.64}]},
-  "dir_chair_back": {"src": "furniture/directional/chair_back.png","sourceWidth": 267,"sourceHeight": 533,"visibleBounds": {"x": 0,"y": 0,"width": 267,"height": 533},"surfaces": [{"kind": "seat","bounds": {"x": 32.04,"y": 282.49,"width": 202.92,"height": 106.6},"inferred": true}],"projectedCollision": [{"x": 21.36,"y": 389.09,"width": 224.28,"height": 143.91}]},
-  "dir_chair_left": {"src": "furniture/directional/chair_left.png","sourceWidth": 257,"sourceHeight": 534,"visibleBounds": {"x": 0,"y": 0,"width": 257,"height": 534},"surfaces": [{"kind": "seat","bounds": {"x": 20.56,"y": 261.66,"width": 172.19,"height": 112.14}}],"projectedCollision": [{"x": 15.42,"y": 389.82,"width": 226.16,"height": 144.18}]},
-  "dir_chair_right": {"src": "furniture/directional/chair_right.png","sourceWidth": 257,"sourceHeight": 534,"visibleBounds": {"x": 0,"y": 0,"width": 257,"height": 534},"surfaces": [{"kind": "seat","bounds": {"x": 64.25,"y": 261.66,"width": 172.19,"height": 112.14}}],"projectedCollision": [{"x": 15.42,"y": 389.82,"width": 226.16,"height": 144.18}]},
-  "dir_sofa_pink_front": {"src": "furniture/directional/sofa_pink_front.png","sourceWidth": 363,"sourceHeight": 227,"visibleBounds": {"x": 0,"y": 0,"width": 363,"height": 227},"surfaces": [{"kind": "cushion","bounds": {"x": 43.56,"y": 111.23,"width": 275.88,"height": 63.56}}],"projectedCollision": [{"x": 10.89,"y": 165.71,"width": 341.22,"height": 61.29}]},
-  "dir_sofa_pink_back": {"src": "furniture/directional/sofa_pink_back.png","sourceWidth": 358,"sourceHeight": 204,"visibleBounds": {"x": 0,"y": 0,"width": 358,"height": 204},"surfaces": [{"kind": "cushion","bounds": {"x": 42.96,"y": 99.96,"width": 272.08,"height": 57.12},"inferred": true}],"projectedCollision": [{"x": 10.74,"y": 148.92,"width": 336.52,"height": 55.08}]},
-  "dir_sofa_pink_left": {"src": "furniture/directional/sofa_pink_left.png","sourceWidth": 174,"sourceHeight": 231,"visibleBounds": {"x": 0,"y": 0,"width": 174,"height": 231},"surfaces": [{"kind": "cushion","bounds": {"x": 17.4,"y": 80.85,"width": 114.84,"height": 85.47}}],"projectedCollision": [{"x": 6.96,"y": 168.63,"width": 160.08,"height": 62.37}]},
-  "dir_sofa_pink_right": {"src": "furniture/directional/sofa_pink_right.png","sourceWidth": 174,"sourceHeight": 231,"visibleBounds": {"x": 0,"y": 0,"width": 174,"height": 231},"surfaces": [{"kind": "cushion","bounds": {"x": 41.76,"y": 80.85,"width": 114.84,"height": 85.47}}],"projectedCollision": [{"x": 6.96,"y": 168.63,"width": 160.08,"height": 62.37}]},
-  "dir_sofa_red_front": {"src": "furniture/directional/sofa_red_front.png","sourceWidth": 366,"sourceHeight": 231,"visibleBounds": {"x": 0,"y": 0,"width": 366,"height": 231},"surfaces": [{"kind": "cushion","bounds": {"x": 43.92,"y": 113.19,"width": 278.16,"height": 64.68}}],"projectedCollision": [{"x": 10.98,"y": 168.63,"width": 344.04,"height": 62.37}]},
-  "dir_sofa_red_back": {"src": "furniture/directional/sofa_red_back.png","sourceWidth": 366,"sourceHeight": 220,"visibleBounds": {"x": 0,"y": 0,"width": 366,"height": 220},"surfaces": [{"kind": "cushion","bounds": {"x": 43.92,"y": 107.8,"width": 278.16,"height": 61.6},"inferred": true}],"projectedCollision": [{"x": 10.98,"y": 160.6,"width": 344.04,"height": 59.4}]},
-  "dir_sofa_red_left": {"src": "furniture/directional/sofa_red_left.png","sourceWidth": 175,"sourceHeight": 231,"visibleBounds": {"x": 0,"y": 0,"width": 175,"height": 231},"surfaces": [{"kind": "cushion","bounds": {"x": 17.5,"y": 80.85,"width": 115.5,"height": 85.47}}],"projectedCollision": [{"x": 7.0,"y": 168.63,"width": 161.0,"height": 62.37}]},
-  "dir_sofa_red_right": {"src": "furniture/directional/sofa_red_right.png","sourceWidth": 175,"sourceHeight": 231,"visibleBounds": {"x": 0,"y": 0,"width": 175,"height": 231},"surfaces": [{"kind": "cushion","bounds": {"x": 42.0,"y": 80.85,"width": 115.5,"height": 85.47}}],"projectedCollision": [{"x": 7.0,"y": 168.63,"width": 161.0,"height": 62.37}]},
-  "dir_telescope_front": {"src": "furniture/directional/telescope_front.png","sourceWidth": 110,"sourceHeight": 150,"visibleBounds": {"x": 0,"y": 0,"width": 110,"height": 150},"surfaces": [{"kind": "eyepiece","bounds": {"x": 2,"y": 52,"width": 15,"height": 14}},{"kind": "objective","bounds": {"x": 91,"y": 1,"width": 17,"height": 27}}],"projectedCollision": [{"x": 19.8,"y": 100.5,"width": 73.7,"height": 49.5}]},
-  "dir_telescope_back": {"src": "furniture/directional/telescope_back.png","sourceWidth": 115,"sourceHeight": 150,"visibleBounds": {"x": 0,"y": 0,"width": 115,"height": 150},"surfaces": [{"kind": "eyepiece","bounds": {"x": 98,"y": 31,"width": 15,"height": 18}},{"kind": "objective","bounds": {"x": 2,"y": 2,"width": 22,"height": 26}}],"projectedCollision": [{"x": 17.25,"y": 100.5,"width": 77.05,"height": 49.5}]},
-  "dir_telescope_left": {"src": "furniture/directional/telescope_left.png","sourceWidth": 115,"sourceHeight": 150,"visibleBounds": {"x": 0,"y": 0,"width": 115,"height": 150},"surfaces": [{"kind": "eyepiece","bounds": {"x": 1,"y": 49,"width": 15,"height": 16}},{"kind": "objective","bounds": {"x": 96,"y": 1,"width": 18,"height": 29}}],"projectedCollision": [{"x": 20.7,"y": 100.5,"width": 77.05,"height": 49.5}]},
-  "dir_telescope_right": {"src": "furniture/directional/telescope_right.png","sourceWidth": 110,"sourceHeight": 150,"visibleBounds": {"x": 0,"y": 0,"width": 110,"height": 150},"surfaces": [{"kind": "eyepiece","bounds": {"x": 95,"y": 49,"width": 14,"height": 18}},{"kind": "objective","bounds": {"x": 1,"y": 1,"width": 18,"height": 27}}],"projectedCollision": [{"x": 16.5,"y": 100.5,"width": 73.7,"height": 49.5}]},
-  "dir_wardrobe_front": {"src": "furniture/directional/wardrobe_front.png","sourceWidth": 349,"sourceHeight": 484,"visibleBounds": {"x": 0,"y": 0,"width": 349,"height": 484},"surfaces": [],"projectedCollision": [{"x": 13.96,"y": 396.88,"width": 321.08,"height": 87.12}]},
-  "dir_wardrobe_back": {"src": "furniture/directional/wardrobe_back.png","sourceWidth": 349,"sourceHeight": 484,"visibleBounds": {"x": 0,"y": 0,"width": 349,"height": 484},"surfaces": [],"projectedCollision": [{"x": 13.96,"y": 396.88,"width": 321.08,"height": 87.12}]},
-  "dir_wardrobe_left": {"src": "furniture/directional/wardrobe_left.png","sourceWidth": 196,"sourceHeight": 484,"visibleBounds": {"x": 0,"y": 0,"width": 196,"height": 484},"surfaces": [],"projectedCollision": [{"x": 7.84,"y": 396.88,"width": 180.32,"height": 87.12}]},
-  "dir_wardrobe_right": {"src": "furniture/directional/wardrobe_right.png","sourceWidth": 197,"sourceHeight": 484,"visibleBounds": {"x": 0,"y": 0,"width": 197,"height": 484},"surfaces": [],"projectedCollision": [{"x": 7.88,"y": 396.88,"width": 181.24,"height": 87.12}]}
+  "v6_bedroom_0_": {
+    "src": "furniture/bedroom/bedroom_nightstand_left.png",
+    "sourceWidth": 144,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 144,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 11.52,
+          "y": 97.28,
+          "width": 120.96,
+          "height": 48.64
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.52,
+        "y": 199.68,
+        "width": 120.96,
+        "height": 56.32
+      }
+    ]
+  },
+  "v6_bedroom_1_": {
+    "src": "furniture/bedroom/bedroom_bed.png",
+    "sourceWidth": 285,
+    "sourceHeight": 384,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 283,
+      "height": 382
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 23.64,
+          "y": 69.76,
+          "width": 237.72,
+          "height": 225.38
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 9.49,
+        "y": 77.4,
+        "width": 266.02,
+        "height": 305.6
+      }
+    ]
+  },
+  "v6_bedroom_2_": {
+    "src": "furniture/bedroom/bedroom_nightstand_right.png",
+    "sourceWidth": 122,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 1,
+      "y": 0,
+      "width": 120,
+      "height": 255
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 10.6,
+          "y": 96.9,
+          "width": 100.8,
+          "height": 48.45
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.6,
+        "y": 198.9,
+        "width": 100.8,
+        "height": 56.1
+      }
+    ]
+  },
+  "v6_bedroom_3_": {
+    "src": "furniture/bedroom/bedroom_wardrobe.png",
+    "sourceWidth": 236,
+    "sourceHeight": 384,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 236,
+      "height": 384
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 9.44,
+        "y": 314.88,
+        "width": 217.12,
+        "height": 69.12
+      }
+    ]
+  },
+  "v6_bedroom_4_": {
+    "src": "furniture/bedroom/bedroom_dresser.png",
+    "sourceWidth": 256,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 7.68,
+          "y": 5.12,
+          "width": 240.64,
+          "height": 40.96
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7.68,
+        "y": 215.04,
+        "width": 240.64,
+        "height": 40.96
+      }
+    ]
+  },
+  "v6_bedroom_5_": {
+    "src": "furniture/bedroom/bedroom_desk_left.png",
+    "sourceWidth": 244,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 1,
+      "width": 243,
+      "height": 254
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 19.44,
+          "y": 6.08,
+          "width": 211.41,
+          "height": 116.84
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7.29,
+        "y": 158.48,
+        "width": 228.42,
+        "height": 96.52
+      }
+    ]
+  },
+  "v6_bedroom_6_": {
+    "src": "furniture/bedroom/bedroom_plant_br.png",
+    "sourceWidth": 191,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 191,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 55,
+          "y": 148,
+          "width": 80,
+          "height": 30
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 53.48,
+        "y": 179.2,
+        "width": 84.04,
+        "height": 76.8
+      }
+    ]
+  },
+  "v6_bedroom_7_rug": {
+    "src": "furniture/bedroom/bedroom_rug_main.png",
+    "sourceWidth": 384,
+    "sourceHeight": 247,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 382,
+      "height": 246
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 1,
+          "y": 1,
+          "width": 382,
+          "height": 246
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_bedroom_8_plant_tl": {
+    "src": "furniture/bedroom/bedroom_plant_tl.png",
+    "sourceWidth": 118,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 117,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 34,
+          "y": 164,
+          "width": 50,
+          "height": 24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 32.76,
+        "y": 184.32,
+        "width": 51.48,
+        "height": 71.68
+      }
+    ]
+  },
+  "v6_bedroom_9_plant_bl": {
+    "src": "furniture/bedroom/bedroom_plant_bl.png",
+    "sourceWidth": 177,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 1,
+      "width": 177,
+      "height": 255
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 54,
+          "y": 110,
+          "width": 70,
+          "height": 25
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 44.25,
+        "y": 159.1,
+        "width": 88.5,
+        "height": 73.95
+      }
+    ]
+  },
+  "v6_bedroom_10_art": {
+    "src": "furniture/bedroom/bedroom_art_main.png",
+    "sourceWidth": 256,
+    "sourceHeight": 189,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 189
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "v6_bathroom_0_": {
+    "src": "furniture/bathroom/bathroom_bathtub.png",
+    "sourceWidth": 320,
+    "sourceHeight": 224,
+    "visibleBounds": {
+      "x": 1,
+      "y": 0,
+      "width": 319,
+      "height": 224
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 39.28,
+          "y": 56,
+          "width": 248.82,
+          "height": 62.72
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 26.52,
+        "y": 161.28,
+        "width": 274.34,
+        "height": 62.72
+      }
+    ]
+  },
+  "v6_bathroom_1_": {
+    "src": "furniture/bathroom/bathroom_toilet.png",
+    "sourceWidth": 136,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 136,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 27.2,
+          "y": 117.76,
+          "width": 81.6,
+          "height": 66.56
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 32.64,
+        "y": 194.56,
+        "width": 70.72,
+        "height": 61.44
+      }
+    ]
+  },
+  "v6_bathroom_2_": {
+    "src": "furniture/bathroom/bathroom_sink_cabinet.png",
+    "sourceWidth": 207,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 1,
+      "width": 207,
+      "height": 255
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 8.28,
+          "y": 11.2,
+          "width": 190.44,
+          "height": 91.8
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.28,
+        "y": 207.55,
+        "width": 190.44,
+        "height": 48.45
+      }
+    ]
+  },
+  "v6_bathroom_4_mat": {
+    "src": "furniture/bathroom/bathroom_bath_mat.png",
+    "sourceWidth": 256,
+    "sourceHeight": 167,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 167
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 256,
+          "height": 167
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_bathroom_5_hamper": {
+    "src": "furniture/bathroom/bathroom_hamper_bottom.png",
+    "sourceWidth": 244,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 242,
+      "height": 255
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 34.88,
+          "y": 21.4,
+          "width": 174.24,
+          "height": 66.3
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 30.04,
+        "y": 192.25,
+        "width": 183.92,
+        "height": 63.75
+      }
+    ]
+  },
+  "v6_theater_0_": {
+    "src": "furniture/theater/theater_screen_set.png",
+    "sourceWidth": 480,
+    "sourceHeight": 332,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 478,
+      "height": 330
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 77.48,
+        "y": 274.9,
+        "width": 325.04,
+        "height": 56.1
+      }
+    ]
+  },
+  "v6_theater_2_back": {
+    "src": "furniture/theater/theater_sectional_sofa.png",
+    "sourceWidth": 420,
+    "sourceHeight": 288,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 420,
+      "height": 288
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 16.8,
+          "y": 97.92,
+          "width": 117.6,
+          "height": 172.8
+        }
+      },
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 105,
+          "y": 72,
+          "width": 298.2,
+          "height": 112.32
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.4,
+        "y": 167.04,
+        "width": 134.4,
+        "height": 120.96
+      },
+      {
+        "x": 109.2,
+        "y": 144,
+        "width": 302.4,
+        "height": 57.6
+      }
+    ]
+  },
+  "v6_living_0_": {
+    "src": "furniture/living/living_sofa.png",
+    "sourceWidth": 360,
+    "sourceHeight": 201,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 201
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 43.2,
+          "y": 98.49,
+          "width": 273.6,
+          "height": 60.3
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.8,
+        "y": 146.73,
+        "width": 338.4,
+        "height": 54.27
+      }
+    ]
+  },
+  "v6_living_4_": {
+    "src": "furniture/living/living_single_sofa.png",
+    "sourceWidth": 280,
+    "sourceHeight": 210,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 280,
+      "height": 210
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 42,
+          "y": 102.9,
+          "width": 196,
+          "height": 63
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.4,
+        "y": 153.3,
+        "width": 263.2,
+        "height": 56.7
+      }
+    ]
+  },
+  "v6_living_6_": {
+    "src": "furniture/living/living_coffee_table.png",
+    "sourceWidth": 320,
+    "sourceHeight": 232,
+    "visibleBounds": {
+      "x": 0,
+      "y": 1,
+      "width": 319,
+      "height": 230
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 12.76,
+          "y": 5.6,
+          "width": 293.48,
+          "height": 147.2
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 12.76,
+        "y": 143.6,
+        "width": 293.48,
+        "height": 87.4
+      }
+    ]
+  },
+  "v6_living_15_art": {
+    "src": "furniture/living/art_frame.png",
+    "sourceWidth": 256,
+    "sourceHeight": 187,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 187
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "v6_kitchen_0_": {
+    "src": "furniture/kitchen/kitchen_stove_unit.png",
+    "sourceWidth": 154,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 154,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 6.16,
+          "y": 79.36,
+          "width": 141.68,
+          "height": 74.24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7.7,
+        "y": 179.2,
+        "width": 138.6,
+        "height": 76.8
+      }
+    ]
+  },
+  "v6_kitchen_2_": {
+    "src": "furniture/kitchen/kitchen_fridge.png",
+    "sourceWidth": 155,
+    "sourceHeight": 280,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 155,
+      "height": 280
+    },
+    "surfaces": [
+      {
+        "kind": "door",
+        "bounds": {
+          "x": 60,
+          "y": 147,
+          "width": 88,
+          "height": 115
+        },
+        "rise": 37
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.2,
+        "y": 218.4,
+        "width": 142.6,
+        "height": 61.6
+      }
+    ]
+  },
+  "v6_kitchen_3_": {
+    "src": "furniture/kitchen/kitchen_sink.png",
+    "sourceWidth": 224,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 224,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 8.96,
+          "y": 5.12,
+          "width": 206.08,
+          "height": 135.68
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.96,
+        "y": 179.2,
+        "width": 206.08,
+        "height": 76.8
+      }
+    ]
+  },
+  "v6_kitchen_4_": {
+    "src": "furniture/kitchen/kitchen_sideboard.png",
+    "sourceWidth": 280,
+    "sourceHeight": 223,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 280,
+      "height": 223
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 8.4,
+          "y": 6.69,
+          "width": 263.2,
+          "height": 82.51
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.4,
+        "y": 160.56,
+        "width": 263.2,
+        "height": 62.44
+      }
+    ]
+  },
+  "v6_kitchen_5_": {
+    "src": "furniture/kitchen/kitchen_dining_table.png",
+    "sourceWidth": 320,
+    "sourceHeight": 257,
+    "visibleBounds": {
+      "x": 1,
+      "y": 0,
+      "width": 318,
+      "height": 257
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 10.54,
+          "y": 5.14,
+          "width": 298.92,
+          "height": 161.91
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 13.72,
+        "y": 169.62,
+        "width": 292.56,
+        "height": 87.38
+      }
+    ]
+  },
+  "v6_kitchen_6_": {
+    "src": "furniture/kitchen/dining_chair_left.png",
+    "sourceWidth": 237,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 237,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 14.22,
+          "y": 138.24,
+          "width": 201.45,
+          "height": 56.32
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 9.48,
+        "y": 184.32,
+        "width": 218.04,
+        "height": 71.68
+      }
+    ]
+  },
+  "v6_kitchen_7_": {
+    "src": "furniture/kitchen/dining_chair_right.png",
+    "sourceWidth": 246,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 246,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 14.76,
+          "y": 138.24,
+          "width": 209.1,
+          "height": 56.32
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 9.84,
+        "y": 184.32,
+        "width": 226.32,
+        "height": 71.68
+      }
+    ]
+  },
+  "v6_kitchen_10_": {
+    "src": "furniture/kitchen/kitchen_dining_rug.png",
+    "sourceWidth": 384,
+    "sourceHeight": 283,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 382,
+      "height": 282
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 1,
+          "y": 1,
+          "width": 382,
+          "height": 282
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_kitchen_11_corner": {
+    "src": "furniture/kitchen/kitchen_counter_right.png",
+    "sourceWidth": 280,
+    "sourceHeight": 200,
+    "visibleBounds": {
+      "x": 0,
+      "y": 1,
+      "width": 279,
+      "height": 199
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 5.58,
+          "y": 4.98,
+          "width": 267.84,
+          "height": 99.5
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.58,
+        "y": 136.32,
+        "width": 267.84,
+        "height": 63.68
+      }
+    ]
+  },
+  "v6_kitchen_12_mat": {
+    "src": "furniture/kitchen/kitchen_mat_bottom.png",
+    "sourceWidth": 256,
+    "sourceHeight": 145,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 145
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 256,
+          "height": 145
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_library_0_": {
+    "src": "furniture/library/fireplace_bookshelf_left.png",
+    "sourceWidth": 177,
+    "sourceHeight": 320,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 177,
+      "height": 320
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 5.31,
+        "y": 262.4,
+        "width": 166.38,
+        "height": 57.6
+      }
+    ]
+  },
+  "v6_library_1_": {
+    "src": "furniture/library/fireplace.png",
+    "sourceWidth": 260,
+    "sourceHeight": 360,
+    "visibleBounds": {
+      "x": 1,
+      "y": 0,
+      "width": 258,
+      "height": 360
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 6.16,
+          "y": 180,
+          "width": 247.68,
+          "height": 39.6
+        }
+      },
+      {
+        "kind": "hearth",
+        "bounds": {
+          "x": 75,
+          "y": 253,
+          "width": 110,
+          "height": 73
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.16,
+        "y": 298.8,
+        "width": 247.68,
+        "height": 61.2
+      }
+    ]
+  },
+  "v6_library_2_": {
+    "src": "furniture/library/fireplace_bookshelf_right.png",
+    "sourceWidth": 185,
+    "sourceHeight": 320,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 185,
+      "height": 320
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 5.55,
+        "y": 262.4,
+        "width": 173.9,
+        "height": 57.6
+      }
+    ]
+  },
+  "v6_library_3_": {
+    "src": "furniture/library/fireplace_armchair.png",
+    "sourceWidth": 239,
+    "sourceHeight": 280,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 239,
+      "height": 280
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 47.8,
+          "y": 137.2,
+          "width": 150.57,
+          "height": 67.2
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.95,
+        "y": 196,
+        "width": 215.1,
+        "height": 84
+      }
+    ]
+  },
+  "v6_library_4_": {
+    "src": "furniture/library/fireplace_side_table.png",
+    "sourceWidth": 239,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 239,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 11.95,
+          "y": 5.12,
+          "width": 215.1,
+          "height": 135.68
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.95,
+        "y": 179.2,
+        "width": 215.1,
+        "height": 76.8
+      }
+    ]
+  },
+  "v6_library_5_": {
+    "src": "furniture/library/fireplace_rug.png",
+    "sourceWidth": 384,
+    "sourceHeight": 267,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 384,
+      "height": 267
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 384,
+          "height": 267
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_library_6_": {
+    "src": "furniture/library/fireplace_coffee_table.png",
+    "sourceWidth": 256,
+    "sourceHeight": 153,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 254,
+      "height": 151
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 11.16,
+          "y": 4.02,
+          "width": 233.68,
+          "height": 75.5
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.62,
+        "y": 109.72,
+        "width": 238.76,
+        "height": 42.28
+      }
+    ]
+  },
+  "v6_library_9_mat": {
+    "src": "furniture/library/fireplace_mat_door.png",
+    "sourceWidth": 256,
+    "sourceHeight": 139,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 139
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 256,
+          "height": 139
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "v6_living_11_": {
+    "src": "furniture/deck/deck_table.png",
+    "sourceWidth": 256,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 1,
+      "y": 1,
+      "width": 254,
+      "height": 254
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 8.62,
+          "y": 16.24,
+          "width": 238.76,
+          "height": 144.78
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.16,
+        "y": 178.8,
+        "width": 233.68,
+        "height": 76.2
+      }
+    ]
+  },
+  "v6_living_13_deck": {
+    "src": "furniture/deck/deck_bench.png",
+    "sourceWidth": 280,
+    "sourceHeight": 179,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 280,
+      "height": 179
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 22.4,
+          "y": 91.29,
+          "width": 235.2,
+          "height": 41.17
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.4,
+        "y": 130.67,
+        "width": 263.2,
+        "height": 48.33
+      }
+    ]
+  },
+  "v6_living_16_deck_swing": {
+    "src": "furniture/deck/deck_swing.png",
+    "sourceWidth": 360,
+    "sourceHeight": 314,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 314
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 79.2,
+          "y": 200.96,
+          "width": 201.6,
+          "height": 47.1
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.8,
+        "y": 235.5,
+        "width": 338.4,
+        "height": 78.5
+      }
+    ]
+  },
+  "v6_living_17_deck_plant_tl": {
+    "src": "furniture/deck/deck_plant_tl.png",
+    "sourceWidth": 213,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 213,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 59,
+          "y": 135,
+          "width": 96,
+          "height": 30
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 57.51,
+        "y": 174.08,
+        "width": 97.98,
+        "height": 81.92
+      }
+    ]
+  },
+  "v6_living_18_deck_plant_bl": {
+    "src": "furniture/deck/deck_plant_bl.png",
+    "sourceWidth": 124,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 124,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 37,
+          "y": 160,
+          "width": 50,
+          "height": 25
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 37.2,
+        "y": 184.32,
+        "width": 49.6,
+        "height": 71.68
+      }
+    ]
+  },
+  "v6_living_19_deck_plant_br": {
+    "src": "furniture/deck/deck_plant_br.png",
+    "sourceWidth": 189,
+    "sourceHeight": 256,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 188,
+      "height": 256
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 51,
+          "y": 145,
+          "width": 86,
+          "height": 28
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 50.76,
+        "y": 174.08,
+        "width": 86.48,
+        "height": 81.92
+      }
+    ]
+  },
+  "storage_armchair": {
+    "src": "furniture/storage/armchair.png",
+    "sourceWidth": 99,
+    "sourceHeight": 110,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 99,
+      "height": 110
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 17.82,
+          "y": 52.8,
+          "width": 61.38,
+          "height": 28.6
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.95,
+        "y": 79.2,
+        "width": 89.1,
+        "height": 30.8
+      }
+    ]
+  },
+  "storage_armchair_leather": {
+    "src": "furniture/storage/armchair_leather.png",
+    "sourceWidth": 175,
+    "sourceHeight": 185,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 175,
+      "height": 185
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 31.5,
+          "y": 90.65,
+          "width": 112,
+          "height": 48.1
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7,
+        "y": 133.2,
+        "width": 161,
+        "height": 51.8
+      }
+    ]
+  },
+  "storage_basin": {
+    "src": "furniture/storage/basin.png",
+    "sourceWidth": 80,
+    "sourceHeight": 164,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 80,
+      "height": 164
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 12,
+          "y": 78.72,
+          "width": 56,
+          "height": 26.24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 14.4,
+        "y": 129.56,
+        "width": 51.2,
+        "height": 34.44
+      }
+    ]
+  },
+  "storage_basket": {
+    "src": "furniture/storage/basket.png",
+    "sourceWidth": 116,
+    "sourceHeight": 116,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 116,
+      "height": 116
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 11.6,
+          "y": 11.6,
+          "width": 92.8,
+          "height": 37.12
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.6,
+        "y": 87,
+        "width": 92.8,
+        "height": 29
+      }
+    ]
+  },
+  "storage_bathmat": {
+    "src": "furniture/storage/bathmat.png",
+    "sourceWidth": 109,
+    "sourceHeight": 64,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 109,
+      "height": 64
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 109,
+          "height": 64
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "storage_bathtub": {
+    "src": "furniture/storage/bathtub.png",
+    "sourceWidth": 164,
+    "sourceHeight": 119,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 164,
+      "height": 119
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 19.68,
+          "y": 35.7,
+          "width": 127.92,
+          "height": 33.32
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 13.12,
+        "y": 86.87,
+        "width": 141.04,
+        "height": 32.13
+      }
+    ]
+  },
+  "storage_bed": {
+    "src": "furniture/storage/bed.png",
+    "sourceWidth": 150,
+    "sourceHeight": 164,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 150,
+      "height": 164
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 12,
+          "y": 34.44,
+          "width": 126,
+          "height": 88.56
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6,
+        "y": 32.8,
+        "width": 138,
+        "height": 131.2
+      }
+    ]
+  },
+  "storage_bookshelf": {
+    "src": "furniture/storage/bookshelf.png",
+    "sourceWidth": 112,
+    "sourceHeight": 167,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 112,
+      "height": 167
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 11.2,
+        "y": 136.94,
+        "width": 89.6,
+        "height": 30.06
+      }
+    ]
+  },
+  "storage_bowls": {
+    "src": "furniture/storage/bowls.png",
+    "sourceWidth": 150,
+    "sourceHeight": 56,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 150,
+      "height": 56
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 3,
+          "y": 8.96,
+          "width": 144,
+          "height": 28.56
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 3,
+        "y": 38.08,
+        "width": 144,
+        "height": 17.92
+      }
+    ]
+  },
+  "storage_cat_bowl": {
+    "src": "furniture/storage/cat_bowl.png",
+    "sourceWidth": 75,
+    "sourceHeight": 56,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 75,
+      "height": 56
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 13,
+          "y": 10,
+          "width": 48,
+          "height": 16
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 3,
+        "y": 38,
+        "width": 69,
+        "height": 18
+      }
+    ]
+  },
+  "storage_braided_rug": {
+    "src": "furniture/storage/braided_rug.png",
+    "sourceWidth": 225,
+    "sourceHeight": 101,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 225,
+      "height": 101
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 225,
+          "height": 101
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "storage_cat_bed": {
+    "src": "furniture/storage/cat_bed.png",
+    "sourceWidth": 152,
+    "sourceHeight": 106,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 152,
+      "height": 106
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 27.36,
+          "y": 31.8,
+          "width": 97.28,
+          "height": 44.52
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.08,
+        "y": 72.08,
+        "width": 139.84,
+        "height": 33.92
+      }
+    ]
+  },
+  "storage_cat_tree": {
+    "src": "furniture/storage/cat_tree.png",
+    "sourceWidth": 139,
+    "sourceHeight": 149,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 139,
+      "height": 149
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 20.85,
+          "y": 2.98,
+          "width": 70.89,
+          "height": 28.31
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 34.75,
+        "y": 116.22,
+        "width": 76.45,
+        "height": 32.78
+      }
+    ]
+  },
+  "storage_chair": {
+    "src": "furniture/storage/chair.png",
+    "sourceWidth": 52,
+    "sourceHeight": 102,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 52,
+      "height": 102
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 7.28,
+          "y": 58.14,
+          "width": 37.44,
+          "height": 19.38
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.2,
+        "y": 75.48,
+        "width": 41.6,
+        "height": 26.52
+      }
+    ]
+  },
+  "storage_coffee_table": {
+    "src": "furniture/storage/coffee_table.png",
+    "sourceWidth": 137,
+    "sourceHeight": 97,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 137,
+      "height": 97
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 6.85,
+          "y": 11.64,
+          "width": 123.3,
+          "height": 41.71
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.48,
+        "y": 67.9,
+        "width": 126.04,
+        "height": 29.1
+      }
+    ]
+  },
+  "storage_counter": {
+    "src": "furniture/storage/counter.png",
+    "sourceWidth": 134,
+    "sourceHeight": 110,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 134,
+      "height": 110
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 4.02,
+          "y": 2.2,
+          "width": 125.96,
+          "height": 41.8
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.02,
+        "y": 77,
+        "width": 125.96,
+        "height": 33
+      }
+    ]
+  },
+  "storage_deck_swing": {
+    "src": "furniture/deck/deck_swing.png",
+    "sourceWidth": 360,
+    "sourceHeight": 314,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 314
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 79.2,
+          "y": 200.96,
+          "width": 201.6,
+          "height": 47.1
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.8,
+        "y": 235.5,
+        "width": 338.4,
+        "height": 78.5
+      }
+    ]
+  },
+  "storage_dining_table": {
+    "src": "furniture/storage/dining_table.png",
+    "sourceWidth": 136,
+    "sourceHeight": 105,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 136,
+      "height": 105
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 5.44,
+          "y": 3.15,
+          "width": 125.12,
+          "height": 60.9
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.8,
+        "y": 71.4,
+        "width": 122.4,
+        "height": 33.6
+      }
+    ]
+  },
+  "storage_fireplace": {
+    "src": "furniture/storage/fireplace.png",
+    "sourceWidth": 138,
+    "sourceHeight": 168,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 138,
+      "height": 168
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 6.9,
+          "y": 60.48,
+          "width": 124.2,
+          "height": 18.48
+        }
+      },
+      {
+        "kind": "hearth",
+        "bounds": {
+          "x": 42,
+          "y": 110,
+          "width": 55,
+          "height": 39
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.14,
+        "y": 137.76,
+        "width": 129.72,
+        "height": 30.24
+      }
+    ]
+  },
+  "storage_fridge": {
+    "src": "furniture/storage/fridge.png",
+    "sourceWidth": 71,
+    "sourceHeight": 148,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 71,
+      "height": 148
+    },
+    "surfaces": [
+      {
+        "kind": "door",
+        "bounds": {
+          "x": 4,
+          "y": 65,
+          "width": 63,
+          "height": 70
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 2.84,
+        "y": 118.4,
+        "width": 65.32,
+        "height": 29.6
+      }
+    ]
+  },
+  "storage_gramophone": {
+    "src": "furniture/storage/gramophone.png",
+    "sourceWidth": 186,
+    "sourceHeight": 293,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 186,
+      "height": 293
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 11.16,
+          "y": 164.08,
+          "width": 163.68,
+          "height": 55.67
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 18.6,
+        "y": 216.82,
+        "width": 148.8,
+        "height": 76.18
+      }
+    ]
+  },
+  "storage_hanging_plant": {
+    "src": "furniture/storage/hanging_plant.png",
+    "sourceWidth": 108,
+    "sourceHeight": 216,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 108,
+      "height": 216
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 30,
+          "y": 110,
+          "width": 48,
+          "height": 25
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "storage_herbs": {
+    "src": "furniture/storage/herbs.png",
+    "sourceWidth": 156,
+    "sourceHeight": 103,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 156,
+      "height": 103
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 4.68,
+          "y": 74.16,
+          "width": 146.64,
+          "height": 15.45
+        }
+      },
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 14,
+          "y": 46,
+          "width": 128,
+          "height": 15
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.68,
+        "y": 82.4,
+        "width": 146.64,
+        "height": 20.6
+      }
+    ]
+  },
+  "storage_lamp": {
+    "src": "furniture/storage/lamp.png",
+    "sourceWidth": 56,
+    "sourceHeight": 124,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 56,
+      "height": 124
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 16.8,
+        "y": 105.4,
+        "width": 22.4,
+        "height": 18.6
+      }
+    ]
+  },
+  "storage_lamp_table": {
+    "src": "furniture/storage/lamp_table.png",
+    "sourceWidth": 64,
+    "sourceHeight": 113,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 64,
+      "height": 113
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 6.4,
+          "y": 42.94,
+          "width": 51.2,
+          "height": 20.34
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.4,
+        "y": 85.88,
+        "width": 51.2,
+        "height": 27.12
+      }
+    ]
+  },
+  "storage_leafy_shelf": {
+    "src": "furniture/storage/leafy_shelf.png",
+    "sourceWidth": 154,
+    "sourceHeight": 214,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 154,
+      "height": 214
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 18.48,
+        "y": 162.64,
+        "width": 117.04,
+        "height": 51.36
+      }
+    ]
+  },
+  "storage_logs": {
+    "src": "furniture/storage/logs.png",
+    "sourceWidth": 161,
+    "sourceHeight": 137,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 161,
+      "height": 137
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 8.05,
+        "y": 98.64,
+        "width": 144.9,
+        "height": 38.36
+      }
+    ]
+  },
+  "storage_night_painting": {
+    "src": "furniture/storage/night_painting.png",
+    "sourceWidth": 142,
+    "sourceHeight": 113,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 142,
+      "height": 113
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "storage_nightstand": {
+    "src": "furniture/storage/nightstand.png",
+    "sourceWidth": 65,
+    "sourceHeight": 118,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 65,
+      "height": 118
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 5.85,
+          "y": 44.84,
+          "width": 53.3,
+          "height": 21.24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.85,
+        "y": 90.86,
+        "width": 53.3,
+        "height": 27.14
+      }
+    ]
+  },
+  "storage_ottoman": {
+    "src": "furniture/storage/ottoman.png",
+    "sourceWidth": 163,
+    "sourceHeight": 126,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 163,
+      "height": 126
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 22.82,
+          "y": 20.16,
+          "width": 132.03,
+          "height": 49.14
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 13.04,
+        "y": 86.94,
+        "width": 145.07,
+        "height": 39.06
+      }
+    ]
+  },
+  "storage_painting": {
+    "src": "furniture/storage/painting.png",
+    "sourceWidth": 127,
+    "sourceHeight": 87,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 127,
+      "height": 87
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "storage_plant": {
+    "src": "furniture/storage/plant.png",
+    "sourceWidth": 81,
+    "sourceHeight": 102,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 81,
+      "height": 102
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 24,
+          "y": 63,
+          "width": 33,
+          "height": 12
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 24.3,
+        "y": 74.46,
+        "width": 32.4,
+        "height": 27.54
+      }
+    ]
+  },
+  "storage_plant_small": {
+    "src": "furniture/storage/plant_small.png",
+    "sourceWidth": 66,
+    "sourceHeight": 82,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 66,
+      "height": 82
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 20,
+          "y": 49,
+          "width": 26,
+          "height": 11
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 19.8,
+        "y": 59.04,
+        "width": 26.4,
+        "height": 22.96
+      }
+    ]
+  },
+  "storage_radio": {
+    "src": "furniture/storage/radio.png",
+    "sourceWidth": 173,
+    "sourceHeight": 229,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 173,
+      "height": 229
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 13.84,
+        "y": 174.04,
+        "width": 145.32,
+        "height": 54.96
+      }
+    ]
+  },
+  "storage_record_crate": {
+    "src": "furniture/storage/record_crate.png",
+    "sourceWidth": 144,
+    "sourceHeight": 135,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 144,
+      "height": 135
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 11.52,
+          "y": 13.5,
+          "width": 120.96,
+          "height": 59.4
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.64,
+        "y": 94.5,
+        "width": 126.72,
+        "height": 40.5
+      }
+    ]
+  },
+  "storage_record_player": {
+    "src": "furniture/storage/record_player.png",
+    "sourceWidth": 136,
+    "sourceHeight": 91,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 136,
+      "height": 91
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 5.44,
+          "y": 16.38,
+          "width": 125.12,
+          "height": 43.68
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.8,
+        "y": 68.25,
+        "width": 122.4,
+        "height": 22.75
+      }
+    ]
+  },
+  "storage_rug": {
+    "src": "furniture/storage/rug.png",
+    "sourceWidth": 202,
+    "sourceHeight": 124,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 202,
+      "height": 124
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 0,
+          "y": 0,
+          "width": 202,
+          "height": 124
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "storage_sconce": {
+    "src": "furniture/storage/sconce.png",
+    "sourceWidth": 77,
+    "sourceHeight": 101,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 77,
+      "height": 101
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "storage_shelf": {
+    "src": "furniture/storage/shelf.png",
+    "sourceWidth": 112,
+    "sourceHeight": 163,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 112,
+      "height": 163
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 8.96,
+        "y": 130.4,
+        "width": 94.08,
+        "height": 32.6
+      }
+    ]
+  },
+  "storage_sink": {
+    "src": "furniture/storage/sink.png",
+    "sourceWidth": 100,
+    "sourceHeight": 111,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 111
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 4,
+          "y": 21.09,
+          "width": 92,
+          "height": 37.74
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5,
+        "y": 86.58,
+        "width": 90,
+        "height": 24.42
+      }
+    ]
+  },
+  "storage_sofa_pink": {
+    "src": "furniture/storage/sofa_pink.png",
+    "sourceWidth": 183,
+    "sourceHeight": 114,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 183,
+      "height": 114
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 21.96,
+          "y": 57,
+          "width": 139.08,
+          "height": 31.92
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.49,
+        "y": 83.22,
+        "width": 172.02,
+        "height": 30.78
+      }
+    ]
+  },
+  "storage_sofa_pink_back": {
+    "src": "furniture/storage/sofa_pink_back.png",
+    "sourceWidth": 153,
+    "sourceHeight": 88,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 153,
+      "height": 88
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 18.36,
+          "y": 43.12,
+          "width": 116.28,
+          "height": 24.64
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.59,
+        "y": 64.24,
+        "width": 143.82,
+        "height": 23.76
+      }
+    ]
+  },
+  "storage_sofa_red": {
+    "src": "furniture/storage/sofa_red.png",
+    "sourceWidth": 182,
+    "sourceHeight": 114,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 182,
+      "height": 114
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 21.84,
+          "y": 57,
+          "width": 138.32,
+          "height": 31.92
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.46,
+        "y": 83.22,
+        "width": 171.08,
+        "height": 30.78
+      }
+    ]
+  },
+  "storage_sofa_red_back": {
+    "src": "furniture/storage/sofa_red_back.png",
+    "sourceWidth": 153,
+    "sourceHeight": 89,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 153,
+      "height": 89
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 18.36,
+          "y": 43.61,
+          "width": 116.28,
+          "height": 24.92
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.59,
+        "y": 64.97,
+        "width": 143.82,
+        "height": 24.03
+      }
+    ]
+  },
+  "storage_stove": {
+    "src": "furniture/storage/stove.png",
+    "sourceWidth": 137,
+    "sourceHeight": 112,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 137,
+      "height": 112
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 4.11,
+          "y": 13.44,
+          "width": 128.78,
+          "height": 40.32
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 4.11,
+        "y": 82.88,
+        "width": 128.78,
+        "height": 29.12
+      }
+    ]
+  },
+  "storage_string_lights": {
+    "src": "furniture/storage/string_lights.png",
+    "sourceWidth": 194,
+    "sourceHeight": 65,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 194,
+      "height": 65
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "storage_tall_plant": {
+    "src": "furniture/storage/tall_plant.png",
+    "sourceWidth": 60,
+    "sourceHeight": 130,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 60,
+      "height": 130
+    },
+    "surfaces": [
+      {
+        "kind": "watering",
+        "bounds": {
+          "x": 17,
+          "y": 85,
+          "width": 26,
+          "height": 12
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 17.4,
+        "y": 96.2,
+        "width": 25.2,
+        "height": 33.8
+      }
+    ]
+  },
+  "storage_tea_cart": {
+    "src": "furniture/storage/tea_cart.png",
+    "sourceWidth": 142,
+    "sourceHeight": 149,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 142,
+      "height": 149
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 14.2,
+          "y": 17.88,
+          "width": 116.44,
+          "height": 58.11
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 5.68,
+        "y": 107.28,
+        "width": 130.64,
+        "height": 41.72
+      }
+    ]
+  },
+  "storage_tea_table": {
+    "src": "furniture/storage/tea_table.png",
+    "sourceWidth": 143,
+    "sourceHeight": 165,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 143,
+      "height": 165
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 5.72,
+          "y": 31.35,
+          "width": 131.56,
+          "height": 59.4
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 28.6,
+        "y": 122.1,
+        "width": 85.8,
+        "height": 42.9
+      }
+    ]
+  },
+  "storage_telescope": {
+    "src": "furniture/storage/telescope.png",
+    "sourceWidth": 110,
+    "sourceHeight": 150,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 110,
+      "height": 150
+    },
+    "surfaces": [
+      {
+        "kind": "eyepiece",
+        "bounds": {
+          "x": 2,
+          "y": 52,
+          "width": 15,
+          "height": 14
+        }
+      },
+      {
+        "kind": "objective",
+        "bounds": {
+          "x": 91,
+          "y": 1,
+          "width": 17,
+          "height": 27
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 19.8,
+        "y": 100.5,
+        "width": 73.7,
+        "height": 49.5
+      }
+    ]
+  },
+  "storage_toilet": {
+    "src": "furniture/storage/toilet.png",
+    "sourceWidth": 57,
+    "sourceHeight": 110,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 57,
+      "height": 110
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 11.4,
+          "y": 50.6,
+          "width": 34.2,
+          "height": 28.6
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 13.68,
+        "y": 83.6,
+        "width": 29.64,
+        "height": 26.4
+      }
+    ]
+  },
+  "storage_walnut_console": {
+    "src": "furniture/storage/walnut_console.png",
+    "sourceWidth": 224,
+    "sourceHeight": 297,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 224,
+      "height": 297
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 26.88,
+          "y": 136.62,
+          "width": 179.2,
+          "height": 68.31
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 17.92,
+        "y": 213.84,
+        "width": 194.88,
+        "height": 83.16
+      }
+    ]
+  },
+  "storage_wardrobe": {
+    "src": "furniture/storage/wardrobe.png",
+    "sourceWidth": 107,
+    "sourceHeight": 149,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 107,
+      "height": 149
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 4.28,
+        "y": 122.18,
+        "width": 98.44,
+        "height": 26.82
+      }
+    ]
+  },
+  "storage_yarn": {
+    "src": "furniture/storage/yarn.png",
+    "sourceWidth": 139,
+    "sourceHeight": 108,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 139,
+      "height": 108
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 5.56,
+          "y": 14.04,
+          "width": 127.88,
+          "height": 46.44
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.12,
+        "y": 75.6,
+        "width": 116.76,
+        "height": 32.4
+      }
+    ]
+  },
+  "storage_coffee_maker": {
+    "src": "furniture/storage/coffee_maker.png",
+    "sourceWidth": 140,
+    "sourceHeight": 172,
+    "visibleBounds": {
+      "x": 2,
+      "y": 2,
+      "width": 136,
+      "height": 168
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 12,
+          "y": 54,
+          "width": 116,
+          "height": 46
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 14,
+        "y": 130,
+        "width": 112,
+        "height": 38
+      }
+    ]
+  },
+  "storage_easel": {
+    "src": "furniture/storage/easel.png",
+    "sourceWidth": 101,
+    "sourceHeight": 186,
+    "visibleBounds": {
+      "x": 2,
+      "y": 2,
+      "width": 97,
+      "height": 182
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 18,
+        "y": 144,
+        "width": 66,
+        "height": 38
+      }
+    ]
+  },
+  "storage_litter_box": {
+    "src": "furniture/storage/litter_box.png",
+    "sourceWidth": 144,
+    "sourceHeight": 144,
+    "visibleBounds": {
+      "x": 2,
+      "y": 2,
+      "width": 140,
+      "height": 140
+    },
+    "surfaces": [
+      {
+        "kind": "interior",
+        "bounds": {
+          "x": 28,
+          "y": 54,
+          "width": 64,
+          "height": 40
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 16,
+        "y": 102,
+        "width": 112,
+        "height": 38
+      }
+    ]
+  },
+  "storage_popcorn_stand": {
+    "src": "furniture/storage/popcorn_stand.png",
+    "sourceWidth": 113,
+    "sourceHeight": 190,
+    "visibleBounds": {
+      "x": 2,
+      "y": 2,
+      "width": 109,
+      "height": 186
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 16,
+          "y": 72,
+          "width": 78,
+          "height": 42
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 14,
+        "y": 148,
+        "width": 84,
+        "height": 36
+      }
+    ]
+  },
+  "storage_yoga_mat": {
+    "src": "furniture/storage/yoga_mat.png",
+    "sourceWidth": 200,
+    "sourceHeight": 84,
+    "visibleBounds": {
+      "x": 2,
+      "y": 2,
+      "width": 196,
+      "height": 80
+    },
+    "surfaces": [
+      {
+        "kind": "floor",
+        "bounds": {
+          "x": 2,
+          "y": 2,
+          "width": 196,
+          "height": 80
+        }
+      }
+    ],
+    "projectedCollision": []
+  },
+  "dir_armchair_front": {
+    "src": "furniture/directional/armchair_front.png",
+    "sourceWidth": 264,
+    "sourceHeight": 338,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 264,
+      "height": 338
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 42.24,
+          "y": 162.24,
+          "width": 179.52,
+          "height": 91.26
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.56,
+        "y": 243.36,
+        "width": 242.88,
+        "height": 94.64
+      }
+    ]
+  },
+  "dir_armchair_back": {
+    "src": "furniture/directional/armchair_back.png",
+    "sourceWidth": 264,
+    "sourceHeight": 306,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 264,
+      "height": 306
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 42.24,
+          "y": 146.88,
+          "width": 179.52,
+          "height": 82.62
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.56,
+        "y": 223.38,
+        "width": 242.88,
+        "height": 82.62
+      }
+    ]
+  },
+  "dir_armchair_left": {
+    "src": "furniture/directional/armchair_left.png",
+    "sourceWidth": 249,
+    "sourceHeight": 338,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 249,
+      "height": 338
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 24.9,
+          "y": 162.24,
+          "width": 164.34,
+          "height": 81.12
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 9.96,
+        "y": 246.74,
+        "width": 229.08,
+        "height": 91.26
+      }
+    ]
+  },
+  "dir_armchair_right": {
+    "src": "furniture/directional/armchair_right.png",
+    "sourceWidth": 248,
+    "sourceHeight": 338,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 248,
+      "height": 338
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 59.52,
+          "y": 162.24,
+          "width": 163.68,
+          "height": 81.12
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 9.92,
+        "y": 246.74,
+        "width": 228.16,
+        "height": 91.26
+      }
+    ]
+  },
+  "dir_armchair_leather_front": {
+    "src": "furniture/directional/armchair_leather_front.png",
+    "sourceWidth": 295,
+    "sourceHeight": 357,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 295,
+      "height": 357
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 47.2,
+          "y": 174.93,
+          "width": 200.6,
+          "height": 92.82
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.8,
+        "y": 257.04,
+        "width": 271.4,
+        "height": 99.96
+      }
+    ]
+  },
+  "dir_armchair_leather_back": {
+    "src": "furniture/directional/armchair_leather_back.png",
+    "sourceWidth": 284,
+    "sourceHeight": 324,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 284,
+      "height": 324
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 45.44,
+          "y": 158.76,
+          "width": 193.12,
+          "height": 84.24
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.36,
+        "y": 236.52,
+        "width": 261.28,
+        "height": 87.48
+      }
+    ]
+  },
+  "dir_armchair_leather_left": {
+    "src": "furniture/directional/armchair_leather_left.png",
+    "sourceWidth": 272,
+    "sourceHeight": 351,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 272,
+      "height": 351
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 27.2,
+          "y": 168.48,
+          "width": 179.52,
+          "height": 84.24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.88,
+        "y": 256.23,
+        "width": 250.24,
+        "height": 94.77
+      }
+    ]
+  },
+  "dir_armchair_leather_right": {
+    "src": "furniture/directional/armchair_leather_right.png",
+    "sourceWidth": 272,
+    "sourceHeight": 351,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 272,
+      "height": 351
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 65.28,
+          "y": 168.48,
+          "width": 179.52,
+          "height": 84.24
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.88,
+        "y": 256.23,
+        "width": 250.24,
+        "height": 94.77
+      }
+    ]
+  },
+  "dir_bed_front": {
+    "src": "furniture/directional/bed_front.png",
+    "sourceWidth": 290,
+    "sourceHeight": 319,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 290,
+      "height": 319
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 23.2,
+          "y": 66.99,
+          "width": 243.6,
+          "height": 172.26
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.6,
+        "y": 63.8,
+        "width": 266.8,
+        "height": 255.2
+      }
+    ]
+  },
+  "dir_bed_back": {
+    "src": "furniture/directional/bed_back.png",
+    "sourceWidth": 286,
+    "sourceHeight": 228,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 286,
+      "height": 228
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 22.88,
+          "y": 47.88,
+          "width": 240.24,
+          "height": 123.12
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 11.44,
+        "y": 68.4,
+        "width": 263.12,
+        "height": 159.6
+      }
+    ]
+  },
+  "dir_bed_left": {
+    "src": "furniture/directional/bed_left.png",
+    "sourceWidth": 287,
+    "sourceHeight": 319,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 287,
+      "height": 319
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 22.96,
+          "y": 102.08,
+          "width": 229.6,
+          "height": 165.88
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.61,
+        "y": 95.7,
+        "width": 269.78,
+        "height": 223.3
+      }
+    ]
+  },
+  "dir_bed_right": {
+    "src": "furniture/directional/bed_right.png",
+    "sourceWidth": 287,
+    "sourceHeight": 319,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 287,
+      "height": 319
+    },
+    "surfaces": [
+      {
+        "kind": "mattress",
+        "bounds": {
+          "x": 34.44,
+          "y": 102.08,
+          "width": 229.6,
+          "height": 165.88
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8.61,
+        "y": 95.7,
+        "width": 269.78,
+        "height": 223.3
+      }
+    ]
+  },
+  "dir_chair_front": {
+    "src": "furniture/directional/chair_front.png",
+    "sourceWidth": 272,
+    "sourceHeight": 532,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 272,
+      "height": 532
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 32.64,
+          "y": 281.96,
+          "width": 206.72,
+          "height": 106.4
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 21.76,
+        "y": 388.36,
+        "width": 228.48,
+        "height": 143.64
+      }
+    ]
+  },
+  "dir_chair_back": {
+    "src": "furniture/directional/chair_back.png",
+    "sourceWidth": 267,
+    "sourceHeight": 533,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 267,
+      "height": 533
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 32.04,
+          "y": 282.49,
+          "width": 202.92,
+          "height": 106.6
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 21.36,
+        "y": 389.09,
+        "width": 224.28,
+        "height": 143.91
+      }
+    ]
+  },
+  "dir_chair_left": {
+    "src": "furniture/directional/chair_left.png",
+    "sourceWidth": 257,
+    "sourceHeight": 534,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 257,
+      "height": 534
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 20.56,
+          "y": 261.66,
+          "width": 172.19,
+          "height": 112.14
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 15.42,
+        "y": 389.82,
+        "width": 226.16,
+        "height": 144.18
+      }
+    ]
+  },
+  "dir_chair_right": {
+    "src": "furniture/directional/chair_right.png",
+    "sourceWidth": 257,
+    "sourceHeight": 534,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 257,
+      "height": 534
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 64.25,
+          "y": 261.66,
+          "width": 172.19,
+          "height": 112.14
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 15.42,
+        "y": 389.82,
+        "width": 226.16,
+        "height": 144.18
+      }
+    ]
+  },
+  "dir_sofa_pink_front": {
+    "src": "furniture/directional/sofa_pink_front.png",
+    "sourceWidth": 363,
+    "sourceHeight": 227,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 363,
+      "height": 227
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 43.56,
+          "y": 111.23,
+          "width": 275.88,
+          "height": 63.56
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.89,
+        "y": 165.71,
+        "width": 341.22,
+        "height": 61.29
+      }
+    ]
+  },
+  "dir_sofa_pink_back": {
+    "src": "furniture/directional/sofa_pink_back.png",
+    "sourceWidth": 358,
+    "sourceHeight": 204,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 358,
+      "height": 204
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 42.96,
+          "y": 99.96,
+          "width": 272.08,
+          "height": 57.12
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.74,
+        "y": 148.92,
+        "width": 336.52,
+        "height": 55.08
+      }
+    ]
+  },
+  "dir_sofa_pink_left": {
+    "src": "furniture/directional/sofa_pink_left.png",
+    "sourceWidth": 174,
+    "sourceHeight": 231,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 174,
+      "height": 231
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 17.4,
+          "y": 80.85,
+          "width": 114.84,
+          "height": 85.47
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.96,
+        "y": 168.63,
+        "width": 160.08,
+        "height": 62.37
+      }
+    ]
+  },
+  "dir_sofa_pink_right": {
+    "src": "furniture/directional/sofa_pink_right.png",
+    "sourceWidth": 174,
+    "sourceHeight": 231,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 174,
+      "height": 231
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 41.76,
+          "y": 80.85,
+          "width": 114.84,
+          "height": 85.47
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 6.96,
+        "y": 168.63,
+        "width": 160.08,
+        "height": 62.37
+      }
+    ]
+  },
+  "dir_sofa_red_front": {
+    "src": "furniture/directional/sofa_red_front.png",
+    "sourceWidth": 366,
+    "sourceHeight": 231,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 366,
+      "height": 231
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 43.92,
+          "y": 113.19,
+          "width": 278.16,
+          "height": 64.68
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.98,
+        "y": 168.63,
+        "width": 344.04,
+        "height": 62.37
+      }
+    ]
+  },
+  "dir_sofa_red_back": {
+    "src": "furniture/directional/sofa_red_back.png",
+    "sourceWidth": 366,
+    "sourceHeight": 220,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 366,
+      "height": 220
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 43.92,
+          "y": 107.8,
+          "width": 278.16,
+          "height": 61.6
+        },
+        "inferred": true
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 10.98,
+        "y": 160.6,
+        "width": 344.04,
+        "height": 59.4
+      }
+    ]
+  },
+  "dir_sofa_red_left": {
+    "src": "furniture/directional/sofa_red_left.png",
+    "sourceWidth": 175,
+    "sourceHeight": 231,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 175,
+      "height": 231
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 17.5,
+          "y": 80.85,
+          "width": 115.5,
+          "height": 85.47
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7,
+        "y": 168.63,
+        "width": 161,
+        "height": 62.37
+      }
+    ]
+  },
+  "dir_sofa_red_right": {
+    "src": "furniture/directional/sofa_red_right.png",
+    "sourceWidth": 175,
+    "sourceHeight": 231,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 175,
+      "height": 231
+    },
+    "surfaces": [
+      {
+        "kind": "cushion",
+        "bounds": {
+          "x": 42,
+          "y": 80.85,
+          "width": 115.5,
+          "height": 85.47
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 7,
+        "y": 168.63,
+        "width": 161,
+        "height": 62.37
+      }
+    ]
+  },
+  "dir_telescope_front": {
+    "src": "furniture/directional/telescope_front.png",
+    "sourceWidth": 110,
+    "sourceHeight": 150,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 110,
+      "height": 150
+    },
+    "surfaces": [
+      {
+        "kind": "eyepiece",
+        "bounds": {
+          "x": 2,
+          "y": 52,
+          "width": 15,
+          "height": 14
+        }
+      },
+      {
+        "kind": "objective",
+        "bounds": {
+          "x": 91,
+          "y": 1,
+          "width": 17,
+          "height": 27
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 19.8,
+        "y": 100.5,
+        "width": 73.7,
+        "height": 49.5
+      }
+    ]
+  },
+  "dir_telescope_back": {
+    "src": "furniture/directional/telescope_back.png",
+    "sourceWidth": 115,
+    "sourceHeight": 150,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 115,
+      "height": 150
+    },
+    "surfaces": [
+      {
+        "kind": "eyepiece",
+        "bounds": {
+          "x": 98,
+          "y": 31,
+          "width": 15,
+          "height": 18
+        }
+      },
+      {
+        "kind": "objective",
+        "bounds": {
+          "x": 2,
+          "y": 2,
+          "width": 22,
+          "height": 26
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 17.25,
+        "y": 100.5,
+        "width": 77.05,
+        "height": 49.5
+      }
+    ]
+  },
+  "dir_telescope_left": {
+    "src": "furniture/directional/telescope_left.png",
+    "sourceWidth": 115,
+    "sourceHeight": 150,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 115,
+      "height": 150
+    },
+    "surfaces": [
+      {
+        "kind": "eyepiece",
+        "bounds": {
+          "x": 1,
+          "y": 49,
+          "width": 15,
+          "height": 16
+        }
+      },
+      {
+        "kind": "objective",
+        "bounds": {
+          "x": 96,
+          "y": 1,
+          "width": 18,
+          "height": 29
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 20.7,
+        "y": 100.5,
+        "width": 77.05,
+        "height": 49.5
+      }
+    ]
+  },
+  "dir_telescope_right": {
+    "src": "furniture/directional/telescope_right.png",
+    "sourceWidth": 110,
+    "sourceHeight": 150,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 110,
+      "height": 150
+    },
+    "surfaces": [
+      {
+        "kind": "eyepiece",
+        "bounds": {
+          "x": 95,
+          "y": 49,
+          "width": 14,
+          "height": 18
+        }
+      },
+      {
+        "kind": "objective",
+        "bounds": {
+          "x": 1,
+          "y": 1,
+          "width": 18,
+          "height": 27
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 16.5,
+        "y": 100.5,
+        "width": 73.7,
+        "height": 49.5
+      }
+    ]
+  },
+  "dir_wardrobe_front": {
+    "src": "furniture/directional/wardrobe_front.png",
+    "sourceWidth": 349,
+    "sourceHeight": 484,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 349,
+      "height": 484
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 13.96,
+        "y": 396.88,
+        "width": 321.08,
+        "height": 87.12
+      }
+    ]
+  },
+  "dir_wardrobe_back": {
+    "src": "furniture/directional/wardrobe_back.png",
+    "sourceWidth": 349,
+    "sourceHeight": 484,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 349,
+      "height": 484
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 13.96,
+        "y": 396.88,
+        "width": 321.08,
+        "height": 87.12
+      }
+    ]
+  },
+  "dir_wardrobe_left": {
+    "src": "furniture/directional/wardrobe_left.png",
+    "sourceWidth": 196,
+    "sourceHeight": 484,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 196,
+      "height": 484
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 7.84,
+        "y": 396.88,
+        "width": 180.32,
+        "height": 87.12
+      }
+    ]
+  },
+  "dir_wardrobe_right": {
+    "src": "furniture/directional/wardrobe_right.png",
+    "sourceWidth": 197,
+    "sourceHeight": 484,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 197,
+      "height": 484
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 7.88,
+        "y": 396.88,
+        "width": 181.24,
+        "height": 87.12
+      }
+    ]
+  },
+  "storage_clock": {
+    "src": "furniture/storage/clock.png",
+    "sourceWidth": 86,
+    "sourceHeight": 160,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 86,
+      "height": 160
+    },
+    "surfaces": [],
+    "projectedCollision": []
+  },
+  "storage_coat_rack": {
+    "src": "furniture/storage/coat_rack.png",
+    "sourceWidth": 72,
+    "sourceHeight": 180,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 72,
+      "height": 180
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 10,
+        "y": 144,
+        "width": 52,
+        "height": 36
+      }
+    ]
+  },
+  "storage_shoe_rack": {
+    "src": "furniture/storage/shoe_rack.png",
+    "sourceWidth": 180,
+    "sourceHeight": 148,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 180,
+      "height": 148
+    },
+    "surfaces": [
+      {
+        "kind": "top",
+        "bounds": {
+          "x": 10,
+          "y": 10,
+          "width": 160,
+          "height": 36
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 8,
+        "y": 98,
+        "width": 164,
+        "height": 50
+      }
+    ]
+  },
+  "storage_stool": {
+    "src": "furniture/storage/stool.png",
+    "sourceWidth": 114,
+    "sourceHeight": 140,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 114,
+      "height": 140
+    },
+    "surfaces": [
+      {
+        "kind": "seat",
+        "bounds": {
+          "x": 10,
+          "y": 10,
+          "width": 94,
+          "height": 42
+        }
+      }
+    ],
+    "projectedCollision": [
+      {
+        "x": 12,
+        "y": 100,
+        "width": 90,
+        "height": 40
+      }
+    ]
+  },
+  "storage_rack": {
+    "src": "furniture/storage/rack.png",
+    "sourceWidth": 98,
+    "sourceHeight": 180,
+    "visibleBounds": {
+      "x": 0,
+      "y": 0,
+      "width": 98,
+      "height": 180
+    },
+    "surfaces": [],
+    "projectedCollision": [
+      {
+        "x": 10,
+        "y": 140,
+        "width": 78,
+        "height": 40
+      }
+    ]
+  }
 }

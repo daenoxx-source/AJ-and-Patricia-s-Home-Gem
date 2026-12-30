@@ -43,6 +43,12 @@ import { whoFromConfig } from './game/avatarRenderer';
 import { useViewSettings, ViewSettings } from './components/ViewSettings';
 import { Lobby } from './components/Lobby';
 import { DEFAULT_SPOTIFY_URL } from './data/spotifyDefaults';
+import {
+  JournalModal,
+  loadJournalEntries,
+  saveJournalEntries,
+  type JournalEntry,
+} from './components/JournalModal';
 import type { MediaState } from './components/TheaterCallControls';
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient';
 import { getWorldTimeState } from './utils/worldClocks';
@@ -163,6 +169,11 @@ export default function App() {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
   const [spotifyUrl, setSpotifyUrl] = useState<string>(DEFAULT_SPOTIFY_URL);
+  const [spotifyPlaying, setSpotifyPlaying] = useState(false);
+  const [spotifyPosSec, setSpotifyPosSec] = useState(0);
+  const [spotifyUpdatedAt, setSpotifyUpdatedAt] = useState(0);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => loadJournalEntries());
 
   const [daily, setDaily] = useState<DailyState>(createDaily);
   const [dailySchedule, setDailySchedule] = useState<{
@@ -259,11 +270,11 @@ export default function App() {
   const joinIncomingGameRef = useRef<() => void>(() => undefined);
   const latestRef = useRef({
     avatar, petState, currentRoom, furniture, gait, snapMode, showGrid,
-    remotePlayers, spotifyOpen, spotifyUrl,
+    remotePlayers, spotifyOpen, spotifyUrl, spotifyPlaying, spotifyPosSec, spotifyUpdatedAt,
   });
   latestRef.current = {
     avatar, petState, currentRoom, furniture, gait, snapMode, showGrid,
-    remotePlayers, spotifyOpen, spotifyUrl,
+    remotePlayers, spotifyOpen, spotifyUrl, spotifyPlaying, spotifyPosSec, spotifyUpdatedAt,
   };
 
   const theaterStreamRef = useRef<MediaStream | null>(null);
@@ -583,9 +594,33 @@ export default function App() {
       .on('broadcast', { event: 'spotify' }, ({ payload }) => {
         if (channelRef.current !== channel || !payload) return;
         if (typeof payload.url === 'string') setSpotifyUrl(payload.url);
+        if (typeof payload.playing === 'boolean') setSpotifyPlaying(payload.playing);
+        if (typeof payload.positionSec === 'number' && Number.isFinite(payload.positionSec)) {
+          setSpotifyPosSec(Math.max(0, payload.positionSec));
+        }
+        if (typeof payload.updatedAt === 'number' && Number.isFinite(payload.updatedAt)) {
+          setSpotifyUpdatedAt(payload.updatedAt);
+        }
         if (typeof payload.open === 'boolean') {
           setSpotifyOpen(payload.open);
           if (payload.open) setSpotifyMinimized(false);
+        }
+      })
+      .on('broadcast', { event: 'journal' }, ({ payload }) => {
+        if (channelRef.current !== channel || !payload) return;
+        if (payload.action === 'save' && payload.entry) {
+          setJournalEntries((prev) => {
+            const incoming = payload.entry as JournalEntry;
+            const next = [incoming, ...prev.filter((e) => e.id !== incoming.id)];
+            saveJournalEntries(next);
+            return next;
+          });
+        } else if (payload.action === 'delete' && typeof payload.id === 'string') {
+          setJournalEntries((prev) => {
+            const next = prev.filter((e) => e.id !== payload.id);
+            saveJournalEntries(next);
+            return next;
+          });
         }
       })
       .subscribe((status) => {
@@ -713,12 +748,22 @@ export default function App() {
             return;
           }
           if (isMusicPlayer(item)) {
+            const now = Date.now();
             setSpotifyOpen(true);
             setSpotifyMinimized(false);
+            setSpotifyPlaying(true);
+            setSpotifyUpdatedAt(now);
             void channelRef.current?.send({
               type: 'broadcast',
               event: 'spotify',
-              payload: { url: latestRef.current.spotifyUrl, open: true },
+              payload: {
+                url: latestRef.current.spotifyUrl,
+                open: true,
+                playing: true,
+                positionSec: latestRef.current.spotifyPosSec,
+                updatedAt: now,
+                controllerId: myPeerId,
+              },
             });
             return;
           }
@@ -753,6 +798,7 @@ export default function App() {
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
         onWardrobe: () => setShowWardrobe(true),
+        onJournalOpen: () => setJournalOpen(true),
         onTelescope: (open, origin) => {
           setTelescopeOrigin(open ? origin ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : null);
           if (open) verifyTaskRef.current({ type: 'action', action: 'stargaze', deck: true });
@@ -1382,12 +1428,22 @@ export default function App() {
         verifyTaskRef.current({ type: 'lucy_feed' });
       }
     } else if (kind === 'listen') {
+      const now = Date.now();
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
+      setSpotifyPlaying(true);
+      setSpotifyUpdatedAt(now);
       void channelRef.current?.send({
         type: 'broadcast',
         event: 'spotify',
-        payload: { url: spotifyUrl, open: true },
+        payload: {
+          url: spotifyUrl,
+          open: true,
+          playing: true,
+          positionSec: spotifyPosSec,
+          updatedAt: now,
+          controllerId: myPeerId,
+        },
       });
     } else if (kind === 'game') {
       if (!canUseGamesAndCalls) return;
@@ -1638,6 +1694,13 @@ export default function App() {
             </Suspense>
           ) : null}
         journalExtras={<>
+          <button
+            type="button"
+            onClick={() => setJournalOpen(true)}
+            className="w-full rounded-lg border border-[#b67a42] bg-[#6e3d1e] px-2.5 py-1.5 text-xs font-bold text-[#fff2d6] hover:bg-[#5b3117]"
+          >
+            Open Cozy Journal
+          </button>
           <label>
             Day 1 (Thursday){' '}
             <input type="date" value={daily.start} max={calendarDate} onChange={(event) => {
@@ -2091,26 +2154,139 @@ export default function App() {
         </Suspense>
       )}
 
+      <JournalModal
+        open={journalOpen}
+        author={avatar.name}
+        entries={journalEntries}
+        onSaveEntry={(entry) => {
+          setJournalEntries((prev) => {
+            const next = [entry, ...prev.filter((e) => e.id !== entry.id)];
+            saveJournalEntries(next);
+            return next;
+          });
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'journal',
+            payload: { action: 'save', entry },
+          });
+          verifyTaskRef.current({ type: 'journal_saved' });
+        }}
+        onDeleteEntry={(id) => {
+          setJournalEntries((prev) => {
+            const next = prev.filter((e) => e.id !== id);
+            saveJournalEntries(next);
+            return next;
+          });
+          void channelRef.current?.send({
+            type: 'broadcast',
+            event: 'journal',
+            payload: { action: 'delete', id },
+          });
+        }}
+        onClose={() => setJournalOpen(false)}
+      />
+
       {spotifyOpen && (
         <Suspense fallback={null}>
           <SpotifyPlayer
             open={spotifyOpen}
             minimized={spotifyMinimized}
             url={spotifyUrl}
+            playing={spotifyPlaying}
+            positionSec={spotifyPosSec}
+            updatedAt={spotifyUpdatedAt}
             showMinimizedPill={false}
             onChangeUrl={(nextUrl) => {
+              const now = Date.now();
               setSpotifyUrl(nextUrl);
+              setSpotifyPlaying(true);
+              setSpotifyPosSec(0);
+              setSpotifyUpdatedAt(now);
               void channelRef.current?.send({
                 type: 'broadcast',
                 event: 'spotify',
-                payload: { url: nextUrl, open: true },
+                payload: {
+                  url: nextUrl,
+                  open: true,
+                  playing: true,
+                  positionSec: 0,
+                  updatedAt: now,
+                  controllerId: myPeerId,
+                },
               });
               verifyTaskRef.current({ type: 'music_change' });
             }}
+            onTogglePlay={(nextPlaying, currentPos) => {
+              const now = Date.now();
+              setSpotifyPlaying(nextPlaying);
+              setSpotifyPosSec(currentPos);
+              setSpotifyUpdatedAt(now);
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'spotify',
+                payload: {
+                  url: spotifyUrl,
+                  open: true,
+                  playing: nextPlaying,
+                  positionSec: currentPos,
+                  updatedAt: now,
+                  controllerId: myPeerId,
+                },
+              });
+            }}
+            onSeek={(nextPos) => {
+              const now = Date.now();
+              setSpotifyPosSec(nextPos);
+              setSpotifyUpdatedAt(now);
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'spotify',
+                payload: {
+                  url: spotifyUrl,
+                  open: true,
+                  playing: spotifyPlaying,
+                  positionSec: nextPos,
+                  updatedAt: now,
+                  controllerId: myPeerId,
+                },
+              });
+            }}
+            onSyncNow={(currentPos) => {
+              const now = Date.now();
+              setSpotifyPosSec(currentPos);
+              setSpotifyUpdatedAt(now);
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'spotify',
+                payload: {
+                  url: spotifyUrl,
+                  open: true,
+                  playing: spotifyPlaying,
+                  positionSec: currentPos,
+                  updatedAt: now,
+                  controllerId: myPeerId,
+                },
+              });
+            }}
             onMinimize={setSpotifyMinimized}
             onClose={() => {
+              const now = Date.now();
               setSpotifyOpen(false);
+              setSpotifyPlaying(false);
+              setSpotifyUpdatedAt(now);
               setSpotifyMinimized(false);
+              void channelRef.current?.send({
+                type: 'broadcast',
+                event: 'spotify',
+                payload: {
+                  url: spotifyUrl,
+                  open: false,
+                  playing: false,
+                  positionSec: spotifyPosSec,
+                  updatedAt: now,
+                  controllerId: myPeerId,
+                },
+              });
             }}
           />
         </Suspense>

@@ -24,7 +24,8 @@ import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderStyledSprite
 import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION, SIP_FRIDGE_DURATION } from './kitchenEffects';
-import { buildCroppedHouseCanvas, ExteriorBeachLayer } from './exteriorBeach';
+import { ExteriorBeachLayer } from './exteriorBeach';
+import { buildProceduralHouseCanvas } from './houseMapRenderer';
 import {
   AVATAR_BASE_SCALE, AVATAR_FALLBACK_SCALE, SEATED_HIP_TEX_Y, SEATED_POSE_HEIGHT,
   artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise,
@@ -111,6 +112,7 @@ export interface HouseSceneCallbacks {
   onContext: (context: Context) => void;
   onReady: () => void;
   onWardrobe?: () => void;
+  onJournalOpen?: () => void;
   onJump: () => void;
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
   onOpenBookshelf?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
@@ -350,6 +352,7 @@ export class HouseScene extends Phaser.Scene {
   private theaterEl?: HTMLVideoElement;
   private exteriorBeach?: ExteriorBeachLayer;
   private musicNotesGfx?: Phaser.GameObjects.Graphics;
+  private readonly useHouseLayout = true;
   private spotifyPlaying = false;
 
   private dragItemId: string | null = null;
@@ -378,7 +381,6 @@ export class HouseScene extends Phaser.Scene {
     this.load.spritesheet('lucy_animated', webp('avatars/lucy-sprites.png'), {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
-    this.load.image('house', webp(HOUSE_BG.src));
   }
 
   create() {
@@ -752,7 +754,7 @@ export class HouseScene extends Phaser.Scene {
     const x = p.x + 3.5 * T;
     const y = p.y;
     this.theaterScreenWorldPos = { x, y };
-    if (this.textures.exists('house')) {
+    if (this.useHouseLayout) {
       // live picture sits inside the painted TV, keeping its shape; nothing is drawn otherwise
       this.ensureTheaterTexture();
       this.theaterScreenImage ??= this.add.image(0, 0, THEATER_STREAM_KEY).setOrigin(0.5, 0).setDepth(5);
@@ -779,7 +781,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawTheaterPlaceholder() {
-    if (this.textures.exists('house')) {
+    if (this.useHouseLayout) {
       this.theaterScreenImage?.setVisible(false);
       return;
     }
@@ -861,7 +863,7 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private drawFire() {
-    if (this.textures.exists('house')) {
+    if (this.useHouseLayout) {
       this.fire?.clear();
       for (const f of this.furniture.filter((item) => item.item_type === 'fireplace')) {
         const container = this.furnitureContainers.get(f.id);
@@ -915,7 +917,7 @@ export class HouseScene extends Phaser.Scene {
 
   /** Animated sky (sun & moon cycle), curved beach & rolling waves, sailing boat, and flapping seagulls */
   private drawSkyAndOcean() {
-    if (!this.textures.exists('house')) return;
+    if (!this.useHouseLayout) return;
     if (!this.exteriorBeach) {
       this.exteriorBeach = new ExteriorBeachLayer(this);
       this.exteriorBeach.mount();
@@ -1240,6 +1242,7 @@ export class HouseScene extends Phaser.Scene {
       }
       this.settle(kind, spot.x, spot.y, spot.face, spot.id, stand);
       if (kind === 'dress' && !autonomous) this.callbacks?.onWardrobe?.();
+      if (kind === 'write' && !autonomous) this.callbacks?.onJournalOpen?.();
       if (seatedActivity) this.afterSeated(kind, spot.id, onSeated, onCancel);
     }, onCancel);
     return true;
@@ -3274,11 +3277,10 @@ export class HouseScene extends Phaser.Scene {
     if (!this.floorGraphics || !this.labelsLayer) return;
     const g = this.floorGraphics.clear();
     this.labelsLayer.removeAll(true);
-    if (this.textures.exists('house')) {
+    if (this.useHouseLayout) {
       if (!this.textures.exists('house_rooms_only')) {
-        const srcImg = this.textures.get('house').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-        const cropped = buildCroppedHouseCanvas(srcImg);
-        this.textures.addCanvas('house_rooms_only', cropped);
+        const procedural = buildProceduralHouseCanvas();
+        this.textures.addCanvas('house_rooms_only', procedural);
       }
       this.labelsLayer.add(
         this.add.image(HOUSE_BG.x, HOUSE_BG.y, 'house_rooms_only').setOrigin(0).setScale(HOUSE_BG.scaleX, HOUSE_BG.scaleY)
@@ -3364,7 +3366,7 @@ export class HouseScene extends Phaser.Scene {
     let queuedExtra = false;
     for (const item of this.furniture) {
       const spec = getCustomSpriteSpec(item);
-      if (this.textures.exists('house')) {
+      if (this.useHouseLayout) {
         // Never render or block with legacy furniture that has no custom sprite
         if (!spec) continue;
         if (spec.key === 'storage_bowls') {
@@ -3500,7 +3502,7 @@ export class HouseScene extends Phaser.Scene {
     const [w, h] = this.size(item);
     const W = w * T, H = h * T;
     const theater = item.room === 'theater';
-    if (this.textures.exists('house')) {
+    if (this.useHouseLayout) {
       // Skip cropping empty house.png until sofa sprites are added
       return;
     }

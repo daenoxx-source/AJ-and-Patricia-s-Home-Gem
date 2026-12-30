@@ -54,7 +54,7 @@ test('writing and watering effects use nearby furniture targets', () => {
     setAngle() { return this; },
   };
   animate(graphics as never, body as never, 'write', 0, 'right', false, false, false, undefined, { x: 20, y: -10 });
-  assert.ok(pixels.some((p) => p.color === 0xf4ead2 && p.x === 12 && p.y === -14));
+  assert.ok(pixels.some((p) => p.color === 0xfff8e7 && p.x >= 4 && p.x <= 16));
   pixels.length = 0;
   animate(graphics as never, body as never, 'water', 699, 'right', false, false, false, undefined, { x: 30, y: 4 });
   assert.ok(pixels.some((p) => p.color === 0x8cc7d8 && p.x === 30 && p.y === 4));

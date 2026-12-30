@@ -7,7 +7,7 @@ import { bedAnchors, bedBlanketCropFraction, bedSleepPlacement, furnitureSurface
 
 test('the bed offers sleep on two separate spots and no nap option', () => {
   const actions = ACTIVITIES.filter(([, , types]) => types.includes('bed')).map(([kind]) => kind);
-  assert.deepEqual(actions, ['lie']);
+  assert.deepEqual(actions, ['lie', 'make_bed', 'change_pillowcases']);
 
   const beds = DEFAULT_FURNITURE.filter((item) => item.item_type === 'bed' && item.room === 'bedroom');
   const sleepSpots = spotsFor('lie', DEFAULT_FURNITURE);
