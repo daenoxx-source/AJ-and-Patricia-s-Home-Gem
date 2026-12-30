@@ -125,9 +125,11 @@ export function animate(
       break;
     }
     case 'lie': {
+      // Real supine lying-in-bed pose handles pillow & blanket; keep subtle breathing & hearts/Zzz!
       const motion = sleepMotion(t, face, sleepingTogether);
-      body.setOrigin(0.5, 0.5).setPosition(motion.x, 0);
-      body.setAngle(motion.angle);
+      const breath = Math.sin(t / 1300) * scaleY * 0.6;
+      body.setOrigin(0.5, 0.5).setPosition(sleepingTogether && motion.kissing ? motion.x : 0, breath);
+      body.setAngle(sleepingTogether && motion.kissing ? motion.angle * 0.55 : 0);
       if (sleepingTogether) {
         hearts(3, (face === 'left' ? -1 : 1) * 21, -40);
       } else if (Math.sin(t / 1800) > 0.65) {
@@ -136,31 +138,21 @@ export function animate(
       break;
     }
     case 'eat': {
-      if (away) {
-        hand(6, step(600) ? -18 : -8);
-        break;
-      }
-      const ox = dirX * 10;
-      const oy = dirY * 2;
-      if (!diningMealOnTable) {
+      // Real seated eating pose draws fork & arm; only draw table plate if no dining meal on table
+      if (!away && !diningMealOnTable) {
+        const ox = dirX * 10;
+        const oy = dirY * 2;
         px(0x2e1a12, ox - 8, oy - 1, 16, 6);
         px(0xf4ead2, ox - 7, oy, 14, 4);
         px(0x5d824b, ox - 4, oy - 1, 4, 3);
         px(0xc26a32, ox + 1, oy - 1, 4, 3);
       }
-      const up = step(520);
-      hand(ox + 4, up ? -17 : -3 + oy);
-      px(0xc4c8cc, ox + 5, up ? -21 : -7 + oy, 2, 5);
       break;
     }
     case 'cook': {
-      const ox = dirX * 12;
-      const oy = away ? -20 : towardViewer ? 0 : -10;
-      const stir = Math.sin(t / 140) * 5;
-      const handX = away ? 12 + stir : ox + stir - 2;
-      hand(handX, oy + 2);
-      px(0x8a5530, handX + 2, oy - 4, 2, 7);
-      body.y = 10 - (step(260) ? scaleY : 0);
+      // Real stirring arm & spoon rendered in poseRenderer; emit cozy steam puffs!
+      rise(0xffffff, 2, dirX * 10, away ? -22 : -12, 3, 14, 16);
+      body.y = 10 - (step(260) ? scaleY * 0.6 : 0);
       break;
     }
     case 'open_fridge':
@@ -169,20 +161,8 @@ export function animate(
       break;
     }
     case 'read': {
-      if (away) {
-        // Holding open book edges visible from behind
-        hand(-12, -10);
-        hand(8, -10);
-        break;
-      }
-      if (towardViewer && !seatedReading) break;
-      const ox = dirX * 8;
-      px(0x3f6b8a, ox - 9, -11, 18, 10);
-      px(0xf4ead2, ox - 7, -9, 6, 7);
-      px(0xf4ead2, ox + 1, -9, 6, 7);
-      if (t % 2200 < 220) px(0xffffff, ox - 1, -13, 3, 11);
-      hand(ox - 11, -5);
-      hand(ox + 8, -5);
+      // Real open book & holding arms rendered in poseRenderer (seated & standing)!
+      if (t % 2400 < 220 && !away) rise(0xfff8e7, 1, dirX * 6, -18, 2, 6, 8);
       break;
     }
     case 'watch': {
@@ -216,32 +196,24 @@ export function animate(
       break;
     }
     case 'bathe': {
-      // Bubble effects accompany the seated bath pose without obscuring it.
+      // Real soaking-in-tub pose (bare shoulders, sponge, foam) rendered by poseRenderer; add cute bubbles & ducky!
       const s = t / 1000;
-      const scrub = Math.sin(t / 260) * 2;
-      hand(-10 + scrub, -9);
-      hand(6 - scrub, -9);
-      for (let i = 0; i < 6; i++) {
-        px(0xffffff, -18 + i * 7, -4 + ((i + step(500)) % 2) * 2, 5, 4, 0.85);
-      }
       rise(0xbfe6f2, 5, 0, -14, 3, 30, 24);
-      if (s > 3) {
+      if (s > 2.2) {
         const d = step(650) * 2;
-        px(0xffd84a, 14, -8 + d, 8, 5);
-        px(0xffd84a, 18, -12 + d, 5, 5);
-        px(0xe8822c, 23, -10 + d, 2, 2);
+        px(0xffd84a, 14, -4 + d, 8, 5);
+        px(0xffd84a, 18, -8 + d, 5, 5);
+        px(0xe8822c, 23, -6 + d, 2, 2);
       }
       break;
     }
     case 'shower': {
-      body.y = 10 + Math.sin(t / 450) * scaleY;
-      const scrub = Math.sin(t / 200) * 3;
-      hand(-11 + scrub, -23);
-      hand(7 - scrub, -26);
+      // Real standing-in-shower pose + overhead water stream rendered by poseRenderer & drawBathroomEffects
+      body.y = 10 + Math.sin(t / 450) * scaleY * 0.6;
       break;
     }
     case 'relax': {
-      body.y = 10 + Math.sin(t / 900) * scaleY;
+      body.y = 10 + Math.sin(t / 900) * scaleY * 0.6;
       for (let i = 0; i < 4; i++) {
         const p = (t / 1800 + i / 4) % 1;
         px(0xbfe6f2, -12 + i * 8, -12 - p * 14, 3, 3, 1 - p);
@@ -251,7 +223,7 @@ export function animate(
     case 'toilet':
     case 'poop':
     case 'pee': {
-      body.y = 10 + Math.sin(t / 700) * scaleY * 0.35;
+      body.y = 10 + Math.sin(t / 700) * scaleY * 0.3;
       break;
     }
     case 'flush': {
@@ -265,37 +237,25 @@ export function animate(
       const ox = dirX * 10;
       const oy = away ? -18 : -6;
       if (kind === 'wash') {
-        const scrub = Math.sin(t / 125) * 4;
-        hand(ox - 5 + scrub, oy);
-        hand(ox + 3 - scrub, oy);
         px(0x8cc7d8, ox - 1, oy - 4, 2, 8, 0.85);
         rise(0xffffff, 3, ox, oy - 2, 2, 12, 12);
       } else {
-        const scrub = Math.sin(t / 130) * 4;
-        hand(ox - 4 + scrub, oy);
-        hand(ox + 3 - scrub, oy);
+        rise(0xffffff, 2, ox, oy - 2, 2, 12, 10);
       }
-      body.y = 10 - (step(200) ? scaleY : 0);
+      body.y = 10 - (step(200) ? scaleY * 0.6 : 0);
       break;
     }
     case 'wash_face': {
       const ox = dirX * 6;
-      const scrub = Math.sin(t / 140) * 3;
       rise(0xbfe6f2, 4, ox, -14, 3, 14, 14);
-      hand(ox - 5 + scrub, away ? -33 : -20);
-      hand(ox + 3 - scrub, away ? -33 : -20);
-      body.y = 10 - (step(240) ? scaleY : 0);
+      body.y = 10 - (step(240) ? scaleY * 0.6 : 0);
       break;
     }
     case 'toothbrush': {
-      const scrub = Math.sin(t / 95) * 4;
       const ox = dirX * 6;
       const brushY = away ? -31 : -18;
-      hand(ox + scrub + 1, brushY);
-      px(0x38bdf8, ox + scrub - 5, brushY, 8, 2);
-      px(0xffffff, ox + scrub - 6, brushY - 1, 3, 2);
       rise(0xffffff, 3, ox, brushY, 2, 10, 10);
-      body.y = 10 - (step(260) ? scaleY : 0);
+      body.y = 10 - (step(260) ? scaleY * 0.5 : 0);
       break;
     }
     case 'stargaze': {
@@ -317,19 +277,15 @@ export function animate(
       break;
     }
     case 'sweep': {
-      const swing = Math.sin(t / 220) * 10;
-      body.x = (swing / 8) * scaleX;
+      // Real broom & two-hand grip rendered by poseRenderer; emit soft dust puffs!
       const ox = target?.x ?? dirX * 6;
       const oy = target?.y ?? 10;
-      px(0x8a5530, swing / 2 + ox, oy - 22, 2, 20);
-      px(0xd1a13a, swing - 4 + ox, oy - 4, 10, 4);
       rise(0xcbb89a, 3, ox, oy, 2, 24, 8);
       break;
     }
     case 'water': {
+      // Real watering can & arm rendered by poseRenderer; emit crisp arcing water drops!
       const to = left ? -1 : 1;
-      px(0x3f6b8a, to * 8, -10, 10, 7);
-      px(0x3f6b8a, to * (left ? 13 : 17), -12, 5, 2);
       for (let i = 0; i < 3; i++) {
         if (target) {
           const progress = (t / 700 + i / 3) % 1;
@@ -376,53 +332,17 @@ export function animate(
       break;
     }
     case 'game': {
-      const ox = dirX * 8;
-      px(0x2a1810, ox - 7, -6, 14, 6);
-      px(0xc0392b, ox - 4, -4, 2, 2);
-      px(0x8cc7d8, ox + 2, -4, 2, 2);
-      body.y = 10 - (step(180) ? scaleY : 0);
+      // Real controller & bent holding arms rendered by poseRenderer
+      body.y = 10 - (step(220) ? scaleY * 0.5 : 0);
       break;
     }
     case 'sip': {
-      const drawCup = (cx: number, cy: number) => {
-        px(0x1e293b, cx - 1, cy - 1, 7, 9);
-        px(0x38bdf8, cx, cy, 5, 7);
-        px(0xe0f2fe, cx + 1, cy - 2, 1, 3);
-        px(0xf4ead2, cx + 1, cy + 1, 2, 2);
-      };
-      if (t < 1150) {
-        // Stage 1: reach toward open fridge door
-        const reachP = Math.min(1, t / 650);
-        hand(dirX * 8 + (away ? 7 : 9), Math.round(-12 - reachP * 11));
-        break;
-      }
-      if (t < 1900) {
-        // Stage 2: grab chilled cup & bring toward chest
-        const pullP = (t - 1150) / 750;
-        const cx = away ? 9 - pullP * 4 : dirX * 8 + 7 - pullP * 4;
-        const cy = Math.round(-23 + pullP * 11);
-        drawCup(cx, cy);
-        hand(cx + 1, cy + 3);
-        break;
-      }
-      if (t < 4850) {
-        // Stage 3: hold cup in hand, lift to mouth & sip twice with gentle head tilt
+      // Real cup-to-mouth arm & glass rendered by poseRenderer; emit cool sparkle mist on sip!
+      if (t >= 1900 && t < 4850) {
         const sipCycle = (t - 1900) % 1475;
         const lift = Math.max(0, Math.sin((sipCycle / 1475) * Math.PI));
-        const cx = away ? 5 : dirX * 7 + (towardViewer ? 5 : 4);
-        const cy = Math.round(-11 - lift * 13);
-        body.setAngle((away ? 4 : dirX ? -dirX * 5 : 4) * lift);
-        drawCup(cx, cy);
-        hand(cx + 1, cy + 3);
-        if (lift > 0.45) rise(0xbae6fd, 2, cx + 2, cy - 4, 2, 8, 12);
-        break;
+        if (lift > 0.45) rise(0xbae6fd, 2, dirX * 7, -24, 2, 8, 12);
       }
-      // Stage 4: lower cup and settle cleanly back to idle
-      const endP = Math.min(1, (t - 4850) / 750);
-      const cx = away ? 5 : dirX * 7 + (towardViewer ? 5 : 4);
-      const cy = Math.round(-11 + endP * 6);
-      drawCup(cx, cy);
-      hand(cx + 1, cy + 3);
       break;
     }
     case 'tidy': {
@@ -433,11 +353,7 @@ export function animate(
       break;
     }
     case 'laundry': {
-      const fold = step(900);
-      const ox = dirX * 8;
-      hand(ox - 6, fold ? -12 : -5);
-      hand(ox + 3, fold ? -12 : -5);
-      px(fold ? 0x87a9bc : 0xd8c6a8, ox - 7, -8, 13, 5);
+      // Real folded towel & two-hand folding pose rendered by poseRenderer
       break;
     }
     case 'listen': {
@@ -449,32 +365,16 @@ export function animate(
       break;
     }
     case 'pet': {
-      // Crouch & reach directly toward Lucy / the bowl in the facing direction
-      const stroke = Math.sin(t / 160);
-      body.y = 10 + Math.max(0, stroke) * scaleY;
-      if (left || right) {
-        const to = left ? -1 : 1;
-        hand(to * (14 + stroke * 5) - 2, 1 - Math.abs(stroke) * 2);
-        hearts(2);
-      } else {
-        // Reaching up or down when standing below/above Lucy or the bowl
-        const toY = away ? -1 : 1;
-        hand(stroke * 4 - 2, toY > 0 ? 4 + stroke * 3 : -14 + stroke * 3);
-        hearts(2);
-      }
+      // Real crouching stroking pose rendered by poseRenderer; emit cozy hearts!
+      hearts(2);
       break;
     }
     case 'feed': {
+      // Real crouching kibble-bag pose rendered by poseRenderer; emit falling kibble stream!
       const tx = target?.x ?? (dirX || 1) * 22;
       const ty = target?.y ?? (away ? -5 : 8);
       const bx = Math.max(-28, Math.min(28, tx * 0.65));
       const by = Math.min(-12, ty - 22);
-      body.y = 11 * scaleY;
-      body.setAngle((tx < 0 ? -1 : 1) * 8);
-      hand(bx - 3, by + 5);
-      px(0x704427, bx - 6, by - 8, 12, 14);
-      px(0xd8ae6e, bx - 5, by - 7, 10, 10);
-      px(0xf4ead2, bx - 3, by - 4, 6, 4);
       for (let i = 0; i < 4; i++) {
         const p = (t / 700 + i / 4) % 1;
         px(0x8a5530, bx + (tx - bx) * p - 1, by + 7 + (ty - by - 7) * p, 3, 3);
@@ -483,25 +383,18 @@ export function animate(
     }
     case 'hold': {
       body.x = pairSide * 2 * settle * scaleX;
-      hand(pairSide > 0 ? 8 : -12, -8);
       if (t > 600) hearts(1);
       break;
     }
     case 'dance': {
-      // Lively multi-beat solo dance: rhythmic bounce, side-step, sway, arm pumps, notes & sparkles
+      // Real articulated dance arms rendered by poseRenderer; add rhythmic groove & sparkles!
       const phase = t / 190;
       const groove = Math.sin(phase);
       const bounce = Math.abs(Math.sin(phase));
-      const beat = Math.floor(t / 380) % 4;
-      body.x = groove * 5.5 * scaleX;
-      body.y = 10 - bounce * 5.5 * scaleY;
-      body.setAngle(groove * 9);
-      body.setFlipX(beat === 2);
-      if (!away) {
-        const leftArmUp = beat % 2 === 0;
-        hand(-12 + groove * 2, leftArmUp ? -24 - bounce * 4 : -8);
-        hand(9 + groove * 2, leftArmUp ? -8 : -24 - bounce * 4);
-      }
+      body.x = groove * 4.5 * scaleX;
+      body.y = 10 - bounce * 4.5 * scaleY;
+      body.setAngle(groove * 6);
+      body.setFlipX(false);
       // Subtle floor groove shadow ring & celebratory sparkles + music notes
       px(0xffd84a, -10 + groove * 4, 15, 4, 2, 0.35 + bounce * 0.35);
       px(0x5eead4, 6 + groove * 4, 15, 4, 2, 0.35 + bounce * 0.35);
@@ -523,14 +416,8 @@ export function animate(
       const twirlTilt = twirl ? Math.sin(((t % 3800) - 3150) / 650 * Math.PI) * 18 : 0;
 
       body.x = (pairSide * 2 * settle + sway) * scaleX;
-      body.y = 10 - stepBounce * 4.5 * scaleY;
-      body.setAngle(Math.sin(phase) * 7 + pairSide * twirlTilt * 0.6);
-
-      // Joined hand reaching toward partner + graceful raised outer arm
-      const innerX = pairSide > 0 ? 10 : -14;
-      const outerX = pairSide > 0 ? -13 : 9;
-      hand(innerX + sway, -12 - stepBounce * 2);
-      hand(outerX + sway, twirl ? -26 - stepBounce * 3 : -18 + Math.cos(phase) * 4);
+      body.y = 10 - stepBounce * 4 * scaleY;
+      body.setAngle(Math.sin(phase) * 5 + pairSide * twirlTilt * 0.4);
 
       // Warm golden floor glow & floating notes + hearts
       px(0xffd84a, body.x - 9, 15, 18, 2, 0.25 + stepBounce * 0.2);

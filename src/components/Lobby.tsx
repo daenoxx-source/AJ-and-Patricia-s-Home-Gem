@@ -278,9 +278,9 @@ export const Lobby: React.FC<LobbyProps> = ({
               <div className="h-3.5 w-1.5 border-x-2 border-dashed border-[#4e342e] bg-[#2a1d19]/60" />
               <div className="h-3.5 w-1.5 border-x-2 border-dashed border-[#4e342e] bg-[#2a1d19]/60" />
             </div>
-            <div className="relative rounded-xl border-[3px] border-[#3d1c0c] bg-gradient-to-b from-[#b46c38] via-[#9e592a] to-[#7c411c] px-5 py-2.5 shadow-[0_7px_16px_rgba(20,10,5,0.55)]">
+            <div className="relative rounded-md border-[3px] border-[#2d160b] bg-[#824724] px-5 py-2.5 shadow-[0_5px_0_#241108]">
               {/* Plank groove & rivets */}
-              <div className="pointer-events-none absolute inset-x-2 top-1/2 h-px bg-[#4a220e]/45" />
+              <div className="pointer-events-none absolute inset-x-2 top-1/2 h-px bg-[#3b1c0c]/60" />
               <span className="pointer-events-none absolute left-2 top-2 h-1.5 w-1.5 rounded-full bg-[#4a220e]" />
               <span className="pointer-events-none absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-[#4a220e]" />
               <span className="pointer-events-none absolute left-2 bottom-2 h-1.5 w-1.5 rounded-full bg-[#4a220e]" />
@@ -313,14 +313,14 @@ export const Lobby: React.FC<LobbyProps> = ({
                 type="button"
                 onClick={onEnterHouse}
                 disabled={!canEnter}
-                className="inline-flex items-center gap-2 rounded-xl border-[3px] border-[#4f280e] bg-gradient-to-b from-[#ffd35c] to-[#e59a28] px-4 py-2 text-sm font-bold text-[#351a09] shadow-[0_5px_0_#4f280e,0_8px_16px_rgba(0,0,0,0.45)] transition hover:brightness-105 active:translate-y-0.5 disabled:opacity-55"
+                className="inline-flex items-center gap-2 rounded-md border-[3px] border-[#3b1e0c] bg-[#d99b3c] px-4 py-2 text-sm font-bold text-[#2b1507] shadow-[0_4px_0_#3b1e0c] transition hover:bg-[#e3a84a] active:translate-y-0.5 disabled:opacity-55"
               >
                 <DoorOpen className="h-4 w-4 shrink-0" />
                 {roomFull ? 'Room Full (3/3)' : !homeReady ? 'Load a home code first' : 'Enter Door'}
               </button>
               {/* Decorative wooden lantern post next to Enter Door */}
               <div className="flex flex-col items-center" aria-hidden="true">
-                <div className="h-2.5 w-2.5 rounded-full border-2 border-[#3b1c0e] bg-[#ffe074] shadow-[0_0_8px_#ffcb47]" />
+                <div className="h-2.5 w-2.5 border-2 border-[#2d160b] bg-[#e6c267]" />
                 <div className="h-5 w-1.5 bg-[#4a2613] border-x border-[#2c1408]" />
               </div>
             </div>
@@ -329,7 +329,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           {/* Right Framed Wood & Parchment Avatar & Face Pixelator Panel */}
           <section
             aria-label="Avatar and Home Setup"
-            className="relative w-full max-w-[460px] shrink-0 rounded-2xl border-[3px] border-[#3d1c0c] bg-gradient-to-b from-[#8b4d27] to-[#633217] p-2.5 shadow-[0_14px_32px_rgba(12,6,3,0.72)] lg:w-[450px]"
+            className="relative w-full max-w-[460px] shrink-0 rounded-lg border-[3px] border-[#2d160b] bg-[#5d3018] p-2.5 shadow-[0_6px_0_#241108] lg:w-[450px]"
           >
             {/* Climbing corner vines */}
             <CornerVine className="absolute -left-3 -top-3 rotate-90 z-20" />
@@ -360,12 +360,12 @@ export const Lobby: React.FC<LobbyProps> = ({
               </div>
             </div>
 
-            {/* Warm Parchment Sheet */}
-            <div className="relative rounded-xl border-2 border-[#a87542] bg-gradient-to-b from-[#f6e8c8] to-[#ebd4a6] p-3 text-[#3c2212] shadow-inner space-y-2.5">
+            {/* Warm Matte Parchment Sheet */}
+            <div className="relative rounded-md border-2 border-[#7d4e27] bg-[#edd9b1] p-3 text-[#3c2212] space-y-2.5">
               {/* Top Portrait + Name & Face Upload */}
               <div className="flex items-start gap-3.5">
                 <div className="flex flex-col items-center gap-1.5 shrink-0">
-                  <div className="flex h-[104px] w-[82px] items-center justify-center overflow-hidden rounded-xl border-[3px] border-[#5d331a] bg-gradient-to-b from-[#3d2920] to-[#231712] shadow-inner">
+                  <div className="flex h-[104px] w-[82px] items-center justify-center overflow-hidden rounded border-[3px] border-[#4b2714] bg-[#2e1e17]">
                     <canvas
                       ref={preview}
                       width={93}
@@ -659,7 +659,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                   type="button"
                   onClick={onEnterHouse}
                   disabled={!canEnter}
-                  className="flex-1 rounded-xl border-2 border-[#5c3010] bg-gradient-to-b from-[#ffd35c] to-[#e59b28] px-4 py-2 text-sm font-bold text-[#2b1507] shadow-[0_3px_0_#4a240c] transition hover:brightness-105 active:translate-y-0.5 disabled:opacity-55"
+                  className="flex-1 rounded-md border-2 border-[#3b1e0c] bg-[#d99b3c] px-4 py-2 text-sm font-bold text-[#2b1507] shadow-[0_3px_0_#3b1e0c] transition hover:bg-[#e3a84a] active:translate-y-0.5 disabled:opacity-55"
                 >
                   {roomFull ? 'Room Full (3/3)' : !homeReady ? 'Load a home code first' : 'Enter Cozy House →'}
                 </button>

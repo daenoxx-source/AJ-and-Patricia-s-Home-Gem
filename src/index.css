@@ -113,19 +113,17 @@ body.cinema #phaser-house-root ~ .cinema-bar { opacity: 0.85; }
   justify-content: center;
   gap: 2px;
   width: 100%;
-  border: 2px solid #4f2918;
-  border-radius: 14px;
-  background:
-    linear-gradient(145deg, rgba(255, 180, 88, .22), transparent 38%),
-    linear-gradient(#8e4d27, #63351f);
-  box-shadow: inset 0 0 0 2px #c47b3e, inset 0 -5px 0 #4a2818, 0 3px 0 #24140e;
-  color: #fff1cf;
-  text-shadow: 0 1px 1px #24140e;
+  border: 2px solid #2d160b;
+  border-radius: 6px;
+  background: #61331d;
+  box-shadow: inset 0 0 0 2px #9c6234, inset 0 -4px 0 #3f2011, 0 3px 0 #241108;
+  color: #f6e7cb;
+  text-shadow: 0 1px 0 #241108;
   font-size: 12px;
   line-height: 1.05;
 }
-.action-hud-button:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px #c47b3e, inset 0 -3px 0 #4a2818, 0 1px 0 #24140e; }
-.action-hud-icon { font-size: 20px; line-height: 1; filter: drop-shadow(0 2px 0 #24140e); }
+.action-hud-button:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px #9c6234, inset 0 -2px 0 #3f2011, 0 1px 0 #241108; }
+.action-hud-icon { font-size: 20px; line-height: 1; }
 
 /* Flyouts and drawers align cleanly with the HUD left rail and viewport bounds */
 .hud-reaction-picker, .hud-settings-menu {

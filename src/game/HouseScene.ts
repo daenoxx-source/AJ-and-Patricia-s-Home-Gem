@@ -1,5 +1,6 @@
 import { SPRITE_ATLAS } from './spriteAtlas';
-import { outfitFrame, outfitTexture, loadOutfitImage } from './outfitRenderer';
+import { ALL_OUTFIT_FRAMES, outfitFrame, outfitTexture, loadOutfitImage } from './outfitRenderer';
+import { actionToPose, poseAnimFrames } from './poseRenderer';
 import { DEFAULT_WARDROBE, resolveOutfit, isSpriteAssetTop, isSpriteAssetBottom } from '../data/outfits';
 import { webp } from '../data/houseAssets';
 import Phaser from 'phaser';
@@ -19,17 +20,17 @@ import {
   RoomId,
 } from '../types/game';
 import { floorTile, pixelDisc, portrait, sprite } from './pixelArt';
-import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderSeatedFront, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
+import { avatarRenderKey, isDefaultLook, renderBathingSprite, renderStyledSprite, usesBathingAppearance, whoFromConfig } from './avatarRenderer';
 import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION, SIP_FRIDGE_DURATION } from './kitchenEffects';
 import { buildCroppedHouseCanvas, ExteriorBeachLayer } from './exteriorBeach';
 import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
-import { diningSeatCropHeight, eightViewIndex, walkingFrameIndex, EIGHT_VIEW_HEIGHT, EIGHT_VIEW_SEATED_HIP_Y, EIGHT_VIEW_WIDTH } from './avatarViews';
+import { diningSeatCropHeight } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
 import { findPathAStar, GridPoint } from './pathfinding';
-import { ACTIVITIES, COUPLE, isNearFurniture, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, seatFacingAngle, selectionOptionsForAction, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
+import { ACTIVITIES, COUPLE, isNearFurniture, isTaken, makeWalkable, pickSpot, reach, screenFor, seatFacing, selectionOptionsForAction, SEATS, sizeOf, Spot, spotsFor, toward } from './interactions';
 
 export type SnapMode = 'free' | 'fine' | 'grid';
 
@@ -104,6 +105,7 @@ export interface HouseSceneCallbacks {
   onWardrobe?: () => void;
   onJump: () => void;
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
+  onOpenBookshelf?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
   onTelescope?: (open: boolean, origin?: { x: number; y: number }) => void;
 }
 
@@ -154,6 +156,9 @@ export class HouseScene extends Phaser.Scene {
   private lucyTargetId?: string;
   private lucyRestingOn?: string;
   private lucySocialTarget?: GridPoint;
+  private lucyTween?: Phaser.Tweens.Tween;
+  private bowlWaterGfx?: Phaser.GameObjects.Graphics;
+  private bowlsUpgraded = false;
   private petState: PetState = {
     id: 'lucy',
     grid_x: 23,
@@ -271,8 +276,9 @@ export class HouseScene extends Phaser.Scene {
   }
 
   private pace() {
-    const factor: Record<string, number> = { walk: 1, run: 0.5, sneak: 1.8, tired: 2.2 };
-    return this.keys?.shift.isDown && !this.typing() ? this.stepMs / 2 : this.stepMs * (factor[this.gait] ?? 1);
+    // Calm life-sim movement only (no running/sprinting per Sprite Animation Master Prompt)
+    const factor: Record<string, number> = { walk: 1, sneak: 1.8, tired: 2.2 };
+    return this.stepMs * (factor[this.gait] ?? 1);
   }
 
   /** pick up what is beside us, or put down what we hold */
@@ -292,7 +298,7 @@ export class HouseScene extends Phaser.Scene {
     }
     g.clear();
     const body = c.list[0] as Phaser.GameObjects.Image;
-    const isAtlasTexture = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_');
+    const isAtlasTexture = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('outfit2_');
     const baseScale = isAtlasTexture ? 0.43 : 0.5;
     body.setScale(baseScale, gait === 'sneak' ? baseScale * 0.84 : baseScale);
     if (gait === 'tired') g.fillStyle(0x8cc7d8).fillRect(10, -32 + (Math.floor(this.time.now / 100) % 8), 3, 5);
@@ -354,12 +360,6 @@ export class HouseScene extends Phaser.Scene {
     this.load.spritesheet('lucy_animated', webp('avatars/lucy-sprites.png'), {
       frameWidth: LUCY_FRAME_WIDTH, frameHeight: LUCY_FRAME_HEIGHT,
     });
-    const localWho = whoFromConfig(this.localConfig);
-    for (const pose of ['standing', 'seated', 'walking']) {
-      this.load.spritesheet(`eight_${localWho}_${pose}`, webp(`avatars/${localWho}-${pose}.png`), {
-        frameWidth: EIGHT_VIEW_WIDTH, frameHeight: EIGHT_VIEW_HEIGHT,
-      });
-    }
     this.load.image('house', webp(HOUSE_BG.src));
   }
 
@@ -374,6 +374,7 @@ export class HouseScene extends Phaser.Scene {
     this.windowGraphics = this.add.graphics().setDepth(2);
 
     this.ensureTheaterTexture();
+    this.ensureUpgradedBowlsTexture();
 
     this.isReady = true;
     this.rebuildStaticMap();
@@ -394,6 +395,11 @@ export class HouseScene extends Phaser.Scene {
       document.removeEventListener('pointerdown', this.onHumanInput, true);
       document.removeEventListener('keydown', this.onHumanInput, true);
       if (this.pendingTextureRender !== undefined) window.clearTimeout(this.pendingTextureRender);
+      this.lucyTween?.stop();
+      this.lucyTween = undefined;
+      this.bowlWaterGfx?.destroy();
+      this.bowlWaterGfx = undefined;
+      this.bowlsUpgraded = false;
       this.exteriorBeach?.destroy();
     });
     this.layoutTheaterScreen();
@@ -414,6 +420,16 @@ export class HouseScene extends Phaser.Scene {
       }
     });
 
+    this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _gos: unknown, _dx: number, dy: number) => {
+      if (this.cinema) return;
+      const step = dy > 0 ? -0.1 : 0.1;
+      const next = Phaser.Math.Clamp(Number((this.userZoom + step).toFixed(2)), 0.75, 2.2);
+      if (next === this.userZoom) return;
+      this.userZoom = next;
+      if (this.overview && next > 1) this.overview = false;
+      this.fitCamera();
+    });
+
     this.fitCamera();
     this.scale.on('resize', () => {
       this.fitCamera();
@@ -431,20 +447,28 @@ export class HouseScene extends Phaser.Scene {
   private isHudEvent(pointer: Phaser.Input.Pointer): boolean {
     const target = pointer.event?.target;
     return target instanceof Element && Boolean(target.closest(
-      '.cozy-direction-pad, .cozy-right-rail, .action-panel, .action-flyout, [data-action-panel], [data-action-picker], [data-reaction-picker], .cozy-bottom-bar, .cozy-left-rail, .cozy-topbar, button, input, form',
+      '.cozy-direction-pad, .cozy-right-rail, .action-panel, .action-flyout, [data-action-panel], [data-action-picker], [data-reaction-picker], [data-spotify-player], .cozy-bottom-bar, .cozy-left-rail, .cozy-topbar, button, input, form',
     ));
   }
 
   private warmOutfitAssets() {
-    for (const wearer of ['man', 'woman'] as const) {
-      const def = resolveOutfit(wearer, DEFAULT_WARDROBE[wearer]);
-      for (const frame of ['front_2_idle', 'back_2_idle']) {
+    void loadOutfitImage('/sprites.png').catch(() => undefined);
+    const outfits: Array<{ wearer: 'man' | 'woman'; outfit: ReturnType<typeof resolveOutfit> }> = [
+      { wearer: 'man', outfit: resolveOutfit('man', DEFAULT_WARDROBE.man) },
+      { wearer: 'woman', outfit: resolveOutfit('woman', DEFAULT_WARDROBE.woman) },
+    ];
+    if (this.localConfig) {
+      const wearer = whoFromConfig(this.localConfig) === 'aj' ? 'man' : 'woman';
+      outfits.push({ wearer, outfit: resolveOutfit(wearer, this.localConfig.wardrobe ?? DEFAULT_WARDROBE[wearer]) });
+    }
+    for (const { wearer, outfit } of outfits) {
+      for (const frame of ALL_OUTFIT_FRAMES) {
         void loadOutfitImage(`/avatars/outfits/${wearer}/base/${frame}.png`).catch(() => undefined);
-        if (isSpriteAssetTop(wearer, def.top)) {
-          void loadOutfitImage(`/avatars/outfits/${wearer}/tops/${def.top}/${frame}.png`).catch(() => undefined);
+        if (isSpriteAssetTop(wearer, outfit.top)) {
+          void loadOutfitImage(`/avatars/outfits/${wearer}/tops/${outfit.top}/${frame}.png`).catch(() => undefined);
         }
-        if (isSpriteAssetBottom(wearer, def.bottom)) {
-          void loadOutfitImage(`/avatars/outfits/${wearer}/bottoms/${def.bottom}/${frame}.png`).catch(() => undefined);
+        if (isSpriteAssetBottom(wearer, outfit.bottom)) {
+          void loadOutfitImage(`/avatars/outfits/${wearer}/bottoms/${outfit.bottom}/${frame}.png`).catch(() => undefined);
         }
       }
     }
@@ -454,13 +478,6 @@ export class HouseScene extends Phaser.Scene {
     if (this.textures.exists(key) || this.queuedTextures.has(key)) return false;
     this.queuedTextures.add(key);
     this.load.image(key, src);
-    return true;
-  }
-
-  private queueLazySpritesheet(key: string, src: string, frameWidth: number, frameHeight: number): boolean {
-    if (this.textures.exists(key) || this.queuedTextures.has(key)) return false;
-    this.queuedTextures.add(key);
-    this.load.spritesheet(key, src, { frameWidth, frameHeight });
     return true;
   }
 
@@ -518,15 +535,8 @@ export class HouseScene extends Phaser.Scene {
     this.load.on('filecomplete', onFile);
     this.load.on('complete', onBatchDone);
 
-    // Priority batch 1: remaining character sheets + currently placed furniture
+    // Priority batch 1: currently placed furniture
     let queued = false;
-    for (const who of ['aj', 'patricia']) {
-      for (const pose of ['standing', 'seated', 'walking']) {
-        if (this.queueLazySpritesheet(`eight_${who}_${pose}`, webp(`avatars/${who}-${pose}.png`), EIGHT_VIEW_WIDTH, EIGHT_VIEW_HEIGHT)) {
-          queued = true;
-        }
-      }
-    }
     for (const item of this.furniture) {
       const spec = getCustomSpriteSpec(item);
       if (!spec) continue;
@@ -558,6 +568,7 @@ export class HouseScene extends Phaser.Scene {
     this.followPlayer();
     this.drawLucyPose();
     this.updateBowl();
+    this.drawBowlWaterShimmer();
     this.drawSkyAndOcean();
     this.drawAmbience();
     this.drawMusicNotes();
@@ -791,8 +802,29 @@ export class HouseScene extends Phaser.Scene {
     if (!this.lighting) g.clear();
     for (const f of this.lighting ? this.furniture : []) {
       const x = f.grid_x * T, y = f.grid_y * T;
-      if (f.item_type === 'fireplace') light(x + 48, y + 52, 80 * flicker, 0.05);
-      else if (!this.isDaytime && (f.item_type === 'lamp' || f.item_type === 'sconce' || f.item_type === 'nightstand')) light(x + 16, y + (f.item_type === 'nightstand' ? -6 : 4), f.item_type === 'nightstand' ? 54 : 62, 0.05);
+      if (f.item_type === 'fireplace') light(x + 48, y + 52, 92 * flicker, 0.065);
+      else if (f.item_type === 'lamp' || f.item_type === 'sconce' || f.item_type === 'nightstand') {
+        light(x + 16, y + (f.item_type === 'nightstand' ? -6 : 4), f.item_type === 'nightstand' ? 58 : 66, this.isDaytime ? 0.025 : 0.06);
+      }
+    }
+    // Cozy drifting golden dust motes inside sunlit rooms & gentle stove steam
+    const now = this.time.now;
+    if (this.lighting) {
+      for (let i = 0; i < 10; i++) {
+        const mx = 160 + ((i * 97 + now * 0.012) % 860);
+        const my = 120 + ((i * 61) % 480) + Math.sin(now / 1100 + i) * 14;
+        const ma = (this.isDaytime ? 0.24 : 0.14) * (0.5 + 0.5 * Math.sin(now / 700 + i * 2.1));
+        g.fillStyle(0xffe7a8, ma).fillRect(Math.round(mx), Math.round(my), 2, 2);
+      }
+      const stove = this.furniture.find((f) => f.item_type === 'stove');
+      if (stove) {
+        for (let i = 0; i < 3; i++) {
+          const p = (now / 1800 + i / 3) % 1;
+          const sx = stove.grid_x * T + 18 + Math.sin(p * 6 + i) * 5;
+          const sy = stove.grid_y * T - 12 - p * 22;
+          g.fillStyle(0xfdf8ee, (1 - p) * 0.22).fillRect(Math.round(sx), Math.round(sy), 4, 4);
+        }
+      }
     }
 
     this.lucyFx ??= this.add.graphics().setDepth(70);
@@ -1062,7 +1094,10 @@ export class HouseScene extends Phaser.Scene {
   /** start a pose at a spot; `from` is where we return to when we get up */
   private settle(kind: PlayerAction, x: number, y: number, face: Dir, spot: string, from: GridPoint) {
     this.cancelSeatArrival();
-    if (this.localAction === 'read' && kind !== 'read') this.callbacks?.onBookOpen?.(false, null);
+    if (this.localAction === 'read' && kind !== 'read') {
+      this.callbacks?.onBookOpen?.(false, null);
+      this.callbacks?.onOpenBookshelf?.(false, null);
+    }
     if (this.localAction === 'stargaze' && kind !== 'stargaze') this.callbacks?.onTelescope?.(false);
     this.actionRevision++;
     this.standPos = from;
@@ -1086,7 +1121,12 @@ export class HouseScene extends Phaser.Scene {
       const revision = this.actionRevision;
       this.time.delayedCall(250, () => {
         if (this.localAction === 'read' && this.actionRevision === revision) {
-          this.callbacks?.onBookOpen?.(true, this.lastRoom === 'library' ? this.getLibraryBookBounds() : null);
+          const bounds = this.lastRoom === 'library' ? this.getLibraryBookBounds() : null;
+          if (this.callbacks?.onOpenBookshelf) {
+            this.callbacks.onOpenBookshelf(true, bounds);
+          } else {
+            this.callbacks?.onBookOpen?.(true, bounds);
+          }
         }
       });
     }
@@ -1146,7 +1186,7 @@ export class HouseScene extends Phaser.Scene {
     this.cancelGoal();
     const seatedActivity = kind === 'read' || kind === 'game';
     let spots = seatedActivity
-      ? this.spots('sit').filter((spot) => kind !== 'read' || spot.item.item_type === 'sofa')
+      ? this.spots('sit').filter((spot) => kind !== 'read' || spot.item.item_type === 'sofa' || spot.item.item_type === 'reading_chair')
       : this.spots(kind).filter((spot) => !furnitureId || spot.item.id === furnitureId);
     if (autonomous && this.lucyRestingOn) spots = spots.filter((spot) => spot.item.id !== this.lucyRestingOn);
     const occupants = seatedActivity || autonomous
@@ -1260,7 +1300,10 @@ export class HouseScene extends Phaser.Scene {
     this.cancelSeatArrival();
     this.actionRevision++;
     if (this.localAction === 'feed' && !this.bowlFull) this.cancelBowlFill();
-    if (this.localAction === 'read') this.callbacks?.onBookOpen?.(false, null);
+    if (this.localAction === 'read') {
+      this.callbacks?.onBookOpen?.(false, null);
+      this.callbacks?.onOpenBookshelf?.(false, null);
+    }
     if (this.localAction === 'stargaze') this.callbacks?.onTelescope?.(false);
     this.localPos = this.standPos;
     this.standPos = undefined;
@@ -1491,6 +1534,140 @@ export class HouseScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Paints a crisp Stardew matte pixel-art raised oak pet bowl stand (150×56) onto the
+   * `storage_bowls` texture key, preserving furnitureMeasurements.json coordinates so
+   * kibble fills dead-center inside the right-hand terracotta bowl.
+   */
+  private ensureUpgradedBowlsTexture() {
+    if (this.bowlsUpgraded && this.textures.exists('storage_bowls')) return;
+    const W = 150;
+    const H = 56;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    const r = (x: number, y: number, w: number, h: number, col: string) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+    const outline = '#2e1a12';
+
+    // Ground contact shadow
+    r(4, 49, 142, 6, 'rgba(30, 16, 8, 0.34)');
+    // Four stubby raised oak feet
+    r(8, 43, 14, 10, outline);
+    r(10, 44, 10, 7, '#6b3e1f');
+    r(10, 44, 4, 6, '#8c552e');
+    r(128, 43, 14, 10, outline);
+    r(130, 44, 10, 7, '#6b3e1f');
+    r(130, 44, 4, 6, '#8c552e');
+
+    // Main raised oak stand body + top deck
+    r(3, 14, 144, 34, outline);
+    // Top warm oak surface
+    r(6, 17, 138, 16, '#b87a44');
+    r(6, 17, 138, 4, '#d1975c');
+    r(6, 30, 138, 3, '#8f582c');
+    // Wood plank grain accents
+    r(16, 21, 18, 2, '#9c6234');
+    r(64, 24, 22, 2, '#9c6234');
+    r(124, 20, 14, 2, '#9c6234');
+
+    // Front oak apron panel
+    r(6, 33, 138, 12, '#7d4924');
+    r(6, 33, 138, 2, '#9e6334');
+    r(6, 43, 138, 2, '#5c3419');
+    // Tiny brass corner nail heads
+    r(10, 36, 2, 2, '#c9954c');
+    r(138, 36, 2, 2, '#c9954c');
+
+    // Carved center paw print emblem on front apron (x=75)
+    r(71, 38, 8, 5, '#402112');
+    r(72, 39, 6, 3, '#542d1a');
+    r(68, 35, 3, 3, '#402112');
+    r(72, 34, 3, 3, '#402112');
+    r(76, 34, 3, 3, '#402112');
+    r(80, 35, 3, 3, '#402112');
+
+    // Helper for crisp elliptical ceramic bowls centered at bx
+    const drawBowl = (bx: number, rimOuter: string, rimHi: string, wallMain: string, wallSh: string, insideCol: string, isWater: boolean) => {
+      // Drop rim shadow onto oak deck
+      r(bx - 27, 21, 54, 15, 'rgba(46, 26, 18, 0.35)');
+      // Outer espresso outline
+      r(bx - 24, 8, 48, 24, outline);
+      r(bx - 27, 11, 54, 18, outline);
+      // Ceramic outer side wall
+      r(bx - 24, 18, 48, 11, wallMain);
+      r(bx - 21, 24, 42, 6, wallSh);
+      // Crisp top oval lip/rim
+      r(bx - 23, 10, 46, 12, rimOuter);
+      r(bx - 25, 13, 50, 7, rimOuter);
+      r(bx - 21, 10, 42, 3, rimHi);
+      // Interior basin hollow
+      r(bx - 20, 12, 40, 9, outline);
+      r(bx - 19, 13, 38, 7, insideCol);
+      if (isWater) {
+        // Calm slate-blue water with layered sheen
+        r(bx - 18, 14, 36, 6, '#5b9ab0');
+        r(bx - 16, 15, 32, 4, '#79b8cc');
+        r(bx - 14, 14, 14, 2, '#b9e4f0');
+        r(bx + 4, 17, 10, 1, '#a2d7e8');
+      } else {
+        // Warm recessed terracotta ceramic interior ready for kibble!
+        r(bx - 18, 14, 36, 5, '#6e3f2a');
+        r(bx - 15, 15, 30, 3, '#4f2c1c');
+        // Subtle cream rim accent stripe
+        r(bx - 18, 21, 36, 2, '#ebd9c0');
+      }
+    };
+
+    // Left: Cream ceramic water bowl (x = 39)
+    drawBowl(39, '#efe5d1', '#fffaf0', '#d8cbb3', '#a6967e', '#3f7285', true);
+    // Right: Terracotta & cream ceramic food bowl (x = 111, exact paired 0.75 anchor!)
+    drawBowl(111, '#efe2cc', '#fff6e8', '#c96f4b', '#964c30', '#5e3523', false);
+
+    if (this.textures.exists('storage_bowls')) {
+      const existing = this.textures.get('storage_bowls');
+      if (existing instanceof Phaser.Textures.CanvasTexture) {
+        const dst = existing.getContext();
+        dst.clearRect(0, 0, W, H);
+        dst.drawImage(canvas, 0, 0);
+        existing.refresh();
+      } else {
+        this.textures.remove('storage_bowls');
+        this.textures.addCanvas('storage_bowls', canvas);
+      }
+    } else {
+      this.textures.addCanvas('storage_bowls', canvas);
+    }
+    this.bowlsUpgraded = true;
+  }
+
+  /** Animates subtle matte pixel shimmer dots across Lucy's left water bowl. */
+  private drawBowlWaterShimmer() {
+    const bowl = this.furniture.find((f) => (f.spriteKey ?? f.id) === 'storage_bowls');
+    const container = bowl && this.furnitureContainers.get(bowl.id);
+    const art = container?.getByName('art');
+    if (!bowl || !container || !(art instanceof Phaser.GameObjects.Image)) {
+      this.bowlWaterGfx?.clear();
+      return;
+    }
+    const geometry = this.artworkGeometry(container, art);
+    const point = artworkSurfacePoint(bowl, geometry, 'interior', 0.25);
+    if (!point) return;
+    this.bowlWaterGfx ??= this.add.graphics();
+    const g = this.bowlWaterGfx.clear();
+    g.setDepth(container.depth + 0.15).setPosition(point.x, point.y).setAngle(geometry.angle);
+    const t = this.time.now / 1000;
+    const shift = Math.sin(t * 2.2) * 3;
+    const blink = Math.sin(t * 3.8) > -0.2;
+    g.fillStyle(0xdcf6ff, 0.85).fillRect(Math.round(-5 + shift), -2, 5, 2);
+    if (blink) g.fillStyle(0xffffff, 0.9).fillRect(Math.round(2 - shift * 0.6), 1, 3, 1);
+  }
+
   public callLucy() {
     if (this.cinema) return;
     const target = this.here();
@@ -1648,58 +1825,40 @@ export class HouseScene extends Phaser.Scene {
     this.stand_(c, dir);
   }
 
-  /** Applies the exact styled sprites.png texture (or cached customized canvas texture) matching the Lobby preview */
-  private applyBodyTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig, action: PlayerAction, dir: Dir, step: number): boolean {
-    if (usesBathingAppearance(action)) {
-      if (!this.textures.exists('sprites')) {
-        body.setTexture(sprite(this, cfg, 0, 'bath')).setFlipX(false).setScale(0.5);
-        return false;
-      }
-      const frame = `${whoFromConfig(cfg)}_down`;
-      const key = avatarRenderKey(cfg, `${frame}_bath`);
-      if (!this.textures.exists(key)) {
-        const sheet = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-        const [, , width, height] = SPRITE_ATLAS[frame];
-        const texture = this.textures.createCanvas(key, width, height);
-        if (!texture) throw new Error('Unable to create bathing avatar texture');
-        const draw = () => {
-          renderBathingSprite(texture.getContext(), sheet, cfg, draw);
-          texture.refresh();
-        };
-        draw();
-      }
-      body.setTexture(key).setFlipX(false).setScale(0.43);
+  /** Applies the real-world pixel pose texture matching the wearer's active wardrobe, direction, and action */
+  private applyBodyTexture(
+    body: Phaser.GameObjects.Image,
+    cfg: AvatarConfig,
+    action: PlayerAction,
+    dir: Dir,
+    step: number,
+    isSeatedSpot = false,
+    animFrame = 0,
+  ): boolean {
+    const who = whoFromConfig(cfg) === 'aj' ? 'man' : 'woman';
+    const frame = outfitFrame(dir === 'up', action === 'walk', step);
+    const pose = actionToPose(action, isSeatedSpot);
+    const outfitKey = outfitTexture(
+      this,
+      who,
+      cfg.wardrobe ?? DEFAULT_WARDROBE[who],
+      frame,
+      SEATED.includes(action),
+      Boolean(cfg.glasses),
+      () => this.redrawOutfits(),
+      cfg,
+      dir,
+      pose,
+      animFrame,
+    );
+    if (outfitKey) {
+      body.setTexture(outfitKey).setFlipX(false).setScale(0.43);
+      body.setData('outfitWho', who);
       return true;
     }
-    {
-      const who = whoFromConfig(cfg) === 'aj' ? 'man' : 'woman';
-      const frame = outfitFrame(dir === 'up', action === 'walk', step);
-      const key = outfitTexture(
-        this,
-        who,
-        cfg.wardrobe ?? DEFAULT_WARDROBE[who],
-        frame,
-        SEATED.includes(action),
-        Boolean(cfg.glasses),
-        () => this.redrawOutfits(),
-        cfg,
-        dir,
-      );
-      if (key) {
-        body.setTexture(key).setFlipX(false).setScale(0.43);
-        return true;
-      }
-    }
-    const walkingFrame = action === 'walk' ? walkingFrameIndex(dir, step) : undefined;
-    if (walkingFrame !== undefined && this.canUseEightView(cfg, 'standing')) {
-      const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
-      const key = `eight_${who}_walking`;
-      if (this.textures.exists(key)) {
-        body.setTexture(key, walkingFrame).setFlipX(false).setScale(0.43);
-        return true;
-      }
-    }
-    if (action === 'idle' && this.applyEightView(body, cfg, 'standing', { down: 0, right: 90, up: 180, left: 270 }[dir])) {
+    // Keep the character's currently displayed outfit texture while the next frame builds
+    // asynchronously, preventing clothes color flashing back to sprites.png defaults!
+    if (body.texture.key.startsWith('outfit2_') && body.getData('outfitWho') === who) {
       return true;
     }
     const frameName = this.characterFrame(cfg, action, dir, step);
@@ -1740,42 +1899,26 @@ export class HouseScene extends Phaser.Scene {
     return true;
   }
 
-  /** Draw characters again once their clothes have finished loading. */
+  /** Draw characters again once their clothes/poses have finished loading. */
   private redrawOutfits() {
     for (const c of [this.playerContainer, ...this.remoteContainers.values()]) {
       if (!c?.active) continue;
       const action = (c.getData('action') ?? 'idle') as PlayerAction;
-      this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, c.getData('cfg'), action, (c.getData('dir') ?? 'down') as Dir, 0);
+      const step = action === 'walk' ? Math.floor(this.time.now / this.walkFrameDuration(c)) % 4 : 0;
+      const seatedSpot = this.isFurnitureSeat(c);
+      const animFrame = poseAnimFrames(actionToPose(action, seatedSpot)) > 1
+        ? Math.floor((this.time.now - (c.getData('since') ?? 0)) / 380) % 2
+        : 0;
+      this.applyBodyTexture(
+        c.list[0] as Phaser.GameObjects.Image,
+        c.getData('cfg'),
+        action,
+        (c.getData('dir') ?? 'down') as Dir,
+        step,
+        seatedSpot,
+        animFrame,
+      );
     }
-  }
-
-  private canUseEightView(_cfg: AvatarConfig, _pose: 'standing' | 'seated'): boolean {
-    // Unified modular base avatar is always used across the house
-    return false;
-  }
-
-  private applyEightView(body: Phaser.GameObjects.Image, cfg: AvatarConfig, pose: 'standing' | 'seated', angle: number): boolean {
-    if (!this.canUseEightView(cfg, pose)) return false;
-    const who = whoFromConfig(cfg) === 'aj' ? 'aj' : 'patricia';
-    body.setTexture(`eight_${who}_${pose}`, eightViewIndex(angle)).setFlipX(false).setScale(0.43);
-    return true;
-  }
-
-  private applySeatedFrontTexture(body: Phaser.GameObjects.Image, cfg: AvatarConfig) {
-    const frame = `${whoFromConfig(cfg)}_down`;
-    const key = avatarRenderKey(cfg, `${frame}_seated`);
-    if (!this.textures.exists(key)) {
-      const sheet = this.textures.get('sprites').getSourceImage() as HTMLImageElement | HTMLCanvasElement;
-      const [, , width, height] = SPRITE_ATLAS[frame];
-      const texture = this.textures.createCanvas(key, width + 24, height + 18);
-      if (!texture) throw new Error('Unable to create seated avatar texture');
-      const draw = () => {
-        renderSeatedFront(texture.getContext(), sheet, cfg, draw);
-        texture.refresh();
-      };
-      draw();
-    }
-    body.setTexture(key).setFlipX(false).setScale(0.43);
   }
 
   /** standing still and facing a way, in the sheet art when there is some */
@@ -1788,12 +1931,11 @@ export class HouseScene extends Phaser.Scene {
     const gait = c === this.playerContainer
       ? this.gait
       : this.remotes.find((player) => player.peerId === c.getData('peerId'))?.gait ?? 'walk';
-    return gait === 'run' ? 90 : gait === 'sneak' ? 190 : gait === 'tired' ? 250 : 140;
+    return gait === 'sneak' ? 190 : gait === 'tired' ? 250 : 140;
   }
 
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
     const seat = this.seatedFurniture(c, action);
-    const seatAngle = seat ? seatFacingAngle(seat) : undefined;
     const seatDir = seat ? seatFacing(seat) : undefined;
     const to = (seat && seatDir !== undefined ? this.seatVisualPosition(c, action, seat, seatDir) : undefined)
       ?? { x: (x + 0.5) * T, y: (y + 0.5) * T };
@@ -1870,7 +2012,7 @@ export class HouseScene extends Phaser.Scene {
       nameLabel.setY(seat ? -80 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -60 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
-    const step = action === 'walk' ? 1 + (Math.floor(this.time.now / this.walkFrameDuration(c)) % 2) : 0;
+    const step = action === 'walk' ? Math.floor(this.time.now / this.walkFrameDuration(c)) % 4 : 0;
     const dx = x - (c.getData('gx') ?? x);
     const dy = y - (c.getData('gy') ?? y);
     let dir: Dir = c.getData('dir') ?? 'down';
@@ -1878,33 +2020,32 @@ export class HouseScene extends Phaser.Scene {
       if (dx || dy) dir = dx > 0 ? 'right' : dx < 0 ? 'left' : dy < 0 ? 'up' : 'down';
     } else if (action !== 'idle') dir = seatDir ?? face ?? 'down';
     if (action === 'lie') dir = 'up';
-    // steps arriving close together mean running: lean into it
-    const quick = action === 'walk' && !!(dx || dy) && this.time.now - (c.getData('movedAt') ?? 0) < this.stepMs * 0.75;
     if (dx || dy || before !== action) c.setData('movedAt', this.time.now);
     // a small rise when getting up
     if (action === 'idle' && before && [...SEATED, 'lie'].includes(before)) {
       this.tweens.killTweensOf(body);
       this.tweens.add({ targets: body, y: { from: 18, to: 10 }, duration: 350 });
     }
-    body.setAngle(quick && dir === 'right' ? 12 : quick && dir === 'left' ? -12 : 0);
+    body.setAngle(0);
     if (action !== 'walk') body.x = 0;
     c.setData({ dir, gx: x, gy: y, visualX: to.x, visualY: to.y, posedAt: this.time.now });
     if (action !== 'lie') body.setOrigin(0.5, 1);
     const cfg = c.getData('cfg') as AvatarConfig;
-    const usesEightView = seat && seatAngle !== undefined && this.applyEightView(body, cfg, 'seated', seatAngle);
-    const usesSeatedFront = false;
-    if (!usesEightView) {
-      if (usesSeatedFront) {
-        this.applySeatedFrontTexture(body, cfg);
-      } else {
-        const seatedRead = action === 'read' && this.isFurnitureSeat(c);
-        this.applyBodyTexture(body, cfg, seatedRead && dir === 'down' ? 'sit' : action, dir, step);
-      }
-    }
+    const seatedSpot = this.isFurnitureSeat(c);
+    const animFrame = poseAnimFrames(actionToPose(action, seatedSpot)) > 1
+      ? Math.floor((this.time.now - (c.getData('since') ?? this.time.now)) / 380) % 2
+      : 0;
+    this.applyBodyTexture(body, cfg, action, dir, step, seatedSpot, animFrame);
     if (seat && dining && ['sit', 'eat', 'game'].includes(action)) {
-      const sprite = usesEightView ? 'eight' : usesSeatedFront ? 'front'
-        : body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
-      body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, sprite));
+      const table = this.furniture.find((f) => f.item_type === 'dining_table'
+        && f.room === seat.room && reach(f, { x: seat.grid_x, y: seat.grid_y }) <= 1);
+      const behindTable = Boolean(table && y <= table.grid_y + 0.8);
+      if (behindTable) {
+        const sprite = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
+        body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, sprite));
+      } else {
+        body.setCrop();
+      }
     } else {
       body.setCrop();
     }
@@ -2037,21 +2178,34 @@ export class HouseScene extends Phaser.Scene {
     const sleepSide = action === 'lie'
       ? this.sleepTogetherFace(c, c.getData('gx') as number, c.getData('gy') as number)
       : undefined;
+    const elapsed = this.time.now - (c.getData('since') ?? 0);
+    const seatedSpot = this.isFurnitureSeat(c);
+    const poseKind = actionToPose(action, seatedSpot);
+    const frameCadence = action === 'toothbrush' ? 160 : action === 'dance' || action === 'duet' ? 320 : action === 'wave' ? 280 : 420;
+    const animFrame = poseAnimFrames(poseKind) > 1 ? Math.floor(elapsed / frameCadence) % 2 : 0;
+    this.applyBodyTexture(body, c.getData('cfg'), action, dir, 0, seatedSpot, animFrame);
     animate(
       g,
       body,
       action,
-      this.time.now - (c.getData('since') ?? 0),
+      elapsed,
       sleepSide ?? dir,
       sleepSide !== undefined,
       action === 'eat' && !!this.diningMealTarget(c),
-      action === 'read' && this.isFurnitureSeat(c),
+      action === 'read' && seatedSpot,
       Phaser.Display.Color.HexStringToColor((c.getData('cfg') as AvatarConfig).skinTone).color,
       this.actionSurfaceOffset(c, action),
     );
-    // sheet art sits with its hips on the cushion rather than standing on it
-    if ((body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('eight_'))
-      && SEATED.includes(action)) body.y += 8;
+    // Align real anatomical poses accurately inside furniture surfaces!
+    if (action === 'bathe' || action === 'relax') {
+      body.y += 11;
+    } else if (action === 'shower') {
+      body.y += 2;
+    } else if (action === 'toilet' || action === 'pee' || action === 'poop') {
+      body.y += 10;
+    } else if (SEATED.includes(action) && action !== 'floor') {
+      body.y += 9;
+    }
   }
 
   private isDiningSeat(c: Phaser.GameObjects.Container): boolean {
@@ -2143,11 +2297,9 @@ export class HouseScene extends Phaser.Scene {
     const surface = seatSurfacePosition(seat, this.artworkGeometry(container, art), slot, count, face);
     const cfg = c.getData('cfg') as AvatarConfig;
     const [, , , height] = SPRITE_ATLAS[`${whoFromConfig(cfg)}_down`];
-    const hipOffset = this.canUseEightView(cfg, 'seated')
-      ? 18 + (EIGHT_VIEW_SEATED_HIP_Y - EIGHT_VIEW_HEIGHT) * 0.43
-      : face === 'down' && this.textures.exists('sprites')
-        ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
-        : face === 'up' ? 16 : -2;
+    const hipOffset = face === 'down' && this.textures.exists('sprites')
+      ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
+      : face === 'up' ? 16 : -2;
     return { x: surface.x, y: surface.y - hipOffset };
   }
 
@@ -2221,6 +2373,9 @@ export class HouseScene extends Phaser.Scene {
       }
     }
     for (const c of players) {
+      const body = c.list[0] as Phaser.GameObjects.Image | undefined;
+      // Full pixel-art seated outfits already render real bent arms/hands/forks!
+      if (body?.texture.key.startsWith('outfit2_')) continue;
       const dir = c.getData('dir') as Dir;
       const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
       const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
@@ -2279,14 +2434,38 @@ export class HouseScene extends Phaser.Scene {
       const centerX = surface ? surface.x + surface.width / 2 : p.x + w * T / 2 + (spec?.offsetX ?? 0) * scale;
       const centerY = surface ? surface.y + surface.height / 2 : p.y + h * T + (spec?.offsetY ?? 0) * scale
         - (spec?.drawH ?? 72) * scale / 2;
-      this.bathFx.setDepth((spec?.depth ?? 14) + 0.4);
-      for (let i = 0; i < (action === 'shower' ? 12 : 5); i++) {
-        const phase = (this.time.now / (action === 'relax' ? 1900 : 1200) + i / 5) % 1;
-        const x = centerX + (action === 'shower' ? (i % 5 - 2) * 6
-          : Math.sin(phase * Math.PI * 2 + i) * Math.min(20, (surface?.width ?? 80) / 4));
-        const y = action === 'shower' ? centerY - 65 + phase * 55 : centerY - 5 - phase * 8;
-        this.bathFx.fillStyle(0xe9ffff, 0.7 * (1 - phase));
-        this.bathFx.fillCircle(Math.round(x), Math.round(y), phase < 0.7 ? 1.5 : 2);
+      this.bathFx.setDepth((spec?.depth ?? 14) + 0.55);
+      if (action === 'shower') {
+        // Wall-mounted chrome showerhead + crisp falling pixel water stream + rising steam
+        const headX = Math.round(centerX - 18);
+        const headY = Math.round(centerY - 58);
+        this.bathFx.fillStyle(0x3a322d).fillRect(headX - 10, headY - 4, 14, 6);
+        this.bathFx.fillStyle(0xb8c4cc).fillRect(headX - 9, headY - 3, 12, 4);
+        this.bathFx.fillStyle(0x3a322d).fillRect(headX, headY - 2, 12, 7);
+        this.bathFx.fillStyle(0xdce6ed).fillRect(headX + 1, headY - 1, 10, 4);
+        for (let i = 0; i < 14; i++) {
+          const lane = (i % 5) - 2;
+          const phase = (this.time.now / 420 + i / 7) % 1;
+          const wx = Math.round(centerX + lane * 6 + phase * 3);
+          const wy = Math.round(headY + 6 + phase * 58);
+          this.bathFx.fillStyle(0xbae6fd, 0.85 * (1 - phase * 0.55));
+          this.bathFx.fillRect(wx, wy, 2, 7);
+        }
+        // Subtle rising matte steam wisps
+        for (let i = 0; i < 3; i++) {
+          const sp = (this.time.now / 1600 + i / 3) % 1;
+          this.bathFx.fillStyle(0xf0f9ff, 0.4 * (1 - sp));
+          this.bathFx.fillRect(Math.round(centerX - 10 + i * 10), Math.round(centerY - 42 - sp * 18), 5, 4);
+        }
+      } else {
+        // Cozy rising steam & floating bath bubbles around tub waterline
+        for (let i = 0; i < 6; i++) {
+          const phase = (this.time.now / (action === 'relax' ? 2100 : 1400) + i / 6) % 1;
+          const x = centerX + Math.sin(phase * Math.PI * 2 + i * 1.4) * Math.min(24, (surface?.width ?? 80) / 3.5);
+          const y = centerY - 6 - phase * 20;
+          this.bathFx.fillStyle(0xeef9ff, 0.65 * (1 - phase));
+          this.bathFx.fillRect(Math.round(x), Math.round(y), phase < 0.5 ? 4 : 3, phase < 0.5 ? 4 : 3);
+        }
       }
     }
   }
@@ -2313,8 +2492,10 @@ export class HouseScene extends Phaser.Scene {
 
   private redress(c: Phaser.GameObjects.Container, cfg: AvatarConfig) {
     c.setData('cfg', cfg);
+    this.warmOutfitAssets();
     const action = (c.getData('action') ?? 'idle') as PlayerAction;
-    this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, cfg, action, (c.getData('dir') ?? 'down') as Dir, 0);
+    const step = action === 'walk' ? Math.floor(this.time.now / this.walkFrameDuration(c)) % 4 : 0;
+    this.applyBodyTexture(c.list[0] as Phaser.GameObjects.Image, cfg, action, (c.getData('dir') ?? 'down') as Dir, step);
   }
 
   public setFurniture(items: FurnitureItem[]) {
@@ -2563,17 +2744,20 @@ export class HouseScene extends Phaser.Scene {
     if (changed && this.isReady && !this.cinema) this.fitCamera();
   }
 
-  /** when zoomed in, keep the player in view without scrolling past the house */
+  /** Smoothly follow the player within full house + lowered sky bounds */
   private followPlayer() {
     const c = this.playerContainer;
-    if (!c || this.cinema || this.overview || this.userZoom <= 1) return;
+    if (!c || this.cinema || this.overview) return;
     const cam = this.cameras.main;
-    const keep = (at: number, view: number, size: number) =>
-      view >= size ? size / 2 : Phaser.Math.Clamp(at, view / 2, size - view / 2);
+    const minY = -20;
+    const maxY = GRID_ROWS * T;
+    const worldH = maxY - minY;
+    const keep = (at: number, view: number, min: number, size: number) =>
+      view >= size ? min + size / 2 : Phaser.Math.Clamp(at, min + view / 2, min + size - view / 2);
     cam.panEffect.reset();
     cam.centerOn(
-      keep(c.x, cam.width / cam.zoom, VIEW_W),
-      keep(c.y, cam.height / cam.zoom, GRID_ROWS * T)
+      keep(c.x, cam.width / cam.zoom, 0, VIEW_W),
+      keep(c.y, cam.height / cam.zoom, minY, worldH),
     );
   }
 
@@ -2596,7 +2780,7 @@ export class HouseScene extends Phaser.Scene {
       Phaser.Display.Color.ValueToColor(a[1]), Phaser.Display.Color.ValueToColor(b[1]), 100, t * 100
     );
     g.fillStyle(Phaser.Display.Color.GetColor(mix.r, mix.g, mix.b), a[2] + (b[2] - a[2]) * t);
-    g.fillRect(-160, -140, VIEW_W + 200, GRID_ROWS * T + 200);
+    g.fillRect(-160, -140, VIEW_W + 240, GRID_ROWS * T + 240);
   }
 
   public toggleMap() {
@@ -2764,14 +2948,37 @@ export class HouseScene extends Phaser.Scene {
         this.lastRoom = this.detectRoom(this.localPos.x, this.localPos.y);
         this.callbacks?.onRoomChange(this.lastRoom);
       }
+      const minY = -20;
+      const worldH = GRID_ROWS * T - minY;
+      // The canvas itself is already bounded by top, left, and bottom HUD bars;
+      // reserve space on the right on landscape screens so rooms stay clear while beach sits behind right buttons.
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const isPortrait = vw <= 900 && vh > vw;
+      const rightPad = isPortrait ? 0 : vh <= 500 ? 112 : vw <= 1024 ? 108 : 122;
+      const safeW = Math.max(240, width - rightPad);
+      const fitAll = Math.min(safeW / VIEW_W, height / worldH) * 0.98;
+      if (this.overview) {
+        const shiftX = rightPad / (2 * Math.max(0.1, fitAll));
+        cam.pan(VIEW_W / 2 + shiftX, minY + worldH / 2, 320, 'Sine.easeInOut', true);
+        cam.zoomTo(fitAll, 320, 'Sine.easeInOut', true);
+        return;
+      }
+      // Cozy zoomed-in Stardew framing centered on the player/active room
       const z = ROOM_ZONES[this.lastRoom];
-      const all = this.overview || this.lastRoom === 'living';
-      const x0 = all ? 0 : z.minX * T - 16;
-      const y0 = all ? 0 : (z.minY - 2) * T - 16;
-      const w = all ? VIEW_W : (z.maxX - z.minX + 1) * T + 32;
-      const h = all ? GRID_ROWS * T : (z.maxY - z.minY + 3) * T + 32;
-      if (this.overview || this.userZoom <= 1) cam.pan(x0 + w / 2, y0 + h / 2, 350, 'Sine.easeInOut', true);
-      cam.zoomTo(Math.min(width / w, height / h) * 0.92 * (this.overview ? 1 : this.userZoom), 350, 'Sine.easeInOut', true);
+      const focusW = this.lastRoom === 'living' ? 680 : Math.max(400, (z.maxX - z.minX + 1) * T + 96);
+      const focusH = this.lastRoom === 'living' ? 430 : Math.max(300, (z.maxY - z.minY + 3) * T + 48);
+      const baseZoom = Math.min(safeW / focusW, height / focusH) * 0.96;
+      const targetZoom = Phaser.Math.Clamp(baseZoom * this.userZoom, fitAll, 2.75);
+      const c = this.playerContainer;
+      const cx = c ? c.x : (z.minX + z.maxX) * 0.5 * T;
+      const cy = c ? c.y : (z.minY + z.maxY) * 0.5 * T;
+      const viewW = width / targetZoom;
+      const viewH = height / targetZoom;
+      const tx = viewW >= VIEW_W ? VIEW_W / 2 : Phaser.Math.Clamp(cx, viewW / 2, VIEW_W - viewW / 2);
+      const ty = viewH >= worldH ? minY + worldH / 2 : Phaser.Math.Clamp(cy, minY + viewH / 2, GRID_ROWS * T - viewH / 2);
+      cam.pan(tx, ty, 300, 'Sine.easeInOut', true);
+      cam.zoomTo(targetZoom, 300, 'Sine.easeInOut', true);
       return;
     }
     if (!this.beforeCinema) {
@@ -3000,6 +3207,9 @@ export class HouseScene extends Phaser.Scene {
       if (this.textures.exists('house')) {
         // Never render or block with legacy furniture that has no custom sprite
         if (!spec) continue;
+        if (spec.key === 'storage_bowls') {
+          this.ensureUpgradedBowlsTexture();
+        }
         if (!this.textures.exists(spec.key)) {
           if (this.isReady && this.queueLazyImage(spec.key, webp(spec.src))) queuedExtra = true;
           continue;
@@ -3588,9 +3798,11 @@ export class HouseScene extends Phaser.Scene {
       .text(0, 14, isRemote ? cfg.name : cfg.name, {
         fontFamily: 'monospace',
         fontSize: '9px',
-        color: isRemote ? '#c4b5fd' : '#fff8eb',
-        backgroundColor: '#00000055',
-        padding: { x: 3, y: 1 },
+        color: isRemote ? '#d8c8ff' : '#fff3d6',
+        backgroundColor: '#2d160bcc',
+        stroke: '#1b0d06',
+        strokeThickness: 1,
+        padding: { x: 4, y: 1 },
       })
       .setOrigin(0.5, 0);
     c.add(name);
@@ -3685,9 +3897,11 @@ export class HouseScene extends Phaser.Scene {
       .text(0, 12, 'Lucy', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: '#fde68a',
-        backgroundColor: '#00000055',
-        padding: { x: 2, y: 1 },
+        color: '#f7dfa0',
+        backgroundColor: '#2d160bcc',
+        stroke: '#1b0d06',
+        strokeThickness: 1,
+        padding: { x: 3, y: 1 },
       })
       .setOrigin(0.5, 0);
     this.lucyContainer.add(tag);
@@ -3695,7 +3909,7 @@ export class HouseScene extends Phaser.Scene {
     this.drawLucyPose();
   }
 
-  private syncLucyPosition() {
+  private syncLucyPosition(immediate = false) {
     if (!this.lucyContainer) return;
     let x = (this.lucyPos.x + 0.5) * T;
     let y = (this.lucyPos.y + 0.5) * T;
@@ -3716,7 +3930,23 @@ export class HouseScene extends Phaser.Scene {
       x += Math.sign(this.lucySocialTarget.x - this.lucyPos.x) * 7;
       y += Math.sign(this.lucySocialTarget.y - this.lucyPos.y) * 7;
     }
-    this.lucyContainer.setPosition(x, y).setDepth(depth);
+    this.lucyContainer.setDepth(depth);
+    const dist = Phaser.Math.Distance.Between(this.lucyContainer.x, this.lucyContainer.y, x, y);
+    if (immediate || this.lucyRestingOn || dist > T * 2.5 || dist < 1) {
+      this.lucyTween?.stop();
+      this.lucyTween = undefined;
+      this.lucyContainer.setPosition(x, y);
+      return;
+    }
+    this.lucyTween?.stop();
+    const duration = this.lucyPose === 'running' ? 115 : Math.max(120, this.lucyStepMs - 10);
+    this.lucyTween = this.tweens.add({
+      targets: this.lucyContainer,
+      x,
+      y,
+      duration,
+      ease: 'Linear',
+    });
   }
 
   private drawLucyPose() {
@@ -3777,16 +4007,22 @@ export class HouseScene extends Phaser.Scene {
   private finishLucyRoute() {
     this.lucyPose = this.lucyArrivalPose;
     this.lucyTimer = 0;
+    const item = this.furniture.find((f) => f.id === this.lucyTargetId);
+    // Face toward social target or furniture (e.g., food bowl / cat tree) accurately on arrival
     if (this.lucySocialTarget && this.lucySocialTarget.x !== this.lucyPos.x) {
       this.lucyFacing = this.lucySocialTarget.x > this.lucyPos.x ? 1 : -1;
+    } else if (item) {
+      const centerX = item.grid_x + (item.w ?? 1) / 2;
+      if (Math.abs(centerX - (this.lucyPos.x + 0.5)) > 0.2) {
+        this.lucyFacing = centerX > this.lucyPos.x + 0.5 ? 1 : -1;
+      }
     }
-    const item = this.furniture.find((f) => f.id === this.lucyTargetId);
     if (item && this.lucyPose === 'sleeping' && ['sofa', 'bed', 'cat_bed'].includes(item.item_type)) {
       this.lucyRestingOn = item.id;
     }
     if (this.lucyPose === 'eating' && (!item || !this.bowlFull)) this.lucyPose = 'sitting';
     this.petState = { ...this.petState, grid_x: this.lucyPos.x, grid_y: this.lucyPos.y };
-    this.syncLucyPosition();
+    this.syncLucyPosition(Boolean(this.lucyRestingOn));
   }
 
   private updateLucyAI(delta: number) {
@@ -3856,11 +4092,20 @@ export class HouseScene extends Phaser.Scene {
     const next = this.lucyPath.shift()!;
     if (!makeWalkable(this.furniture)(next.x, next.y)
       || this.lucyPeople().some((p) => p.x === next.x && p.y === next.y)) {
-      this.lucyPath = [];
-      this.lucyPose = 'sitting';
-      this.lucyTargetId = undefined;
-      this.lucyTimer = 0;
-      this.shareLucy();
+      // Smoothly re-route around the person instead of abruptly freezing!
+      const targetItem = this.furniture.find((f) => f.id === this.lucyTargetId);
+      const rerouted = targetItem
+        ? this.routeLucy(lucyFurnitureApproaches(targetItem), this.lucyArrivalPose, targetItem.id, this.lucySocialTarget, this.lucyPose === 'running')
+        : this.lucySocialTarget
+          ? this.routeLucyToPerson(this.lucySocialTarget, this.lucyArrivalPose)
+          : false;
+      if (!rerouted) {
+        this.lucyPath = [];
+        this.lucyPose = 'sitting';
+        this.lucyTargetId = undefined;
+        this.lucyTimer = 0;
+        this.shareLucy();
+      }
       return;
     }
     if (next.x !== this.lucyPos.x) this.lucyFacing = next.x > this.lucyPos.x ? 1 : -1;

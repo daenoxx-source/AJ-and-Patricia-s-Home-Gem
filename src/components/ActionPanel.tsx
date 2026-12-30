@@ -43,13 +43,13 @@ export function ActionBubble({ context, onAction }: { context: Context; onAction
   if (!actions.length) return null;
   return (
     <div id="action-bubble" role="group" aria-label="Nearby actions"
-      className="fixed z-[2] invisible flex flex-col gap-0.5 w-max max-w-[150px] p-1 rounded-lg border-2 border-[#2a1810] bg-[#fff3d6]/95 shadow-md"
+      className="fixed z-[3] invisible flex flex-col gap-0.5 w-max max-w-[156px] p-1 rounded-md border-2 border-[#2d160b] bg-[#eed7ad] shadow-[0_3px_0_#241108]"
       onPointerDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.stopPropagation()}
       onTouchStart={(event) => event.stopPropagation()}>
       {actions.map((kind) => (
         <button key={kind} type="button"
-          className="min-h-[32px] px-2 py-1 rounded-md text-xs leading-tight font-mono text-left font-medium text-[#2a1810] hover:bg-amber-300/90"
+          className="min-h-[30px] px-2.5 py-1 rounded text-xs leading-tight font-serif text-left font-bold text-[#331a0d] border border-transparent hover:border-[#8a572c] hover:bg-[#dfb97a]"
           onClick={(event) => { event.stopPropagation(); event.currentTarget.blur(); onAction(kind); }}>
           {LABELS[kind] ?? kind}
         </button>
@@ -127,7 +127,6 @@ export function ActionPanel({
         <div data-action-picker key={shown} className="hud-reaction-picker action-flyout flex flex-col gap-1 overscroll-contain p-1.5 rounded-xl bg-[#492618] border border-amber-400/30"
           onPointerDown={stop} onMouseDown={stop} onTouchStart={stop}
           aria-label={`${shown === 'here' ? "I'm Here" : shown === 'move' ? 'Wander' : shown === 'us' ? 'Together' : shown === 'room' ? 'Room' : shown} actions`}>
-          <button type="button" className={chip} onClick={() => setTab(null)}>← Back</button>
           {items[shown].length === 0 && (
             <span className="text-[11px] font-mono text-amber-100/70 p-1">Nothing to do here</span>
           )}

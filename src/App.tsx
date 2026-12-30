@@ -73,6 +73,9 @@ const ActionBubble = lazy(() =>
 const BookReader = lazy(() =>
   import('./components/BookReader').then((m) => ({ default: m.BookReader }))
 );
+const BookshelfModal = lazy(() =>
+  import('./components/BookshelfModal').then((m) => ({ default: m.BookshelfModal }))
+);
 const TableGamesModal = lazy(() =>
   import('./components/TableGamesModal').then((m) => ({ default: m.TableGamesModal }))
 );
@@ -217,6 +220,7 @@ export default function App() {
   const [showReactions, setShowReactions] = useState(false);
   const [bookQuoteIndex, setBookQuoteIndex] = useState<number | null>(null);
   const [bookOpen, setBookOpen] = useState(false);
+  const [bookshelfOpen, setBookshelfOpen] = useState(false);
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
   const [bookProgress, setBookProgress] = useState<BookProgress>(() => initialProgress.bookProgress);
   const [gamesOpen, setGamesOpen] = useState(false);
@@ -735,6 +739,11 @@ export default function App() {
         },
         onBookOpen: (open, bounds) => {
           setBookOpen(open);
+          setBookBounds(open ? bounds : null);
+          if (!open) setBookshelfOpen(false);
+        },
+        onOpenBookshelf: (open, bounds) => {
+          setBookshelfOpen(open);
           setBookBounds(open ? bounds : null);
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
@@ -1365,7 +1374,7 @@ export default function App() {
         setStats((s) => ({ ...s, actionsDone: s.actionsDone + 1 }));
       }
     } else if (kind === 'gait') {
-      const gaits = ['walk', 'run', 'sneak', 'tired'];
+      const gaits = ['walk', 'sneak', 'tired'];
       const next = gaits[(gaits.indexOf(gait) + 1) % gaits.length];
       setGait(next);
       selfRef.current = { ...selfRef.current, gait: next };
@@ -1576,7 +1585,7 @@ export default function App() {
           </Suspense>
         }
         nearbyActions={sceneReady && !buildMode && !cinemaOpen && !showWardrobe && !telescopeOrigin
-          && !bookOpen && !gamesOpen && !showTheater && !spotifyOpen && bookQuoteIndex === null
+          && !bookOpen && !bookshelfOpen && !gamesOpen && !showTheater && bookQuoteIndex === null
           && (askedToJoin || inCall) ? (
             <Suspense fallback={null}>
               <ActionBubble context={actionContext} onAction={act} />
@@ -1598,6 +1607,29 @@ export default function App() {
             </div>
           </details>
         </>}
+        musicBar={spotifyOpen ? (
+          <div className="cozy-wood flex items-center justify-between gap-2 px-3 py-2 text-xs text-[#fff2d6]">
+            <button
+              type="button"
+              onClick={() => setSpotifyMinimized((m) => !m)}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-[#ffe28a] transition"
+            >
+              <span aria-hidden="true" className="inline-block animate-spin text-sm" style={{ animationDuration: '4s' }}>🎵</span>
+              <span className="truncate font-bold">Music Playing</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSpotifyOpen(false);
+                setSpotifyMinimized(false);
+              }}
+              aria-label="Stop music player"
+              className="shrink-0 rounded-md border border-[#c97d3b] bg-[#3b1c0e] px-1.5 py-0.5 text-[10px] font-bold text-[#ffe5c0] hover:bg-[#5e2f18]"
+            >
+              ✕
+            </button>
+          </div>
+        ) : undefined}
         onTaskToggle={(taskId, done) => {
           const task = tasksById.get(taskId);
           if (task) markTaskRef.current(activeDay, task.slot, done ? 'done' : null);
@@ -1962,6 +1994,19 @@ export default function App() {
         </Suspense>
       )}
 
+      {bookshelfOpen && (
+        <Suspense fallback={null}>
+          <BookshelfModal
+            open={bookshelfOpen}
+            onSelectBook={() => {
+              setBookshelfOpen(false);
+              setBookOpen(true);
+            }}
+            onClose={() => setBookshelfOpen(false)}
+          />
+        </Suspense>
+      )}
+
       {bookOpen && (
         <Suspense fallback={null}>
           <BookReader
@@ -1996,6 +2041,7 @@ export default function App() {
             open={spotifyOpen}
             minimized={spotifyMinimized}
             url={spotifyUrl}
+            showMinimizedPill={false}
             onChangeUrl={(nextUrl) => {
               setSpotifyUrl(nextUrl);
               void channelRef.current?.send({

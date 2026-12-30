@@ -232,28 +232,34 @@ function drawSkyAndSun(ctx: CanvasRenderingContext2D, pal: SkyPalette, phase: Sk
   const sunX = 464;
   const sunY = phase === 'day' ? 152 : phase === 'night' ? 136 : 228;
 
-  // Radial atmospheric sunbeams
+  // Subtle matte atmospheric rays (low opacity so sky stays warm, not shiny)
   ctx.save();
   ctx.fillStyle = pal.beamColor;
-  for (let i = 0; i < 9; i++) {
-    const angle = -Math.PI * 0.92 + (i / 8) * Math.PI * 0.84 + Math.sin(t * 0.25 + i) * 0.014;
+  ctx.globalAlpha = 0.35;
+  for (let i = 0; i < 6; i++) {
+    const angle = -Math.PI * 0.9 + (i / 5) * Math.PI * 0.8 + Math.sin(t * 0.2 + i) * 0.01;
     ctx.beginPath();
     ctx.moveTo(sunX, sunY);
-    ctx.lineTo(sunX + Math.cos(angle - 0.05) * 560, sunY + Math.sin(angle - 0.05) * 560);
-    ctx.lineTo(sunX + Math.cos(angle + 0.05) * 560, sunY + Math.sin(angle + 0.05) * 560);
+    ctx.lineTo(sunX + Math.cos(angle - 0.04) * 440, sunY + Math.sin(angle - 0.04) * 440);
+    ctx.lineTo(sunX + Math.cos(angle + 0.04) * 440, sunY + Math.sin(angle + 0.04) * 440);
     ctx.closePath();
     ctx.fill();
   }
   ctx.restore();
 
-  const halo = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 96);
-  halo.addColorStop(0, pal.sunGlowInner);
-  halo.addColorStop(0.55, pal.sunGlowOuter);
-  halo.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = halo;
+  // Matte stepped pixel-art halo around sun/moon
+  ctx.save();
+  ctx.fillStyle = pal.sunGlowOuter;
+  ctx.globalAlpha = 0.35;
   ctx.beginPath();
-  ctx.arc(sunX, sunY, 96, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 68, 0, Math.PI * 2);
   ctx.fill();
+  ctx.fillStyle = pal.sunGlowInner;
+  ctx.globalAlpha = 0.45;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   if (phase === 'night') {
     ctx.fillStyle = pal.sunCore;
@@ -1035,45 +1041,29 @@ function drawCottageAndWell(
 
   for (let i = 0; i < 11; i++) {
     const p = i / 10;
-    const lx = 166 + p * 178;
-    const ly = 306 + Math.sin(p * Math.PI) * 6.5;
+    const lx = Math.round(166 + p * 178);
+    const ly = Math.round(306 + Math.sin(p * Math.PI) * 6.5);
     const twinkle = 0.65 + 0.35 * Math.sin(t * 3.5 + i * 1.4);
-    const bulbHalo = ctx.createRadialGradient(lx, ly + 2, 1, lx, ly + 2, 9);
-    bulbHalo.addColorStop(0, `rgba(255, 224, 120, ${(0.55 * twinkle).toFixed(2)})`);
-    bulbHalo.addColorStop(1, 'rgba(255, 224, 120, 0)');
-    ctx.fillStyle = bulbHalo;
-    ctx.beginPath();
-    ctx.arc(lx, ly + 2, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = twinkle > 0.75 ? '#fffbe0' : '#ffd25a';
-    ctx.beginPath();
-    ctx.arc(lx, ly + 2, 2.3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = `rgba(240, 198, 108, ${(0.18 * twinkle).toFixed(2)})`;
+    ctx.fillRect(lx - 4, ly - 2, 8, 8);
+    ctx.fillStyle = '#361c10';
+    ctx.fillRect(lx - 2, ly - 1, 5, 5);
+    ctx.fillStyle = twinkle > 0.75 ? '#f7e4a3' : '#d9a441';
+    ctx.fillRect(lx - 1, ly, 3, 3);
   }
 
-  // Gently swaying brass lantern hanging on porch corner
-  const lSway = Math.sin(t * 1.9) * 1.6;
-  ctx.strokeStyle = '#2c170f';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(338, 305);
-  ctx.lineTo(338 + lSway, 326);
-  ctx.stroke();
-  const lHalo = ctx.createRadialGradient(338 + lSway, 332, 2, 338 + lSway, 332, 24);
-  lHalo.addColorStop(0, pal.windowGlow);
-  lHalo.addColorStop(1, 'rgba(255, 210, 120, 0)');
-  ctx.fillStyle = lHalo;
-  ctx.beginPath();
-  ctx.arc(338 + lSway, 332, 24, 0, Math.PI * 2);
-  ctx.fill();
+  // Gently swaying brass lantern hanging on porch corner (matte pixel style)
+  const lSway = Math.round(Math.sin(t * 1.9) * 1.4);
   ctx.fillStyle = '#2c170f';
-  ctx.beginPath();
-  ctx.roundRect(332 + lSway, 324, 12, 16, 3);
-  ctx.fill();
-  ctx.fillStyle = '#ffdb6e';
-  ctx.beginPath();
-  ctx.roundRect(334 + lSway, 326, 8, 12, 2);
-  ctx.fill();
+  ctx.fillRect(337 + lSway, 305, 2, 21);
+  ctx.fillStyle = 'rgba(235, 190, 96, 0.16)';
+  ctx.fillRect(324 + lSway, 318, 28, 28);
+  ctx.fillStyle = '#2c170f';
+  ctx.fillRect(332 + lSway, 324, 12, 16);
+  ctx.fillStyle = '#e6b855';
+  ctx.fillRect(334 + lSway, 326, 8, 12);
+  ctx.fillStyle = '#f8e6ad';
+  ctx.fillRect(336 + lSway, 328, 4, 6);
 
   // Porch Railing & Wooden Steps
   ctx.fillStyle = '#2c170f';
@@ -1213,14 +1203,11 @@ function drawCampfireAndCharacters(
   const fireY = 460;
   const flicker = Math.sin(t * 9.5) * 0.12 + Math.cos(t * 14.3) * 0.08;
 
-  // Warm ambient fire glow on sand & logs
-  const glow = ctx.createRadialGradient(fireX, fireY, 6, fireX, fireY, 68 + flicker * 14);
-  glow.addColorStop(0, `rgba(255, 185, 85, ${(0.34 + flicker * 0.08).toFixed(2)})`);
-  glow.addColorStop(1, 'rgba(255, 150, 50, 0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.ellipse(fireX, fireY + 4, 68, 28, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Subtle matte stepped campfire warmth on sand
+  ctx.fillStyle = `rgba(218, 146, 62, ${(0.18 + flicker * 0.04).toFixed(2)})`;
+  ctx.fillRect(fireX - 48, fireY - 8, 96, 28);
+  ctx.fillStyle = `rgba(232, 174, 82, ${(0.22 + flicker * 0.05).toFixed(2)})`;
+  ctx.fillRect(fireX - 30, fireY - 4, 60, 20);
 
   // Ring of smooth river stones
   const stones = [
@@ -1274,13 +1261,11 @@ function drawCampfireAndCharacters(
   drawFlame(fw * 0.7, fh * 0.76, '#ff9c2a');
   drawFlame(fw * 0.4, fh * 0.48, '#fff09c');
 
-  // Floating embers
+  // Floating pixel embers
   for (const e of embers) {
     const alpha = Math.max(0, 1 - e.life / e.max);
-    ctx.fillStyle = `rgba(255, 214, 102, ${alpha.toFixed(2)})`;
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, 1.4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = `rgba(242, 198, 98, ${alpha.toFixed(2)})`;
+    ctx.fillRect(Math.round(e.x), Math.round(e.y), 2, 2);
   }
 
   // --- AJ SITTING ON LOG (REAL IN-GAME MODULAR SPRITE!) ---
@@ -1365,7 +1350,7 @@ function drawCampfireAndCharacters(
   ctx.arc(48, 448 + bob, 3, 0, Math.PI, false);
   ctx.fill();
 
-  // Right campfire log + Patricia sprite
+  // Right campfire log + Patricia sprite (modular sprite already has both arms/hands!)
   drawLog(222, 434, 48, 16, false);
   const patBob = Math.sin(t * 2.1 + 1.1) * 1.1;
   if (patSprite) {
@@ -1375,34 +1360,8 @@ function drawCampfireAndCharacters(
     ctx.restore();
   } else {
     ctx.fillStyle = '#f4cfb0';
-    ctx.beginPath();
-    ctx.arc(246, 395 + patBob, 11, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillRect(236, 384 + patBob, 20, 20);
   }
-
-  // Smooth articulated curved wave from Patricia's left shoulder (NO floating rectangle!)
-  const patWaveAngle = Math.sin(t * 3.1) * 0.28;
-  ctx.save();
-  ctx.translate(230, 412 + patBob);
-  ctx.rotate(patWaveAngle);
-  ctx.strokeStyle = '#241712';
-  ctx.lineWidth = 6.5;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-8, -7, -6, -15);
-  ctx.stroke();
-  ctx.strokeStyle = '#a04a33';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.quadraticCurveTo(-6, -5, -6, -11);
-  ctx.stroke();
-  ctx.fillStyle = '#f4cfb0';
-  ctx.beginPath();
-  ctx.arc(-6, -15, 2.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
   // --- LUCY ON FRINGED BEACH BLANKET (REAL IN-GAME LUCY SPRITESHEET!) ---
   ctx.fillStyle = '#5e231c';
@@ -1454,6 +1413,131 @@ function drawCampfireAndCharacters(
     ctx.bezierCurveTo(hx + 9, hy - 7, hx + 10, hy + 1, hx, hy + 8);
     ctx.fill();
     ctx.restore();
+  }
+}
+
+/** Cozy Stardew Valley pixel-art accents: beach umbrella, towel, sailboats, lanterns, shells, starfish & fireflies */
+function drawCozyLobbyDecor(ctx: CanvasRenderingContext2D, phase: SkyPhase, t: number) {
+  const px = (x: number, y: number, w: number, h: number, c: string) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  };
+  const glowOn = phase === 'night' || phase === 'sunset' || phase === 'dawn';
+
+  // 1. Bobbing pixel-art wooden sailboat on the left cove horizon
+  const boatX = 635 + Math.sin(t * 0.25) * 48;
+  const boatY = 278 + Math.round(Math.sin(t * 1.6) * 2);
+  ctx.save();
+  ctx.translate(Math.round(boatX), boatY);
+  // Wake shimmer
+  px(-20, 10, 40, 2, 'rgba(255,248,224,0.55)');
+  // Mast
+  px(-1, -34, 4, 36, '#3b1d0f');
+  px(0, -32, 2, 34, '#8e5128');
+  // Main sail
+  px(2, -32, 18, 25, '#3b2419');
+  px(3, -30, 5, 22, '#fffdf4');
+  px(8, -24, 5, 16, '#fff8e4');
+  px(13, -18, 5, 10, '#f3e2c2');
+  px(3, -16, 12, 4, '#d4714a');
+  // Jib sail
+  px(-14, -10, 13, 6, '#3b2419');
+  px(-8, -22, 7, 16, '#3b2419');
+  px(-7, -20, 6, 13, '#f3e2c2');
+  px(-12, -9, 10, 4, '#f3e2c2');
+  // Fluttering crimson flag
+  const flap = Math.sin(t * 7) > 0 ? -35 : -33;
+  px(-9, flap, 9, 3, '#d94d3b');
+  // Hull
+  px(-20, 0, 42, 10, '#33170b');
+  px(-16, 4, 34, 7, '#33170b');
+  px(-18, 2, 38, 6, '#9e5026');
+  px(-17, 2, 36, 2, '#de9758');
+  px(-14, 6, 28, 3, '#6c3418');
+  if (glowOn) px(-4, 2, 4, 3, '#ffda6b');
+  ctx.restore();
+
+  // 2. Striped coral-and-cream beach umbrella & towel on right sand
+  const ux = 456;
+  const uy = 428;
+  px(ux - 36, uy + 8, 44, 22, 'rgba(42,24,12,0.25)');
+  px(ux - 38, uy + 4, 44, 22, '#3b2016');
+  for (let i = 0; i < 7; i++) {
+    px(ux - 36 + i * 6, uy + 6, 6, 18, i % 2 === 0 ? '#fff3db' : '#52a3be');
+  }
+  px(ux - 1, uy - 26, 4, 36, '#3b2016');
+  px(ux, uy - 24, 2, 32, '#c9884d');
+  px(ux - 28, uy - 30, 56, 14, '#3b2016');
+  px(ux - 22, uy - 38, 44, 10, '#3b2016');
+  px(ux - 12, uy - 44, 24, 8, '#3b2016');
+  [-26, -17, -8, 1, 10, 19].forEach((dx, i) => {
+    const col = i % 2 === 0 ? '#e36452' : '#fff3db';
+    const hi = i % 2 === 0 ? '#f48d7a' : '#ffffff';
+    px(ux + dx, uy - 28, 8, 11, col);
+    if (dx >= -20 && dx <= 14) px(ux + dx, uy - 36, 8, 8, col);
+    if (dx >= -10 && dx <= 6) px(ux + dx, uy - 42, 8, 6, hi);
+  });
+  px(ux - 2, uy - 48, 5, 4, '#3b2016');
+  px(ux - 1, uy - 47, 3, 2, '#ffd473');
+
+  // 3. Pixel-art shells, starfish & driftwood along the shore
+  const drawShell = (sx: number, sy: number, tint: string) => {
+    px(sx - 4, sy - 2, 10, 7, '#4c3226');
+    px(sx - 2, sy - 4, 6, 9, '#4c3226');
+    px(sx - 3, sy - 1, 8, 5, tint);
+    px(sx - 1, sy - 3, 4, 7, tint);
+    px(sx, sy - 2, 2, 5, '#c89b84');
+  };
+  drawShell(356, 466, '#f6ebd6');
+  drawShell(524, 492, '#f5c2b4');
+  drawShell(108, 498, '#f7ecd8');
+  // Starfish
+  px(332, 488, 4, 12, '#4c2620');
+  px(328, 492, 12, 4, '#4c2620');
+  px(333, 489, 2, 10, '#ea7d64');
+  px(329, 493, 10, 2, '#ea7d64');
+  px(332, 491, 4, 4, '#ffcab8');
+  // Driftwood log
+  px(74, 476, 42, 9, '#3b2016');
+  px(76, 478, 38, 5, '#8f5a36');
+  px(78, 478, 28, 2, '#b57b4e');
+
+  // 4. Warm swaying string lanterns linking cottage eave to right palm tree
+  ctx.save();
+  ctx.strokeStyle = '#3b2016';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(316, 266);
+  ctx.quadraticCurveTo(366, 300, 412, 256);
+  ctx.stroke();
+  for (let i = 1; i <= 5; i++) {
+    const u = i / 6;
+    const lx = (1 - u) * (1 - u) * 316 + 2 * (1 - u) * u * 366 + u * u * 412;
+    const ly = (1 - u) * (1 - u) * 266 + 2 * (1 - u) * u * 300 + u * u * 256 + Math.sin(t * 2.1 + i) * 1.2;
+    px(lx - 3, ly, 6, 7, '#3b2016');
+    px(lx - 2, ly + 1, 4, 5, glowOn ? '#ffe173' : '#fff0c4');
+    if (glowOn) {
+      ctx.globalAlpha = 0.24 + Math.sin(t * 4 + i * 1.7) * 0.08;
+      ctx.fillStyle = '#ffcf5c';
+      ctx.beginPath();
+      ctx.arc(lx, ly + 3, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+
+  // 5. Gentle floating fireflies around palms & cottage at dawn/sunset/night
+  if (glowOn) {
+    for (let i = 0; i < 12; i++) {
+      const fx = 60 + ((i * 78) % 520) + Math.sin(t * 1.2 + i * 1.9) * 18;
+      const fy = 260 + ((i * 43) % 210) + Math.cos(t * 1.4 + i * 1.5) * 12;
+      const alpha = 0.28 + 0.72 * Math.abs(Math.sin(t * 2.4 + i * 1.3));
+      ctx.globalAlpha = alpha;
+      px(fx - 1, fy - 1, 4, 4, 'rgba(255,228,112,0.45)');
+      px(fx, fy, 2, 2, '#fff7be');
+    }
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -1619,6 +1703,7 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
       drawPalmTree(ctx, 396, 290, 32, 152, 1.02, t, 2.8);
       drawWoodenPier(ctx, pal, t);
       drawCottageAndWell(ctx, pal, t, smoke);
+      drawCozyLobbyDecor(ctx, activePhase, t);
       drawCampfireAndCharacters(
         ctx,
         t,
@@ -1671,6 +1756,7 @@ export const LobbyCottageScene: React.FC<LobbyCottageSceneProps> = ({
       role="img"
       aria-label="Animated cozy beach cottage with palm trees, crackling campfire, AJ, Patricia, and Lucy the cat"
       className={`block w-full h-full object-cover ${className}`}
+      style={{ imageRendering: 'pixelated' }}
     />
   );
 };

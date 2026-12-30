@@ -40,7 +40,7 @@ test('HUD renders actual daily meters and a single task panel', () => {
     storageOpen={false}
     theaterActive={false}
   />);
-  assert.match(html, /<meter[^>]*max="20"[^>]*value="15"[^>]*aria-label="AJ daily points"/);
+  assert.match(html, /role="progressbar"[^>]*aria-label="AJ daily points"[^>]*aria-valuemin="0"[^>]*aria-valuemax="20"[^>]*aria-valuenow="15"/);
   assert.match(html, /15\/20/);
   assert.equal((html.match(/aria-label="Daily tasks and question"/g) ?? []).length, 1);
   assert.doesNotMatch(html, />Go</);

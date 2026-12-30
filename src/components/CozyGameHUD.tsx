@@ -62,6 +62,7 @@ type CozyGameHUDProps = {
   storageOpen: boolean;
   theaterActive: boolean;
   qotdClosed?: boolean;
+  musicBar?: ReactNode;
 };
 
 const REACTIONS = ['😊', '❤️', '🎁'];
@@ -70,7 +71,7 @@ const CSS = `
   .cozy-hud-root {
     --cozy-left: clamp(190px, 18vw, 250px);
     --cozy-top: 60px;
-    --cozy-bottom: 52px;
+    --cozy-bottom: 60px;
     --map-top: var(--cozy-top);
     --map-bottom: var(--cozy-bottom);
     --map-left: calc(var(--cozy-left) + 8px);
@@ -89,108 +90,128 @@ const CSS = `
   .cozy-top-left > *, .cozy-top-right > * { flex-shrink: 0; }
   .cozy-top-right { justify-content: safe flex-end; }
   .cozy-wood {
-    border: 2px solid #b96a35; border-radius: 12px;
-    background: linear-gradient(180deg,#71351e,#492115 55%,#3b1b12);
-    box-shadow: inset 0 2px 0 #ffda9761,inset 0 -2px 0 #180804b3,0 2px 3px #090605;
+    position: relative;
+    border: 2px solid #2d160b; border-radius: 6px;
+    background: #5a2e1a;
+    box-shadow: inset 0 0 0 2px #9c6234, 0 3px 0 #241108;
   }
   .cozy-top-segment {
-    min-width: 0; height: 39px; display: flex; align-items: center; gap: 8px;
-    padding: 0 10px; white-space: nowrap;
+    min-width: 0; height: 40px; display: flex; align-items: center; gap: 8px;
+    padding: 0 11px; white-space: nowrap;
   }
-  .cozy-welcome { font-size: 12px; font-weight: 700; }
-  .cozy-room { flex: 0 0 auto; border: 1px solid #72b78a; border-radius: 6px; background: #176849; padding: 4px 7px; font-size: 10px; }
-  .cozy-meters { height: 54px; justify-content: center; gap: 9px; font-size: 10px; }
-  .cozy-meter-part { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
-  .cozy-meter-label { display: flex; justify-content: space-between; gap: 6px; }
-  .cozy-bump { display: inline-block; animation: cozy-bump .7s ease-out; }
+  .cozy-welcome { font-size: 12px; font-weight: 700; text-shadow: 0 1px 0 #260f06; }
+  .cozy-room { flex: 0 0 auto; border: 2px solid #25422d; border-radius: 4px; background: #2d6a49; padding: 3px 8px; font-size: 10px; font-weight: 700; color: #f4ebd4; }
+  .cozy-meters { height: 54px; justify-content: center; gap: 14px; font-size: 10px; padding: 0 14px; }
+  .cozy-meter-part { display: flex; flex-direction: column; justify-content: center; gap: 4px; white-space: nowrap; }
+  .cozy-meter-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; line-height: 1; text-shadow: 0 1px 0 #260f06; }
+  .cozy-bump { display: inline-block; animation: cozy-bump .7s ease-out; color: #f7deb0; }
   @keyframes cozy-bump { 40% { transform: scale(1.45); color: #ffd166; } }
   @media (prefers-reduced-motion: reduce) { .cozy-bump { animation: none; } }
-  .cozy-meter-part meter { width: 75px; height: 9px; accent-color: #e58b71; }
-  .cozy-meter-part meter::-webkit-meter-bar { background: #32170e; border: 1px solid #d39a5d; border-radius: 5px; }
-  .cozy-meter-part meter::-webkit-meter-optimum-value { background: #e58b71; border-radius: 4px; }
-  .cozy-meter-part meter::-moz-meter-bar { background: #e58b71; border-radius: 4px; }
-  .cozy-clock { margin-left: auto; line-height: 1.1; font-size: 11px; }
-  .cozy-clock small { display: block; color: #e9c9a1; font-size: 9px; }
+  .cozy-meter-track { width: 74px; height: 9px; background: #29130b; border: 1.5px solid #a8713e; border-radius: 2px; overflow: hidden; box-sizing: border-box; }
+  .cozy-meter-fill { height: 100%; background: #d9954c; transition: width .2s ease; }
+  .cozy-meter-fill-love { background: #d97a7a; }
+  .cozy-meter-fill-lucy { background: #8bb06a; }
+  .cozy-clock { margin-left: auto; line-height: 1.1; font-size: 11px; text-shadow: 0 1px 0 #260f06; }
+  .cozy-clock small { display: block; color: #f0cfa4; font-size: 9px; }
   .cozy-presence { font-size: 9px; }
-  .cozy-top-icon,.cozy-save { height: 39px; min-width: 39px; display: grid; place-items: center; color: #fff0d5; cursor: pointer; }
-  .cozy-save { min-width: 65px; display: flex; gap: 5px; padding: 0 8px; border-color: #55a98a; background: linear-gradient(#08765c,#07523f); font-size: 11px; font-weight: 700; }
-  .cozy-save-status { max-width: 120px; color: #b8d9c8; font-size: 9px; line-height: 1.1; }
+  .cozy-settings-slot { display: flex; align-items: center; }
+  .cozy-top-icon,.cozy-save { height: 40px; min-width: 40px; display: grid; place-items: center; color: #f6e7cb; cursor: pointer; }
+  .cozy-save { min-width: 68px; display: flex; gap: 5px; padding: 0 10px; border-color: #1f3c2c; background: #2a6a4d; box-shadow: inset 0 0 0 2px #589c79, 0 3px 0 #1b3024; font-size: 11px; font-weight: 700; }
+  .cozy-save-status { max-width: 120px; color: #d3f2df; font-size: 9px; line-height: 1.1; text-shadow: 0 1px 0 #1a0d07; }
   .cozy-map-viewport {
-    position: absolute; z-index: 1; inset: var(--cozy-top) 8px var(--cozy-bottom) calc(var(--cozy-left) + 8px);
-    display: flex; align-items: center; justify-content: flex-end; overflow: hidden; pointer-events: none;
+    position: fixed; z-index: 1;
+    top: var(--cozy-top); bottom: var(--cozy-bottom);
+    left: var(--cozy-left); right: 0;
+    display: block; overflow: hidden; pointer-events: auto;
+    background: #1b222c;
   }
   .cozy-map-content {
-    position: relative; width: min(100%,calc((100dvh - var(--cozy-top) - var(--cozy-bottom)) * 1.848958));
-    aspect-ratio: 1420 / 768; max-height: 100%; flex: 0 1 auto; pointer-events: auto;
+    position: relative; width: 100%; height: 100%;
+    pointer-events: auto;
   }
   .cozy-map-content > * { width: 100%; height: 100%; }
-  .cozy-map-content canvas { display: block; width: 100% !important; height: 100% !important; object-fit: contain; }
+  .cozy-map-content canvas { display: block; width: 100% !important; height: 100% !important; }
   .cozy-left-rail,.cozy-right-rail {
-    position: absolute; z-index: 3; top: var(--map-top); bottom: var(--map-bottom);
-    display: flex; flex-direction: column; gap: 7px; min-height: 0;
+    position: absolute; z-index: 3; top: calc(var(--cozy-top) + 4px); bottom: calc(var(--cozy-bottom) + 6px);
+    display: flex; flex-direction: column; gap: 7px; min-height: 0; pointer-events: none;
   }
-  .cozy-left-rail { left: 8px; width: min(360px, calc(var(--map-left) - 14px)); }
+  .cozy-left-rail > *, .cozy-right-rail > * { pointer-events: auto; }
+  .cozy-left-rail { left: 8px; width: min(244px, calc(var(--cozy-left) - 12px)); }
   .cozy-right-rail {
-    top: calc(var(--map-top) + var(--map-height) * .08);
-    right: calc(var(--map-right) + var(--map-width) * .02);
-    bottom: calc(var(--map-bottom) + 4px); width: 126px;
+    top: calc(var(--cozy-top) + 8px);
+    right: 8px;
+    bottom: calc(var(--cozy-bottom) + 8px); width: 118px; align-items: center;
   }
   .cozy-hud-root > .daily-panel { z-index: 4; }
   .cozy-tasks-card,.cozy-qotd-card {
-    border: 2px solid #b96a35; border-radius: 11px; overflow: hidden;
-    background: linear-gradient(180deg,#592918,#35180f); box-shadow: inset 0 2px 0 #ffd8a033,0 2px 4px #080504;
+    position: relative;
+    border: 2.5px solid #2d160b; border-radius: 7px; overflow: hidden;
+    background: #4b2515;
+    box-shadow: inset 0 0 0 2px #9c6234, 0 4px 0 #241108;
   }
-  .cozy-tasks-card { flex: 0 1 auto; min-height: 0; max-height: 58%; display: flex; flex-direction: column; }
-  .cozy-card-heading { min-height: 32px; padding: 0 9px; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(#8a4826,#623019); border-bottom: 2px solid #c17a3c; font-size: 14px; font-weight: 700; }
-  .cozy-card-heading button { border: 0; background: transparent; color: #ffe7c2; cursor: pointer; font-size: 16px; }
-  .cozy-task-list { padding: 5px 8px 7px; overflow-y: auto; min-height: 0; }
-  .cozy-task-intro { padding: 0 1px 6px; margin-bottom: 3px; border-bottom: 1px solid #e1a66959; color: #f4d7b3; font-size: 12px; }
-  .cozy-task-row { display: grid; grid-template-columns: 20px minmax(0,1fr) auto; gap: 6px; padding: 6px 0; border-bottom: 1px solid #e1a66940; align-items: start; }
+  .cozy-tasks-card::before,.cozy-qotd-card::before {
+    content: ""; position: absolute; left: 6px; top: 6px; width: 4px; height: 4px;
+    background: #c9954c; border: 1px solid #2d160b; z-index: 2; pointer-events: none;
+  }
+  .cozy-tasks-card::after,.cozy-qotd-card::after {
+    content: ""; position: absolute; right: 6px; top: 6px; width: 4px; height: 4px;
+    background: #c9954c; border: 1px solid #2d160b; z-index: 2; pointer-events: none;
+  }
+  .cozy-tasks-card { flex: 0 1 auto; min-height: 0; max-height: 43%; display: flex; flex-direction: column; }
+  .cozy-card-heading { min-height: 31px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; background: #6b381f; border-bottom: 2px solid #2d160b; font-size: 12.5px; font-weight: 700; text-shadow: 0 1px 0 #260f06; }
+  .cozy-card-heading button { border: 0; background: transparent; color: #f6e1bc; cursor: pointer; font-size: 16px; }
+  .cozy-task-list { padding: 5px 9px 7px; overflow-y: auto; min-height: 0; }
+  .cozy-task-intro { padding: 0 1px 5px; margin-bottom: 3px; border-bottom: 1px solid #a8713e88; color: #eed2a8; font-size: 10.5px; }
+  .cozy-task-row { display: grid; grid-template-columns: 18px minmax(0,1fr) auto; gap: 6px; padding: 5px 0; border-bottom: 1px solid #a8713e55; align-items: start; }
   .cozy-task-row:last-child { border-bottom: 0; }
-  .cozy-task-row input { appearance: none; width: 18px; height: 18px; margin: 1px 0 0; border: 1.5px solid #f4d9b4; border-radius: 3px; background: #32170e; cursor: pointer; }
-  .cozy-task-row input:checked { background: #79a96d; border-color: #c8e2a8; box-shadow: inset 0 0 0 3px #31532c; }
+  .cozy-task-row input { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 2px 0 0; border: 2px solid #c99a5e; border-radius: 3px; background-color: #2e160d; cursor: pointer; box-sizing: border-box; flex-shrink: 0; }
+  .cozy-task-row input:checked { background-color: #6b965d; border-color: #b7d49e; box-shadow: inset 0 0 0 2px #2d4c28; }
   .cozy-task-copy { min-width: 0; }
-  .cozy-task-category { display: block; color: #eec38d; font-size: 11px; letter-spacing: .4px; }
-  .cozy-task-title { display: block; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
-  .cozy-task-note { display: block; margin-top: 2px; color: #d5b18d; font-size: 12px; line-height: 1.2; }
+  .cozy-task-category { display: block; color: #e2b87e; font-size: 9.5px; letter-spacing: .5px; font-weight: 700; }
+  .cozy-task-title { display: block; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+  .cozy-task-note { display: block; margin-top: 1px; color: #d6b692; font-size: 10.5px; line-height: 1.2; }
   .cozy-task-done .cozy-task-title { text-decoration: line-through; opacity: .65; }
-  .cozy-task-loss { align-self: center; border: 1px solid #d39a5d; border-radius: 5px; background: #63301a; color: #ffebcf; padding: 3px 4px; cursor: pointer; font-size: 12px; }
+  .cozy-task-loss { align-self: center; border: 1px solid #a8713e; border-radius: 4px; background: #63301a; color: #f6e1bc; padding: 3px 6px; cursor: pointer; font-size: 10.5px; }
   .cozy-task-buttons { display: flex; flex-direction: column; gap: 3px; }
-  .cozy-journal-extras { padding: 6px 8px; color: #f4d5a5; font-size: 12px; }
-  .cozy-journal-extras input { max-width: 100%; color: #32190f; }
-  .cozy-journal-extras details { margin-top: 6px; }
-  .cozy-journal-extras summary { cursor: pointer; }
-  .cozy-journal-history { max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; }
-  .cozy-qotd-card { flex: 1 1 42%; min-height: 105px; display: flex; flex-direction: column; overflow-y: auto; }
-  .cozy-qotd-title { padding: 7px 9px 5px; color: #4a2415; background: linear-gradient(#ffe5b4,#efc58a); border-bottom: 2px solid #b96a35; font-size: 14px; font-weight: 700; }
-  .cozy-qotd-question { padding: 8px 9px 5px; color: #ffe6c1; font-size: 14px; line-height: 1.3; }
-  .cozy-answer-input { display: flex; gap: 4px; padding: 0 7px 7px; }
-  .cozy-answer-input input,.cozy-chat-input { min-width: 0; border: 1px solid #c17a3c; border-radius: 7px; background: #32190f; color: #fff0d5; outline: none; }
-  .cozy-answer-input input { width: 100%; padding: 6px; font-size: 14px; }
-  .cozy-answer-input button { border: 1px solid #e3a34c; border-radius: 7px; background: #e58a22; color: #35180f; padding: 0 8px; cursor: pointer; }
+  .cozy-journal-extras { padding: 4px 9px 8px; color: #ebd0a3; font-size: 10.5px; display: flex; flex-direction: column; gap: 4px; }
+  .cozy-journal-extras label { display: flex; flex-direction: column; gap: 3px; }
+  .cozy-journal-extras input[type="date"] { max-width: 100%; min-height: 26px; background: #2d160c; color: #f6e7cb; border: 1.5px solid #a86c36; border-radius: 4px; padding: 3px 8px; font-size: 11px; line-height: 1.4; color-scheme: dark; box-sizing: border-box; }
+  .cozy-journal-extras details { margin-top: 2px; }
+  .cozy-journal-extras summary { cursor: pointer; color: #f0cfa4; font-weight: 600; }
+  .cozy-journal-history { max-height: 96px; overflow-y: auto; overflow-wrap: anywhere; margin-top: 2px; padding-left: 2px; }
+  .cozy-qotd-card { flex: 0 1 auto; min-height: 175px; max-height: 58%; display: flex; flex-direction: column; overflow-y: auto; }
+  .cozy-qotd-title { padding: 6px 12px 5px; color: #3b1e0f; background: #e8cfa0; border-bottom: 2px solid #7d4e27; font-size: 12.5px; font-weight: 700; }
+  .cozy-music-below-qotd { flex: 0 0 auto; }
+  .cozy-qotd-question { padding: 7px 9px 4px; color: #f5dfb8; font-size: 12.5px; line-height: 1.3; }
+  .cozy-answer-input { display: flex; gap: 4px; padding: 0 8px 6px; }
+  .cozy-answer-input input,.cozy-chat-input { min-width: 0; border: 1px solid #a86c36; border-radius: 4px; background: #2f170e; color: #f6e7cb; outline: none; }
+  .cozy-answer-input input { width: 100%; padding: 5px 6px; font-size: 12px; }
+  .cozy-answer-input button { border: 2px solid #3c1e0c; border-radius: 4px; background: #d49035; color: #2b1507; padding: 0 8px; cursor: pointer; font-weight: 700; }
   .cozy-pinned-answers { min-height: 0; overflow-y: auto; padding: 0 8px 7px; display: flex; flex-direction: column; gap: 4px; }
-  .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #dd9f6059; border-radius: 6px; background: #230f098c; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
-  .cozy-pinned-answer strong { color: #ffd08e; }
-  .cozy-pinned-answer time { display: block; margin-top: 2px; color: #c7a17b; font-size: 11px; }
+  .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #9c623488; border-radius: 4px; background: #2b140b; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+  .cozy-pinned-answer strong { color: #e8be7a; }
+  .cozy-pinned-answer time { display: block; margin-top: 2px; color: #be9772; font-size: 11px; }
   .cozy-right-rail > .action-panel { position: static; width: 100%; min-height: 0; flex: 0 1 auto; overflow-y: auto; }
   .cozy-right-rail .action-tabs { gap: 4px; align-items: center; }
-  .cozy-right-rail .action-hud-button { width: 92px; height: 44px; min-height: 44px; padding: 4px 10px; font-size: 12px; white-space: nowrap; transition: transform .12s ease, filter .12s ease, opacity .15s ease; }
-  .cozy-right-rail .action-hud-button:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
-  .cozy-right-rail .action-hud-button.action-hud-disabled { opacity: .42; filter: grayscale(.65); cursor: not-allowed; box-shadow: inset 0 0 0 2px #8a5630; }
-  .cozy-direction-pad { position: relative; z-index: 12; flex: 0 0 auto; margin-top: auto; display: grid; grid-template-columns: repeat(3,1fr); gap: 3px; justify-items: center; padding: 4px; border-radius: 14px; background: rgba(23, 14, 10, 0.55); border: 1px solid #b96a3545; touch-action: none; }
-  .cozy-direction-pad button { width: 42px; height: 42px; color: #ffe5c0; cursor: pointer; font-size: 16px; touch-action: none; user-select: none; transition: transform .08s ease, filter .08s ease; }
-  .cozy-direction-pad button:active { transform: scale(.93); filter: brightness(1.2); }
+  .cozy-right-rail .action-hud-button { width: 92px; height: 44px; min-height: 44px; padding: 4px 10px; font-size: 12px; white-space: nowrap; transition: transform .1s ease; }
+  .cozy-right-rail .action-hud-button:hover:not(:disabled) { transform: translateY(-1px); background: #703b21; }
+  .cozy-right-rail .action-hud-button.action-hud-disabled { opacity: .45; filter: grayscale(.65); cursor: not-allowed; box-shadow: inset 0 0 0 2px #7a4c2a; }
+  .cozy-direction-pad { position: relative; z-index: 12; flex: 0 0 auto; margin-top: auto; align-self: center; width: fit-content; box-sizing: border-box; display: grid; grid-template-columns: repeat(3,36px); gap: 3px; justify-items: center; padding: 5px; border-radius: 6px; background: #361b10dd; border: 2px solid #2d160b; box-shadow: 0 3px 0 #241108; touch-action: none; }
+  .cozy-direction-pad button { width: 36px; height: 36px; padding: 0; color: #f6e1bc; cursor: pointer; font-size: 14px; touch-action: none; user-select: none; }
+  .cozy-direction-pad button:active { transform: translateY(1px); }
   .cozy-direction-pad button:nth-child(1) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(2) { grid-column: 1; }
   .cozy-direction-pad button:nth-child(3) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(4) { grid-column: 3; }
   .cozy-bottom-bar {
-    position: absolute; z-index: 5; left: calc(var(--map-left) + 6px); top: calc(100% - var(--map-bottom) + 2px); width: min(960px, calc(100% - var(--map-left) - 14px)); height: 50px;
+    position: absolute; z-index: 6; left: 50%; transform: translateX(-50%);
+    top: auto; bottom: 6px;
+    width: min(980px, calc(100vw - 16px)); height: 50px;
     display: flex; justify-content: safe center; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   }
-  .cozy-utility { height: 48px; flex: 0 0 auto; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #fff0d5; cursor: pointer; font-size: 13px; white-space: nowrap; }
-  .cozy-storage-open { background: linear-gradient(#08765c,#07523f); }
-  .cozy-arrange-active { background: linear-gradient(#b86b22,#7a3e1a); }
+  .cozy-utility { height: 48px; flex: 0 0 auto; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #f6e7cb; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .cozy-storage-open { background: #1e5f4b; }
+  .cozy-arrange-active { background: #8e5022; }
   .cozy-chat-form { height: 48px; min-width: 180px; max-width: 290px; flex: 1 0 200px; display: flex; align-items: center; padding: 0 4px 0 10px; gap: 4px; }
   .cozy-chat-input { flex: 1; width: 100%; height: 34px; border: 0; background: transparent; font-size: 13px; }
   .cozy-chat-input::placeholder { color: #b99578; }
@@ -200,7 +221,7 @@ const CSS = `
   .cozy-mood-menu { position: fixed; z-index: 100; width: 190px; max-height: 230px; overflow-y: auto; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; border: 2px solid #b96a35; border-radius: 10px; background: #3e1c12; box-shadow: 0 4px 12px #000; }
   .cozy-mood-option { padding: 6px 5px; border: 1px solid #8f4a27; border-radius: 6px; background: #63301a; color: #ffebcf; cursor: pointer; font-size: 10px; text-align: left; }
   .cozy-reaction { height: 48px; width: 48px; flex: 0 0 48px; display: grid; place-items: center; padding: 0; color: #fff0d5; cursor: pointer; font-size: 22px; }
-  .cozy-build-control-dock { position: absolute; z-index: 5; left: 8px; bottom: calc(var(--map-bottom) + 2px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .cozy-build-control-dock { position: absolute; z-index: 5; left: 8px; bottom: calc(var(--cozy-bottom) + 6px); max-width: calc(100vw - 16px); overflow-x: auto; }
   .cozy-tasks-toggle { display: none; }
   .cozy-action-button:hover,.cozy-utility:hover,.cozy-reaction:hover,.cozy-top-icon:hover { filter: brightness(1.15); }
   @media (max-width: 1150px) {
@@ -208,51 +229,89 @@ const CSS = `
     .cozy-top-right .cozy-save { order: -2; }
     .cozy-top-right .cozy-clock-segment { order: -1; }
   }
-  @media (max-width: 900px) {
-    .cozy-hud-root { --cozy-left: 178px; }
-    .cozy-topbar { gap: 5px; }
+  /* Tablet landscape (651px..1024px) */
+  @media (max-width: 1024px) and (min-height: 501px) {
+    .cozy-hud-root { --cozy-left: 190px; --cozy-top: 56px; --cozy-bottom: 58px; }
+    .cozy-topbar { gap: 5px; height: 50px; }
+    .cozy-meters { gap: 8px; padding: 0 9px; }
+    .cozy-meter-track { width: 54px; }
+    .cozy-right-rail { width: 106px; right: 6px; }
+    .cozy-right-rail .action-hud-button { width: 88px; height: 40px; min-height: 40px; font-size: 11px; padding: 3px 6px; }
+    .cozy-direction-pad { grid-template-columns: repeat(3, 30px); padding: 4px; }
+    .cozy-direction-pad button { width: 30px; height: 30px; font-size: 12px; }
+    .cozy-bottom-bar { height: 48px; gap: 4px; width: calc(100vw - 12px); }
+    .cozy-utility, .cozy-mood-button, .cozy-chat-form { height: 44px; }
+    .cozy-reaction { height: 44px; width: 44px; flex: 0 0 44px; font-size: 19px; }
   }
-  @media (max-width: 650px) {
-    .cozy-hud-root { --cozy-left: 0px; }
-    .cozy-topbar, .cozy-top-left, .cozy-top-right { gap: 3px; }
-    .cozy-topbar .cozy-tasks-toggle { order: -1; height: 36px; padding: 0 8px; font-size: 10px; }
-    .cozy-topbar .cozy-save { min-width: 50px; padding: 0 4px; font-size: 10px; }
-    .cozy-topbar > .cozy-meters { gap: 3px; padding: 0 5px; font-size: 9px; }
-    .cozy-meter-label { gap: 3px; }
-    .cozy-meter-part meter { width: 100%; min-width: 28px; }
+  /* Tablet & mobile portrait: zero overlap on map; actions + D-pad dock neatly below the bottom room edge */
+  @media (orientation: portrait) and (max-width: 900px) {
+    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 56px; --cozy-bottom: 150px; }
+    .cozy-topbar { gap: 4px; height: 50px; }
+    .cozy-topbar .cozy-tasks-toggle { order: -1; height: 38px; padding: 0 9px; font-size: 11px; }
     .cozy-left-rail { display: none; }
-    .cozy-left-rail.cozy-mobile-open { display: flex; top: var(--cozy-top); left: 8px; right: auto; bottom: var(--cozy-bottom); width: min(230px, calc(100vw - 16px)); z-index: 6; }
-    .cozy-tasks-toggle { display: flex; }
-    .cozy-right-rail { gap: 3px; }
-    .cozy-right-rail .action-hud-button { height: 44px; min-height: 44px; padding: 4px 9px; font-size: 11px; }
-    .cozy-right-rail .action-hud-icon { font-size: 18px; }
-    .cozy-right-rail .action-tabs { gap: 3px; }
-    .cozy-map-viewport { left: 6px; }
-    .cozy-map-content { width: 100%; }
-    .cozy-bottom-bar { top: auto; bottom: 4px; left: 8px; width: calc(100% - 16px); gap: 3px; justify-content: flex-start; }
-    .cozy-chat-form { min-width: 170px; flex: 0 0 170px; }
-    .cozy-mood-wrap { flex: 0 0 auto; }
-    .cozy-mood-button { padding: 0 9px; font-size: 12px; }
-  }
-  @media (max-height: 500px) {
-    .cozy-right-rail { top: var(--cozy-top); bottom: max(66px, calc(var(--map-bottom) + 12px)); }
-    .cozy-right-rail { width: 136px; }
-    .cozy-right-rail .action-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
-    .cozy-right-rail .action-hud-button { width: 100%; height: 40px; min-height: 40px; padding: 2px; flex-direction: column; gap: 0; font-size: 10px; }
-    .cozy-right-rail .action-hud-icon { font-size: 14px; }
-    .cozy-direction-pad button { width: 34px; height: 34px; }
-  }
-  @media (orientation: portrait) and (max-width: 650px) {
-    .cozy-map-viewport { align-items: flex-start; }
-    .cozy-right-rail {
-      top: calc(100% - var(--map-bottom) + 2px); bottom: auto;
-      left: 6px; right: 6px; width: auto;
+    .cozy-left-rail.cozy-mobile-open {
+      display: flex; top: var(--cozy-top); left: 8px; right: auto; bottom: var(--cozy-bottom);
+      width: min(260px, calc(100vw - 16px)); z-index: 20;
     }
-    .cozy-right-rail > .action-panel { overflow: visible; }
-    .cozy-right-rail .action-tabs { display: flex; flex-direction: row; align-items: stretch; }
-    .cozy-right-rail .action-hud-button { width: 100%; flex: 1 1 0; min-width: 0; }
-    .cozy-direction-pad { align-self: flex-end; margin-top: 2px; }
-    .cozy-bottom-bar { top: calc(100% - var(--map-bottom) + 138px); bottom: auto; }
+    .cozy-tasks-toggle { display: flex; }
+    .cozy-right-rail {
+      top: auto; bottom: 58px; left: 8px; right: 8px; width: auto;
+      height: 84px; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: auto;
+    }
+    .cozy-right-rail > .action-panel { flex: 1 1 0; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+    .cozy-right-rail .action-tabs { display: flex; flex-direction: row; align-items: center; gap: 4px; flex-wrap: nowrap; width: max-content; min-width: 100%; }
+    .cozy-right-rail .action-hud-button { width: auto; flex: 1 0 58px; height: 54px; min-height: 54px; padding: 4px 6px; font-size: 10px; gap: 2px; }
+    .cozy-right-rail .action-hud-icon { font-size: 16px; }
+    .cozy-direction-pad { margin-top: 0; flex: 0 0 auto; grid-template-columns: repeat(3, 28px); gap: 2px; padding: 4px; }
+    .cozy-direction-pad button { width: 28px; height: 28px; font-size: 11px; }
+    .cozy-bottom-bar { top: auto; bottom: 6px; left: 8px; right: 8px; transform: none; width: auto; height: 48px; gap: 4px; justify-content: safe flex-start; }
+    .cozy-chat-form { min-width: 160px; flex: 0 0 170px; height: 44px; }
+    .cozy-utility, .cozy-mood-button { height: 44px; padding: 0 10px; font-size: 12px; }
+    .cozy-reaction { height: 44px; width: 44px; flex: 0 0 44px; font-size: 19px; }
+  }
+  /* Narrow phone adjustments */
+  @media (max-width: 650px) {
+    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 52px; }
+    .cozy-topbar, .cozy-top-left, .cozy-top-right { gap: 3px; }
+    .cozy-topbar { height: 46px; top: 2px; left: 6px; right: 6px; }
+    .cozy-topbar .cozy-tasks-toggle { height: 34px; padding: 0 7px; font-size: 10px; }
+    .cozy-topbar .cozy-save { min-width: 48px; height: 34px; padding: 0 6px; font-size: 10px; }
+    .cozy-top-segment { height: 34px; padding: 0 7px; gap: 5px; }
+    .cozy-top-icon { height: 34px; min-width: 34px; }
+    .cozy-welcome { font-size: 10.5px; }
+    .cozy-topbar > .cozy-meters { height: 42px; gap: 4px; padding: 0 5px; font-size: 8.5px; }
+    .cozy-meter-label { gap: 3px; }
+    .cozy-meter-track { width: 100%; min-width: 24px; height: 7px; }
+    .cozy-left-rail { display: none; }
+    .cozy-left-rail.cozy-mobile-open {
+      display: flex; top: var(--cozy-top); left: 6px; right: auto; bottom: var(--cozy-bottom);
+      width: min(250px, calc(100vw - 12px)); z-index: 20;
+    }
+    .cozy-tasks-toggle { display: flex; }
+  }
+  /* Phone landscape (compact height <= 500px): right buttons compact over beach edge only */
+  @media (max-height: 500px) {
+    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 46px; --cozy-bottom: 48px; }
+    .cozy-topbar { height: 42px; top: 2px; left: 6px; right: 6px; gap: 4px; }
+    .cozy-top-segment { height: 34px; padding: 0 7px; }
+    .cozy-meters { height: 40px; gap: 6px; padding: 0 8px; }
+    .cozy-meter-track { width: 40px; height: 7px; }
+    .cozy-left-rail { display: none; }
+    .cozy-left-rail.cozy-mobile-open {
+      display: flex; top: var(--cozy-top); left: 6px; right: auto; bottom: var(--cozy-bottom);
+      width: min(240px, calc(100vw - 12px)); z-index: 20;
+    }
+    .cozy-tasks-toggle { display: flex; height: 34px; padding: 0 8px; font-size: 10px; order: -1; }
+    .cozy-right-rail { top: calc(var(--cozy-top) + 4px); bottom: calc(var(--cozy-bottom) + 4px); right: 4px; width: 112px; }
+    .cozy-right-rail .action-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+    .cozy-right-rail .action-hud-button { width: 100%; height: 36px; min-height: 36px; padding: 2px; flex-direction: column; gap: 0; font-size: 9px; }
+    .cozy-right-rail .action-hud-icon { font-size: 13px; }
+    .cozy-direction-pad { grid-template-columns: repeat(3, 28px); gap: 2px; padding: 3px; }
+    .cozy-direction-pad button { width: 28px; height: 28px; font-size: 11px; }
+    .cozy-bottom-bar { top: auto; bottom: 4px; left: 6px; right: 6px; transform: none; width: auto; height: 40px; gap: 4px; justify-content: safe flex-start; }
+    .cozy-utility, .cozy-mood-button, .cozy-chat-form { height: 38px; font-size: 11px; }
+    .cozy-reaction { height: 38px; width: 38px; flex: 0 0 38px; font-size: 17px; }
   }
 `;
 
@@ -261,7 +320,7 @@ export function CozyGameHUD({
   currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
-  callActive, arrangeActive, storageOpen, theaterActive, qotdClosed,
+  callActive, arrangeActive, storageOpen, theaterActive, qotdClosed, musicBar,
 }: CozyGameHUDProps) {
   const [answer, setAnswer] = useState('');
   const [chat, setChat] = useState('');
@@ -375,12 +434,19 @@ export function CozyGameHUD({
           {presence}
         </div>
         <div className="cozy-wood cozy-top-segment cozy-meters">
-          {([['aj', 'AJ'], ['pat', 'Patricia'], ['love', 'Love'], ['lucy', 'Lucy']] as const).map(([key, label]) => (
-            <label className="cozy-meter-part" key={key}>
-              <span className="cozy-meter-label"><span>{label}</span><b key={meters.earned[key]} className="cozy-bump">{meters.earned[key]}/{meters.possible[key]}</b></span>
-              <meter min={0} max={meters.possible[key]} value={meters.earned[key]} aria-label={`${label} daily points`} />
-            </label>
-          ))}
+          {([['aj', 'AJ', ''], ['pat', 'Patricia', ''], ['love', 'Love', 'cozy-meter-fill-love'], ['lucy', 'Lucy', 'cozy-meter-fill-lucy']] as const).map(([key, label, fillCls]) => {
+            const earned = meters.earned[key];
+            const possible = Math.max(1, meters.possible[key]);
+            const pct = Math.max(0, Math.min(100, (earned / possible) * 100));
+            return (
+              <div className="cozy-meter-part" key={key}>
+                <span className="cozy-meter-label"><span>{label}</span><b key={earned} className="cozy-bump">{earned}/{meters.possible[key]}</b></span>
+                <div className="cozy-meter-track" role="progressbar" aria-label={`${label} daily points`} aria-valuemin={0} aria-valuemax={meters.possible[key]} aria-valuenow={earned}>
+                  <div className={`cozy-meter-fill ${fillCls}`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
         </div>
         <div className="cozy-top-right">
           <button
@@ -446,6 +512,7 @@ export function CozyGameHUD({
           )}</div>
           <div className="cozy-journal-extras">{journalExtras}</div>
         </section>
+        {musicBar && <div className="cozy-music-below-qotd">{musicBar}</div>}
       </aside>
 
       <aside className="cozy-right-rail" aria-label="Game actions">

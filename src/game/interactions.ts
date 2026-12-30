@@ -34,10 +34,22 @@ export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boo
     if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face';
     return false;
   }
+  const tag = `${item.id} ${item.spriteKey ?? ''} ${item.label ?? ''}`.toLowerCase();
+  const isLogs = item.item_type === 'basket' && tag.includes('logs');
+  const isYarn = item.item_type === 'basket' && tag.includes('yarn');
+  const isRecordCrate = item.item_type === 'basket' && tag.includes('record_crate');
+
   if (kind === 'sip') return item.item_type === 'fridge';
-  if (kind === 'laundry') return false;
+  if (kind === 'laundry') return item.item_type === 'basket' && !isLogs && !isYarn && !isRecordCrate;
+  if (kind === 'log') return item.item_type === 'fireplace' || isLogs;
+  if (kind === 'play') return item.item_type === 'cat_tree' || item.item_type === 'cat_bed' || isYarn;
   if (kind === 'listen') return isMusicPlayer(item);
   if (kind === 'game') return !isMusicPlayer(item);
+  if (kind === 'tidy') {
+    if (item.item_type === 'basket') return isRecordCrate;
+    if (item.item_type === 'console') return !isMusicPlayer(item);
+    return true;
+  }
   return true;
 }
 
