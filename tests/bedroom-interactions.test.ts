@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { sleepMotion, sleepZSize } from '../src/game/animations';
 import { ACTIVITIES, spotsFor } from '../src/game/interactions';
-import { bedAnchors, furnitureSurfaceInferred, furnitureSurfacePosition } from '../src/game/spatial';
+import { bedAnchors, bedBlanketCropFraction, bedSleepPlacement, furnitureSurfaceInferred, furnitureSurfacePosition } from '../src/game/spatial';
 
 test('the bed offers sleep on two separate spots and no nap option', () => {
   const actions = ACTIVITIES.filter(([, , types]) => types.includes('bed')).map(([kind]) => kind);
@@ -75,4 +75,21 @@ test('a rear-facing bed uses its inferred mattress as it moves and flips', () =>
   assert.ok(Math.abs(moved.x - left.x - 2) < 1e-8 && Math.abs(moved.y - left.y - 1) < 1e-8);
   const [flippedLeft, flippedRight] = bedAnchors({ ...bed, flipX: true });
   assert.ok(flippedLeft.x > flippedRight.x);
+});
+
+test('upright beds expose blanket cuff crop and align scaled sleep sprites cleanly', () => {
+  const bed = DEFAULT_FURNITURE.find((f) => f.item_type === 'bed')!;
+  const crop = bedBlanketCropFraction(bed, false);
+  assert.ok(crop !== undefined && crop > 0.3 && crop < 0.5);
+  assert.equal(bedBlanketCropFraction({ ...bed, rotation: 90 }, false), undefined);
+  assert.equal(bedBlanketCropFraction({ ...bed, rotation: 180 }, true), undefined);
+
+  const fullArt = { x: 500, y: 220, width: 104, height: 140, angle: 0, flipX: false, directional: false };
+  const smallArt = { x: 500, y: 220, width: 62, height: 84, angle: 0, flipX: false, directional: false };
+  const p0 = bedSleepPlacement(bed, fullArt, 0);
+  const p1 = bedSleepPlacement(bed, fullArt, 1);
+  assert.ok(p0.x < p1.x);
+  assert.equal(p0.y, p1.y);
+  const pSmall = bedSleepPlacement({ ...bed, scale: 0.6 }, smallArt, 0);
+  assert.ok(pSmall.scale < p0.scale);
 });

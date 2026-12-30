@@ -228,6 +228,153 @@ export function seatSurfacePosition(
   return artworkPoint({ ...art, flipX: false }, nx, ny);
 }
 
+const BED_CUFF_FRACTION = 0.345;
+
+/** Source-image vertical crop fraction where an upright bed's folded blanket cuff begins. */
+export function bedBlanketCropFraction(f: FurnitureItem, directional = false): number | undefined {
+  const measurement = measurementFor(f, directional);
+  const mattress = measurement?.surfaces.find((surface) => surface.kind === 'mattress');
+  if (!measurement || !mattress || mattress.inferred) return undefined;
+  const rot = (((f.rotation ?? 0) % 360) + 360) % 360;
+  if (!directional && rot >= 45 && rot < 315) return undefined;
+  if (directional && rotationToFacing(rot) !== 'front') return undefined;
+  return (mattress.bounds.y + mattress.bounds.height * BED_CUFF_FRACTION) / measurement.sourceHeight;
+}
+
+/** Dimension-aware sleep placement aligning head onto bed pillows and torso under the blanket cuff. */
+export function bedSleepPlacement(
+  f: FurnitureItem,
+  art: SeatArtwork,
+  slot: number,
+  poseH = 136,
+  cuffTexY = 75,
+  defaultScale = 0.43,
+): { x: number; y: number; scale: number } {
+  const measurement = measurementFor(f, art.directional);
+  const mattress = measurement?.surfaces.find((surface) => surface.kind === 'mattress');
+  if (!measurement || !mattress || art.width <= 0 || art.height <= 0) {
+    return { x: art.x, y: art.y, scale: defaultScale };
+  }
+  const side = art.directional && (rotationToFacing(f.rotation) === 'left' || rotationToFacing(f.rotation) === 'right');
+  const mW = mattress.bounds.width * art.width / measurement.sourceWidth;
+  const mH = mattress.bounds.height * art.height / measurement.sourceHeight;
+  const scale = Math.max(0.28, Math.min(defaultScale, mH / 122, (side ? mH : mW) / 96));
+  const x = mattress.bounds.x + mattress.bounds.width * (side ? 0.5 : slot === 0 ? 0.3 : 0.7);
+  const uprightFront = !mattress.inferred && !side && bedBlanketCropFraction(f, art.directional) !== undefined;
+  const yFrac = uprightFront ? BED_CUFF_FRACTION : (side && slot === 1 ? 0.65 : 0.35);
+  const y = mattress.bounds.y + mattress.bounds.height * yFrac;
+  const anchor = artworkPoint(art, x / measurement.sourceWidth, y / measurement.sourceHeight);
+  const centerY = uprightFront
+    ? anchor.y - (cuffTexY - poseH / 2) * scale
+    : anchor.y + poseH * 0.1 * scale;
+  return { x: anchor.x, y: centerY, scale };
+}
+
+/**
+ * Dimension-aware seating anchor for chairs, sofas, benches, swings, and toilets.
+ * Accounts for rendered furniture dimensions, cushion depth/width, scale, and facing direction.
+ */
+export function seatPlacementForFurniture(
+  f: FurnitureItem,
+  art: SeatArtwork,
+  slot: number,
+  count: number,
+  face: Dir,
+  poseH = 128,
+  hipContactTexY = 95,
+  defaultScale = 0.43,
+): { x: number; y: number; bodyOffsetY: number; scale: number } {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces
+    .filter((entry) => entry.kind === 'cushion' || entry.kind === 'seat')
+    .sort((a, b) => b.bounds.width - a.bounds.width)[0]?.bounds;
+  if (!measurement || !surface || art.width <= 0 || art.height <= 0) {
+    const surfacePt = seatSurfacePosition(f, art, slot, count, face);
+    const scale = Math.max(0.28, Math.min(defaultScale, defaultScale * (0.35 + 0.65 * (f.scale ?? 1))));
+    return {
+      x: surfacePt.x,
+      y: surfacePt.y,
+      bodyOffsetY: (poseH - hipContactTexY) * scale,
+      scale,
+    };
+  }
+
+  const cw = surface.width * art.width / measurement.sourceWidth;
+  const ch = surface.height * art.height / measurement.sourceHeight;
+  const furnScale = f.scale ?? 1;
+  let scale = furnScale < 0.9
+    ? Math.max(0.28, defaultScale * (0.35 + 0.65 * furnScale))
+    : Math.min(0.62, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
+  const side = art.directional && (face === 'left' || face === 'right');
+  const seatSpan = side ? ch : cw;
+  if (seatSpan > 0 && seatSpan < 24) {
+    scale = Math.max(0.28, Math.min(scale, (seatSpan / 24) * defaultScale));
+  }
+
+  const fraction = count > 1 ? Math.max(0, Math.min(1, slot / (count - 1))) : 0.5;
+  const spreadSpan = Math.min(0.46, Math.max(0.22, (seatSpan - 18 * (scale / defaultScale)) / Math.max(1, seatSpan)));
+  const spanMin = 0.5 - spreadSpan / 2;
+  const depthFrac = face === 'down' ? 0.45 : face === 'up' ? 0.54 : 0.5;
+
+  const sx = surface.x + surface.width * (side || count === 1 ? 0.5 : spanMin + fraction * spreadSpan);
+  const sy = surface.y + surface.height * (side && count > 1 ? spanMin + fraction * spreadSpan : depthFrac);
+  const point = artworkPoint(art, sx / measurement.sourceWidth, sy / measurement.sourceHeight);
+
+  // Pull slightly back toward seat backrest along cardinal facing so spine touches cushion back
+  const tuck = side ? Math.min(4, cw * 0.1) : 0;
+  const backDx = face === 'right' ? -tuck : face === 'left' ? tuck : 0;
+
+  return {
+    x: point.x + backDx,
+    y: point.y,
+    bodyOffsetY: (poseH - hipContactTexY) * scale,
+    scale,
+  };
+}
+
+/** Dimension-aware bathtub / shower placement relative to measured tub interior rim & width. */
+export function bathPlacementForFurniture(
+  f: FurnitureItem,
+  art: SeatArtwork,
+  action: 'bathe' | 'relax' | 'shower',
+  defaultScale = 0.43,
+): { x: number; y: number; bodyOffsetY: number; scale: number } {
+  const measurement = measurementFor(f, art.directional);
+  const surface = measurement?.surfaces.find((entry) => entry.kind === 'interior')?.bounds;
+  if (!measurement || !surface || art.width <= 0 || art.height <= 0) {
+    const scale = Math.max(0.28, Math.min(defaultScale, defaultScale * (f.scale ?? 1)));
+    const poseH = action === 'shower' ? 151 : 112;
+    const contactY = action === 'shower' ? 147 : 92;
+    return { x: art.x, y: art.y, bodyOffsetY: (poseH - contactY) * scale, scale };
+  }
+  const iw = surface.width * art.width / measurement.sourceWidth;
+  const furnScale = f.scale ?? 1;
+  let scale = furnScale < 0.9
+    ? Math.max(0.28, defaultScale * (0.35 + 0.65 * furnScale))
+    : Math.min(0.62, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
+  if (iw < 64) {
+    scale = Math.max(0.28, Math.min(scale, (iw / 64) * defaultScale));
+  }
+  const centerX = surface.x + surface.width * 0.5;
+  if (action === 'shower') {
+    const bottomFrac = 1.0 + Math.min(0.32, (art.height * 0.08) / Math.max(1, surface.height * art.height / measurement.sourceHeight));
+    const floorPt = artworkPoint(art, centerX / measurement.sourceWidth, (surface.y + surface.height * bottomFrac) / measurement.sourceHeight);
+    return {
+      x: floorPt.x,
+      y: floorPt.y + 4 * (scale / defaultScale),
+      bodyOffsetY: (151 - 147) * scale,
+      scale,
+    };
+  }
+  const rimPt = artworkPoint(art, centerX / measurement.sourceWidth, (surface.y + surface.height) / measurement.sourceHeight);
+  return {
+    x: rimPt.x,
+    y: rimPt.y + 2 * (scale / defaultScale),
+    bodyOffsetY: (112 - 92) * scale,
+    scale,
+  };
+}
+
 export function sizeOf(f: FurnitureItem): [number, number] {
   const [baseWidth, baseHeight] = SIZES[f.item_type] ?? [1, 1];
   const width = f.w ?? baseWidth;

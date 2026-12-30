@@ -25,7 +25,11 @@ import { animate } from './animations';
 import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION, SIP_FRIDGE_DURATION } from './kitchenEffects';
 import { buildCroppedHouseCanvas, ExteriorBeachLayer } from './exteriorBeach';
-import { artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise, bedAnchors, diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatSurfacePosition } from './spatial';
+import {
+  artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise,
+  bathPlacementForFurniture, bedAnchors, bedBlanketCropFraction, bedSleepPlacement,
+  diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatPlacementForFurniture, seatSurfacePosition,
+} from './spatial';
 import { diningSeatCropHeight } from './avatarViews';
 import { chooseLucyActivity, lucyFrame, lucyFurnitureApproaches, lucyRoute, normalizeLucyPose, LucyPose, LUCY_FRAME_HEIGHT, LUCY_FRAME_WIDTH } from './lucyBehavior';
 import { chooseIdle, contextualEmotion, currentEmotion, emotionForAction, personalityFor } from './personality';
@@ -107,6 +111,7 @@ export interface HouseSceneCallbacks {
   onBookOpen?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
   onOpenBookshelf?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
   onTelescope?: (open: boolean, origin?: { x: number; y: number }) => void;
+  onHouseBounds?: (bounds: { left: number; top: number; right: number; bottom: number; overview: boolean }) => void;
 }
 
 const T = 32;
@@ -116,12 +121,16 @@ const THEATER_VIDEO_H = 720;
 
 /** house plus beach, wider than the walkable grid */
 const VIEW_W = 1420;
+/** Outer wall outline of the interior rooms (excludes exterior beach & surrounding backdrop) */
+export const HOUSE_OUTLINE = { left: 14, top: 14, right: 1097, bottom: 720 } as const;
 
 export class HouseScene extends Phaser.Scene {
   private callbacks?: HouseSceneCallbacks;
   private furniture: FurnitureItem[] = [];
   private furnitureContainers = new Map<string, Phaser.GameObjects.Container>();
   private bathFronts = new Map<string, Phaser.GameObjects.Image>();
+  private bedFronts = new Map<string, Phaser.GameObjects.Image>();
+  private lastHouseBoundsKey = '';
 
   private localConfig: AvatarConfig = {
     name: 'AJ',
@@ -299,7 +308,7 @@ export class HouseScene extends Phaser.Scene {
     g.clear();
     const body = c.list[0] as Phaser.GameObjects.Image;
     const isAtlasTexture = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('outfit2_');
-    const baseScale = isAtlasTexture ? 0.43 : 0.5;
+    const baseScale = (c.getData('poseScale') as number | undefined) ?? (isAtlasTexture ? 0.43 : 0.5);
     body.setScale(baseScale, gait === 'sneak' ? baseScale * 0.84 : baseScale);
     if (gait === 'tired') g.fillStyle(0x8cc7d8).fillRect(10, -32 + (Math.floor(this.time.now / 100) % 8), 3, 5);
     if (carry && c.getData('dir') !== 'up') {
@@ -584,6 +593,7 @@ export class HouseScene extends Phaser.Scene {
     if (this.playerContainer) this.drawFrame(this.playerContainer);
     this.remoteContainers.forEach((c) => this.drawFrame(c));
     this.drawBathroomEffects();
+    this.drawBedroomEffects();
     this.drawKitchenEffects();
     this.drawDiningHands();
     this.drawSwingHands();
@@ -594,6 +604,7 @@ export class HouseScene extends Phaser.Scene {
       this.report();
     }
     if (this.playerContainer && this.localAction === 'walk') this.syncPlayerPosition();
+    this.emitHouseBounds();
   }
 
   // ─── Theater stream → cinema screen ─────────────────────────
@@ -1851,8 +1862,9 @@ export class HouseScene extends Phaser.Scene {
       pose,
       animFrame,
     );
+    const targetScale = (body.parentContainer?.getData('poseScale') as number | undefined) ?? 0.43;
     if (outfitKey) {
-      body.setTexture(outfitKey).setFlipX(false).setScale(0.43);
+      body.setTexture(outfitKey).setFlipX(false).setScale(targetScale);
       body.setData('outfitWho', who);
       return true;
     }
@@ -1871,7 +1883,7 @@ export class HouseScene extends Phaser.Scene {
       return false;
     }
     if (isDefaultLook(cfg)) {
-      body.setTexture('sprites', frameName).setFlipX(false).setScale(0.43);
+      body.setTexture('sprites', frameName).setFlipX(false).setScale(targetScale);
       return true;
     }
     const key = avatarRenderKey(cfg, frameName);
@@ -1892,10 +1904,10 @@ export class HouseScene extends Phaser.Scene {
       }
     }
     if (this.textures.exists(key)) {
-      body.setTexture(key).setFlipX(false).setScale(0.43);
+      body.setTexture(key).setFlipX(false).setScale(targetScale);
       return true;
     }
-    body.setTexture('sprites', frameName).setFlipX(false).setScale(0.43);
+    body.setTexture('sprites', frameName).setFlipX(false).setScale(targetScale);
     return true;
   }
 
@@ -1937,8 +1949,12 @@ export class HouseScene extends Phaser.Scene {
   private pose(c: Phaser.GameObjects.Container, action: PlayerAction, x: number, y: number, face?: Dir) {
     const seat = this.seatedFurniture(c, action);
     const seatDir = seat ? seatFacing(seat) : undefined;
-    const to = (seat && seatDir !== undefined ? this.seatVisualPosition(c, action, seat, seatDir) : undefined)
-      ?? { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    const furnitureTarget = this.furniturePlacement(c, action, x, y, seat, seatDir);
+    const to = furnitureTarget
+      ? { x: furnitureTarget.x, y: furnitureTarget.y }
+      : { x: (x + 0.5) * T, y: (y + 0.5) * T };
+    c.setData('poseScale', furnitureTarget?.scale);
+    c.setData('poseBodyOffsetY', furnitureTarget?.bodyOffsetY);
     const moved = x !== c.getData('gx') || y !== c.getData('gy');
     const before = c.getData('action') as PlayerAction | undefined;
     // glide between tiles; anything further than two tiles (a late or first message) jumps
@@ -1959,8 +1975,8 @@ export class HouseScene extends Phaser.Scene {
         const bed = this.furniture.find((f) => f.id === bedId && f.item_type === 'bed');
         const bedDepth = bed ? (this.furnitureContainers.get(bed.id)?.depth ?? getCustomSpriteSpec(bed)?.depth ?? 16) : 16;
         targetDepth = bedDepth + 0.3;
-      } else if (['toilet', 'bathe', 'shower', 'relax'].includes(action)) {
-        const type = action === 'toilet' ? 'toilet' : 'bathtub';
+      } else if (['toilet', 'pee', 'poop', 'bathe', 'shower', 'relax'].includes(action)) {
+        const type = ['toilet', 'pee', 'poop'].includes(action) ? 'toilet' : 'bathtub';
         const spotId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
         const item = this.furniture.find((f) => f.id === spotId && f.item_type === type) ?? this.furniture
           .filter((f) => f.item_type === type && f.room === this.detectRoom(x, y))
@@ -1970,14 +1986,14 @@ export class HouseScene extends Phaser.Scene {
             return da - db;
           })[0];
         const depth = item
-          ? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
+          ? this.furnitureContainers.get(item.id)?.depth ?? getCustomSpriteSpec(item)?.depth ?? 10 + item.grid_y + this.size(item)[1]
           : 12 + y;
         targetDepth = depth + 0.3;
       } else if (dining && ['sit', 'eat', 'game'].includes(action)) {
         const seatId = (c.getData('spot') as string).split(/[#@]/)[0];
-        const seat = this.furniture.find((f) => f.id === seatId);
-        const table = seat && this.furniture.find((f) => f.item_type === 'dining_table'
-          && f.room === seat.room && reach(f, { x: seat.grid_x, y: seat.grid_y }) <= 1);
+        const diningSeat = this.furniture.find((f) => f.id === seatId);
+        const table = diningSeat && this.furniture.find((f) => f.item_type === 'dining_table'
+          && f.room === diningSeat.room && reach(f, { x: diningSeat.grid_x, y: diningSeat.grid_y }) <= 1);
         const seatDepth = this.furnitureContainers.get(seatId)?.depth ?? 17;
         const tableDepth = table ? this.furnitureContainers.get(table.id)?.depth : undefined;
         targetDepth = table && tableDepth !== undefined
@@ -1985,15 +2001,15 @@ export class HouseScene extends Phaser.Scene {
           : seatDepth + 0.3;
       } else if (action === 'eat') {
         const table = this.furniture.find((f) => f.item_type === 'dining_table' && f.room === this.detectRoom(x, y));
-        const tableDepth = table ? (getCustomSpriteSpec(table)?.depth ?? 19) : 19;
+        const tableDepth = table ? (this.furnitureContainers.get(table.id)?.depth ?? getCustomSpriteSpec(table)?.depth ?? 19) : 19;
         // Tuck legs cleanly behind the dining table if sitting above/behind it
         targetDepth = table && y <= table.grid_y + 0.8 ? tableDepth - 0.5 : tableDepth + 0.5;
       } else if (['sit', 'watch', 'read', 'game'].includes(action)) {
         const seatId = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
-        const seat = this.furniture.find((f) => f.id === seatId && SEATS.includes(f.item_type));
-        if (seat) {
-          const seatDepth = this.furnitureContainers.get(seat.id)?.depth
-            ?? getCustomSpriteSpec(seat)?.depth ?? 10 + seat.grid_y + this.size(seat)[1];
+        const loungeSeat = this.furniture.find((f) => f.id === seatId && SEATS.includes(f.item_type));
+        if (loungeSeat) {
+          const seatDepth = this.furnitureContainers.get(loungeSeat.id)?.depth
+            ?? getCustomSpriteSpec(loungeSeat)?.depth ?? 10 + loungeSeat.grid_y + this.size(loungeSeat)[1];
           targetDepth = seatDepth + 0.3;
         }
       } else {
@@ -2009,7 +2025,7 @@ export class HouseScene extends Phaser.Scene {
     // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
     const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
     if (nameLabel) {
-      nameLabel.setY(seat ? -80 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -60 : 14);
+      nameLabel.setY(seat ? -72 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -58 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? Math.floor(this.time.now / this.walkFrameDuration(c)) % 4 : 0;
@@ -2041,8 +2057,21 @@ export class HouseScene extends Phaser.Scene {
         && f.room === seat.room && reach(f, { x: seat.grid_x, y: seat.grid_y }) <= 1);
       const behindTable = Boolean(table && y <= table.grid_y + 0.8);
       if (behindTable) {
-        const sprite = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
-        body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, sprite));
+        const tableContainer = table ? this.furnitureContainers.get(table.id) : undefined;
+        const tableArt = tableContainer?.getByName('art');
+        const tableTop = table && tableContainer && tableArt instanceof Phaser.GameObjects.Image
+          ? artworkSurfaceBounds(table, this.artworkGeometry(tableContainer, tableArt), 'top')
+          : undefined;
+        const scaleUsed = furnitureTarget?.scale ?? 0.43;
+        if (tableTop && body.frame.height > 0 && scaleUsed > 0) {
+          const tableBottomY = tableTop.y + tableTop.height - 2;
+          const bodyBottomY = to.y + (furnitureTarget?.bodyOffsetY ?? 14);
+          const cropTexY = Math.round(body.frame.height - (bodyBottomY - tableBottomY) / scaleUsed);
+          body.setCrop(0, 0, body.frame.width, Phaser.Math.Clamp(cropTexY, Math.round(body.frame.height * 0.45), body.frame.height));
+        } else {
+          const spriteKind = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') ? 'atlas' : 'fallback';
+          body.setCrop(0, 0, body.frame.width, diningSeatCropHeight(body.frame.height, spriteKind));
+        }
       } else {
         body.setCrop();
       }
@@ -2196,15 +2225,18 @@ export class HouseScene extends Phaser.Scene {
       Phaser.Display.Color.HexStringToColor((c.getData('cfg') as AvatarConfig).skinTone).color,
       this.actionSurfaceOffset(c, action),
     );
-    // Align real anatomical poses accurately inside furniture surfaces!
-    if (action === 'bathe' || action === 'relax') {
-      body.y += 11;
+    // Align anatomical hip / bath waterline / feet contacts directly to the measured furniture bounds
+    const poseOffsetY = c.getData('poseBodyOffsetY') as number | undefined;
+    if (poseOffsetY !== undefined && action !== 'lie') {
+      body.y += poseOffsetY - 10;
+    } else if (action === 'bathe' || action === 'relax') {
+      body.y += 9;
     } else if (action === 'shower') {
       body.y += 2;
     } else if (action === 'toilet' || action === 'pee' || action === 'poop') {
-      body.y += 10;
+      body.y += 14;
     } else if (SEATED.includes(action) && action !== 'floor') {
-      body.y += 9;
+      body.y += 14;
     }
   }
 
@@ -2238,15 +2270,16 @@ export class HouseScene extends Phaser.Scene {
     }
     if (!this.swingHands) this.swingHands = this.add.image(0, 0, 'swing_joined_hands');
     const dx = second.x - first.x, dy = second.y - first.y;
+    const poseOffset = (first.getData('poseBodyOffsetY') as number | undefined) ?? 14;
     this.swingHands.setVisible(true)
-      .setPosition((first.x + second.x) / 2, (first.y + second.y) / 2 - 7)
+      .setPosition((first.x + second.x) / 2, (first.y + second.y) / 2 + poseOffset - 18)
       .setDisplaySize(Math.hypot(dx, dy) + 8, 8)
       .setRotation(Math.atan2(dy, dx))
       .setDepth(Math.max(first.depth, second.depth) + 0.1);
   }
 
   private seatedFurniture(c: Phaser.GameObjects.Container, action: PlayerAction): FurnitureItem | undefined {
-    if (!['sit', 'watch', 'read', 'game', 'eat', 'toilet'].includes(action)) return;
+    if (!['sit', 'watch', 'read', 'game', 'eat', 'toilet', 'pee', 'poop'].includes(action)) return;
     const id = (c.getData('spot') as string | undefined)?.split(/[#@]/)[0];
     return this.furniture.find((f) => f.id === id && (SEATS.includes(f.item_type) || f.item_type === 'toilet'));
   }
@@ -2288,19 +2321,43 @@ export class HouseScene extends Phaser.Scene {
     return { x: point.x - c.x, y: point.y - c.y };
   }
 
-  private seatVisualPosition(c: Phaser.GameObjects.Container, action: PlayerAction, seat: FurnitureItem, face: Dir) {
-    const container = this.furnitureContainers.get(seat.id);
-    const art = container?.getByName('art');
-    if (!container || !(art instanceof Phaser.GameObjects.Image)) return;
-    const slot = Number((c.getData('spot') as string).split('#')[1]) || 0;
-    const count = this.spots(action === 'game' ? 'sit' : action).filter((spot) => spot.item.id === seat.id).length || 1;
-    const surface = seatSurfacePosition(seat, this.artworkGeometry(container, art), slot, count, face);
-    const cfg = c.getData('cfg') as AvatarConfig;
-    const [, , , height] = SPRITE_ATLAS[`${whoFromConfig(cfg)}_down`];
-    const hipOffset = face === 'down' && this.textures.exists('sprites')
-      ? 18 + (Math.round(height * 0.69) - height - 18) * 0.43
-      : face === 'up' ? 16 : -2;
-    return { x: surface.x, y: surface.y - hipOffset };
+  private furniturePlacement(
+    c: Phaser.GameObjects.Container,
+    action: PlayerAction,
+    x: number,
+    y: number,
+    seat?: FurnitureItem,
+    seatDir?: Dir,
+  ): { x: number; y: number; scale: number; bodyOffsetY?: number } | undefined {
+    const spotRaw = (c.getData('spot') as string | undefined) ?? '';
+    const [spotItemId, slotText] = spotRaw.split(/[#@]/);
+    const slot = Number(slotText) || 0;
+    if (action === 'lie') {
+      const bed = this.furniture.find((f) => f.id === spotItemId && f.item_type === 'bed');
+      const container = bed ? this.furnitureContainers.get(bed.id) : undefined;
+      const art = container?.getByName('art');
+      if (!bed || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
+      return bedSleepPlacement(bed, this.artworkGeometry(container, art), slot, 136, 75, 0.43);
+    }
+    if (action === 'bathe' || action === 'relax' || action === 'shower') {
+      const tub = this.furniture.find((f) => f.id === spotItemId && f.item_type === 'bathtub')
+        ?? this.furniture
+          .filter((f) => f.item_type === 'bathtub' && f.room === this.detectRoom(x, y))
+          .sort((a, b) => (a.grid_x - x) ** 2 + (a.grid_y - y) ** 2 - ((b.grid_x - x) ** 2 + (b.grid_y - y) ** 2))[0];
+      const container = tub ? this.furnitureContainers.get(tub.id) : undefined;
+      const art = container?.getByName('art');
+      if (!tub || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
+      return bathPlacementForFurniture(tub, this.artworkGeometry(container, art), action, 0.43);
+    }
+    if (seat && seatDir !== undefined) {
+      const container = this.furnitureContainers.get(seat.id);
+      const art = container?.getByName('art');
+      if (!container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
+      const spotKind = action === 'game' ? 'sit' : (action === 'pee' || action === 'poop' ? 'toilet' : action);
+      const count = this.spots(spotKind).filter((spot) => spot.item.id === seat.id).length || 1;
+      return seatPlacementForFurniture(seat, this.artworkGeometry(container, art), slot, count, seatDir, 128, 95, 0.43);
+    }
+    return undefined;
   }
 
   private diningMealTarget(c: Phaser.GameObjects.Container) {
@@ -2435,10 +2492,13 @@ export class HouseScene extends Phaser.Scene {
       const centerY = surface ? surface.y + surface.height / 2 : p.y + h * T + (spec?.offsetY ?? 0) * scale
         - (spec?.drawH ?? 72) * scale / 2;
       this.bathFx.setDepth((spec?.depth ?? 14) + 0.55);
+      const artH = art instanceof Phaser.GameObjects.Image ? art.displayHeight : (spec?.drawH ?? 72) * scale;
+      const interiorW = surface?.width ?? 80 * scale;
+      const dropH = Math.max(36, Math.min(72, artH * 0.85));
       if (action === 'shower') {
         // Wall-mounted chrome showerhead + crisp falling pixel water stream + rising steam
-        const headX = Math.round(centerX - 18);
-        const headY = Math.round(centerY - 58);
+        const headX = Math.round(centerX - Math.min(20, interiorW * 0.22));
+        const headY = Math.round(centerY - dropH);
         this.bathFx.fillStyle(0x3a322d).fillRect(headX - 10, headY - 4, 14, 6);
         this.bathFx.fillStyle(0xb8c4cc).fillRect(headX - 9, headY - 3, 12, 4);
         this.bathFx.fillStyle(0x3a322d).fillRect(headX, headY - 2, 12, 7);
@@ -2446,8 +2506,8 @@ export class HouseScene extends Phaser.Scene {
         for (let i = 0; i < 14; i++) {
           const lane = (i % 5) - 2;
           const phase = (this.time.now / 420 + i / 7) % 1;
-          const wx = Math.round(centerX + lane * 6 + phase * 3);
-          const wy = Math.round(headY + 6 + phase * 58);
+          const wx = Math.round(centerX + lane * Math.max(4, interiorW * 0.075) + phase * 3);
+          const wy = Math.round(headY + 6 + phase * dropH);
           this.bathFx.fillStyle(0xbae6fd, 0.85 * (1 - phase * 0.55));
           this.bathFx.fillRect(wx, wy, 2, 7);
         }
@@ -2455,19 +2515,29 @@ export class HouseScene extends Phaser.Scene {
         for (let i = 0; i < 3; i++) {
           const sp = (this.time.now / 1600 + i / 3) % 1;
           this.bathFx.fillStyle(0xf0f9ff, 0.4 * (1 - sp));
-          this.bathFx.fillRect(Math.round(centerX - 10 + i * 10), Math.round(centerY - 42 - sp * 18), 5, 4);
+          this.bathFx.fillRect(Math.round(centerX - 10 + i * 10), Math.round(centerY - dropH * 0.72 - sp * 18), 5, 4);
         }
       } else {
         // Cozy rising steam & floating bath bubbles around tub waterline
         for (let i = 0; i < 6; i++) {
           const phase = (this.time.now / (action === 'relax' ? 2100 : 1400) + i / 6) % 1;
-          const x = centerX + Math.sin(phase * Math.PI * 2 + i * 1.4) * Math.min(24, (surface?.width ?? 80) / 3.5);
-          const y = centerY - 6 - phase * 20;
+          const x = centerX + Math.sin(phase * Math.PI * 2 + i * 1.4) * Math.min(24, interiorW / 3.5);
+          const y = centerY - Math.max(4, (surface?.height ?? 24) * 0.25) - phase * 20;
           this.bathFx.fillStyle(0xeef9ff, 0.65 * (1 - phase));
           this.bathFx.fillRect(Math.round(x), Math.round(y), phase < 0.5 ? 4 : 3, phase < 0.5 ? 4 : 3);
         }
       }
     }
+  }
+
+  private drawBedroomEffects() {
+    const activeIds = new Set<string>([
+      ...(this.playerContainer && this.localAction === 'lie' && this.spotId ? [this.spotId.split(/[#@]/)[0]] : []),
+      ...this.remotes
+        .filter((player) => player.action === 'lie' && player.spot)
+        .map((player) => (player.spot ?? '').split(/[#@]/)[0]),
+    ]);
+    this.bedFronts.forEach((front, id) => front.setVisible(activeIds.has(id)));
   }
 
   public setCallbacks(cb: HouseSceneCallbacks) {
@@ -2744,20 +2814,60 @@ export class HouseScene extends Phaser.Scene {
     if (changed && this.isReady && !this.cinema) this.fitCamera();
   }
 
-  /** Smoothly follow the player within full house + lowered sky bounds */
+  private hudSafeMargins() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isPortrait = vw <= 900 && vh > vw;
+    if (isPortrait) {
+      return { left: 6, right: 6, top: vw <= 650 ? 50 : 54, bottom: vw <= 650 ? 142 : 148 };
+    }
+    if (vh <= 500) {
+      return { left: 6, right: 118, top: 46, bottom: 48 };
+    }
+    if (vw <= 1024) {
+      return { left: 198, right: 112, top: 56, bottom: 58 };
+    }
+    return { left: 256, right: 124, top: 60, bottom: 60 };
+  }
+
+  private emitHouseBounds() {
+    if (!this.callbacks?.onHouseBounds || this.cinema) return;
+    const cam = this.cameras.main;
+    if (!cam || cam.zoom <= 0) return;
+    const left = (HOUSE_OUTLINE.left - cam.worldView.x) * cam.zoom;
+    const top = (HOUSE_OUTLINE.top - cam.worldView.y) * cam.zoom;
+    const right = (HOUSE_OUTLINE.right - cam.worldView.x) * cam.zoom;
+    const bottom = (HOUSE_OUTLINE.bottom - cam.worldView.y) * cam.zoom;
+    const bounds = {
+      left: Math.round(left),
+      top: Math.round(top),
+      right: Math.round(right),
+      bottom: Math.round(bottom),
+      overview: this.overview,
+    };
+    const key = `${bounds.left},${bounds.top},${bounds.right},${bounds.bottom},${bounds.overview ? 1 : 0}`;
+    if (key === this.lastHouseBoundsKey) return;
+    this.lastHouseBoundsKey = key;
+    this.callbacks.onHouseBounds(bounds);
+  }
+
+  /** Smoothly follow the player within the safe HUD box inside full house + beach bounds */
   private followPlayer() {
     const c = this.playerContainer;
     if (!c || this.cinema || this.overview) return;
     const cam = this.cameras.main;
+    if (cam.panEffect.isRunning || cam.zoomEffect.isRunning) return;
+    const pad = this.hudSafeMargins();
     const minY = -20;
     const maxY = GRID_ROWS * T;
     const worldH = maxY - minY;
     const keep = (at: number, view: number, min: number, size: number) =>
       view >= size ? min + size / 2 : Phaser.Math.Clamp(at, min + view / 2, min + size - view / 2);
-    cam.panEffect.reset();
+    const shiftX = (pad.left - pad.right) / (2 * Math.max(0.1, cam.zoom));
+    const shiftY = (pad.top - pad.bottom) / (2 * Math.max(0.1, cam.zoom));
     cam.centerOn(
-      keep(c.x, cam.width / cam.zoom, 0, VIEW_W),
-      keep(c.y, cam.height / cam.zoom, minY, worldH),
+      keep(c.x - shiftX, cam.width / cam.zoom, 0, VIEW_W),
+      keep(c.y - shiftY, cam.height / cam.zoom, minY, worldH),
     );
   }
 
@@ -2950,33 +3060,36 @@ export class HouseScene extends Phaser.Scene {
       }
       const minY = -20;
       const worldH = GRID_ROWS * T - minY;
-      // The canvas itself is already bounded by top, left, and bottom HUD bars;
-      // reserve space on the right on landscape screens so rooms stay clear while beach sits behind right buttons.
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const isPortrait = vw <= 900 && vh > vw;
-      const rightPad = isPortrait ? 0 : vh <= 500 ? 112 : vw <= 1024 ? 108 : 122;
-      const safeW = Math.max(240, width - rightPad);
-      const fitAll = Math.min(safeW / VIEW_W, height / worldH) * 0.98;
+      const pad = this.hudSafeMargins();
+      const availW = Math.max(200, width - pad.left - pad.right);
+      const availH = Math.max(180, height - pad.top - pad.bottom);
+      const outlineW = HOUSE_OUTLINE.right - HOUSE_OUTLINE.left;
+      const outlineH = HOUSE_OUTLINE.bottom - HOUSE_OUTLINE.top;
+      const fitAll = Math.min(availW / outlineW, availH / outlineH) * 0.99;
       if (this.overview) {
-        const shiftX = rightPad / (2 * Math.max(0.1, fitAll));
-        cam.pan(VIEW_W / 2 + shiftX, minY + worldH / 2, 320, 'Sine.easeInOut', true);
+        const houseCenterX = (HOUSE_OUTLINE.left + HOUSE_OUTLINE.right) / 2;
+        const houseCenterY = (HOUSE_OUTLINE.top + HOUSE_OUTLINE.bottom) / 2;
+        const shiftX = (pad.left - pad.right) / (2 * Math.max(0.1, fitAll));
+        const shiftY = (pad.top - pad.bottom) / (2 * Math.max(0.1, fitAll));
+        cam.pan(houseCenterX - shiftX, houseCenterY - shiftY, 320, 'Sine.easeInOut', true);
         cam.zoomTo(fitAll, 320, 'Sine.easeInOut', true);
         return;
       }
-      // Cozy zoomed-in Stardew framing centered on the player/active room
+      // Cozy zoomed-in Stardew framing centered on the player/active room inside the safe HUD area
       const z = ROOM_ZONES[this.lastRoom];
       const focusW = this.lastRoom === 'living' ? 680 : Math.max(400, (z.maxX - z.minX + 1) * T + 96);
       const focusH = this.lastRoom === 'living' ? 430 : Math.max(300, (z.maxY - z.minY + 3) * T + 48);
-      const baseZoom = Math.min(safeW / focusW, height / focusH) * 0.96;
+      const baseZoom = Math.min(availW / focusW, availH / focusH) * 0.96;
       const targetZoom = Phaser.Math.Clamp(baseZoom * this.userZoom, fitAll, 2.75);
       const c = this.playerContainer;
       const cx = c ? c.x : (z.minX + z.maxX) * 0.5 * T;
       const cy = c ? c.y : (z.minY + z.maxY) * 0.5 * T;
       const viewW = width / targetZoom;
       const viewH = height / targetZoom;
-      const tx = viewW >= VIEW_W ? VIEW_W / 2 : Phaser.Math.Clamp(cx, viewW / 2, VIEW_W - viewW / 2);
-      const ty = viewH >= worldH ? minY + worldH / 2 : Phaser.Math.Clamp(cy, minY + viewH / 2, GRID_ROWS * T - viewH / 2);
+      const shiftX = (pad.left - pad.right) / (2 * Math.max(0.1, targetZoom));
+      const shiftY = (pad.top - pad.bottom) / (2 * Math.max(0.1, targetZoom));
+      const tx = viewW >= VIEW_W ? VIEW_W / 2 : Phaser.Math.Clamp(cx - shiftX, viewW / 2, VIEW_W - viewW / 2);
+      const ty = viewH >= worldH ? minY + worldH / 2 : Phaser.Math.Clamp(cy - shiftY, minY + viewH / 2, GRID_ROWS * T - viewH / 2);
       cam.pan(tx, ty, 300, 'Sine.easeInOut', true);
       cam.zoomTo(targetZoom, 300, 'Sine.easeInOut', true);
       return;
@@ -3197,6 +3310,8 @@ export class HouseScene extends Phaser.Scene {
     this.furnitureContainers.clear();
     this.bathFronts.forEach((front) => front.destroy());
     this.bathFronts.clear();
+    this.bedFronts.forEach((front) => front.destroy());
+    this.bedFronts.clear();
     this.furnitureBounds.clear();
     this.sofaBacks.forEach((g) => g.destroy());
     this.sofaBacks = [];
@@ -3274,6 +3389,17 @@ export class HouseScene extends Phaser.Scene {
             .setCrop(0, cropY, tex.width, tex.height - cropY)
             .setDepth(depth + 0.5).setVisible(false);
           this.bathFronts.set(item.id, front);
+        } else if (item.item_type === 'bed') {
+          const cropFrac = bedBlanketCropFraction(item, activeTexKey !== spec.key);
+          if (cropFrac !== undefined) {
+            const cropY = Math.round(tex.height * cropFrac);
+            const front = this.add.image(p.x + centerX, p.y + centerY, activeTexKey)
+              .setOrigin(0.5).setDisplaySize(dispW, dispH).setAngle(activeAngle)
+              .setFlipX(Boolean(spec.flipX) !== Boolean(item.flipX))
+              .setCrop(0, cropY, tex.width, tex.height - cropY)
+              .setDepth(depth + 0.5).setVisible(false);
+            this.bedFronts.set(item.id, front);
+          }
         }
 
         // Compute tight axis-aligned hitbox matching the rendered (possibly rotated) sprite

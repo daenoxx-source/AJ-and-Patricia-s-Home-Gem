@@ -883,38 +883,45 @@ export function renderPose(
     return;
   }
 
-  // ── 6. SLEEPING (genuine supine lying-in-bed pose, tucked peacefully under cozy blanket!) ──
+  // ── 6. SLEEPING (genuine supine lying-in-bed pose, tucked peacefully under bed's terracotta damask blanket!) ──
   if (pose === 'sleep') {
-    // Cozy mattress pillow underneath the head!
-    pxRounded(ctx, cx - 26, 20, 52, 26, '#f6efe0', '#5e4b3a', '#ffffff', '#dfd3bc');
+    // Cream pillow tucked snugly inside the headboard width matching bedroom_bed.png (#f0d4a9)
+    pxRounded(ctx, cx - 20, 23, 40, 21, '#f0d4a9', '#5e4b3a', '#fae8c8', '#d5b384');
     // Head nestled peacefully on pillow with eyes closed!
-    stampHead(ctx, srcHead, who, 'down', 0, -3);
-    drawClosedEyesOverlay(ctx, who, 'down', pal.skin, -3);
+    stampHead(ctx, srcHead, who, 'down', 0, 4);
+    drawClosedEyesOverlay(ctx, who, 'down', pal.skin, 4);
 
-    // Shoulders & upper pajama/top chest peeking out above blanket
-    const topY = who === 'woman' ? 54 : 56;
+    // Shoulders & upper pajama/top chest peeking neatly above the bed cuff
+    const topY = who === 'woman' ? 60 : 62;
     drawNeck(ctx, cx, topY - 4, pal.skin, outline);
-    drawTorso(ctx, cx, topY, 36, 26, pal);
+    drawTorso(ctx, cx, topY, 34, 24, pal);
 
-    // Relaxed hands resting softly near chest/top edge of blanket
-    drawArm(ctx, [cx - 17, topY + 6], [cx - 21, topY + 18], [cx - 12, topY + 20], pal);
-    drawArm(ctx, [cx + 17, topY + 6], [cx + 21, topY + 18], [cx + 12, topY + 20], pal);
+    // Relaxed hands resting softly near chest/top edge of blanket cuff
+    drawArm(ctx, [cx - 16, topY + 5], [cx - 20, topY + 15], [cx - 11, topY + 16], pal);
+    drawArm(ctx, [cx + 16, topY + 5], [cx + 20, topY + 15], [cx + 11, topY + 16], pal);
 
-    // Cozy folded bed blanket tucked neatly across chest/waist down to feet
-    const bTop = topY + 18;
-    const bCol = who === 'woman' ? '#d47c8e' : '#5881a3';
-    const bHi = who === 'woman' ? '#e6a0ae' : '#76a1c4';
-    const bSh = who === 'woman' ? '#a65667' : '#3a5d7a';
-    // White turned-down cuff sheet
-    pxRounded(ctx, cx - 24, bTop, 48, 12, '#f5efe2', outline, '#ffffff', '#d9ceb8');
-    // Main quilt covering torso & relaxed lying legs
-    pxRounded(ctx, cx - 24, bTop + 9, 48, 52, bCol, outline, bHi, bSh);
-    // Subtle raised knee/leg bumps under quilt
+    // Cream folded bedsheet cuff + terracotta/rust damask blanket matching bedroom_bed.png
+    const bTop = topY + 13;
+    const bCol = '#ae4d33';
+    const bHi = '#c26941';
+    const bSh = '#8d3a2c';
+    const bGold = '#d28c54';
+    // Folded cream cuff matching bedroom_bed.png (#edd1a7 / #cfa475)
+    pxRounded(ctx, cx - 22, bTop, 44, 11, '#edd1a7', outline, '#f7e2be', '#cca474');
+    ctx.fillStyle = '#cfa475';
+    ctx.fillRect(cx - 16, bTop + 4, 32, 1);
+    // Main terracotta damask quilt tucked over chest & legs
+    pxRounded(ctx, cx - 22, bTop + 9, 44, 46, bCol, outline, bHi, bSh);
+    // Subtle raised knee/leg contours + warm damask motif matching bed blanket
     ctx.fillStyle = bHi;
-    ctx.fillRect(cx - 15, bTop + 26, 10, 14);
-    ctx.fillRect(cx + 5, bTop + 26, 10, 14);
+    ctx.fillRect(cx - 14, bTop + 20, 9, 14);
+    ctx.fillRect(cx + 5, bTop + 20, 9, 14);
+    ctx.fillStyle = bGold;
+    ctx.fillRect(cx - 12, bTop + 24, 5, 4);
+    ctx.fillRect(cx + 7, bTop + 24, 5, 4);
+    ctx.fillRect(cx - 4, bTop + 36, 8, 4);
     ctx.fillStyle = bSh;
-    ctx.fillRect(cx - 2, bTop + 20, 4, 34);
+    ctx.fillRect(cx - 2, bTop + 17, 4, 34);
     return;
   }
 

@@ -224,6 +224,7 @@ export default function App() {
   const [bookBounds, setBookBounds] = useState<Rect | null>(null);
   const [bookProgress, setBookProgress] = useState<BookProgress>(() => initialProgress.bookProgress);
   const [gamesOpen, setGamesOpen] = useState(false);
+  const [houseBounds, setHouseBounds] = useState<{ left: number; top: number; right: number; bottom: number; overview: boolean } | null>(null);
   const [tableGamesSession, setTableGamesSession] = useState<TableGamesSession | null>(null);
   const [context, setContext] = useState<Context>({ near: [], room: [], busy: false, partner: false });
   const [remotePlayers, setRemotePlayers] = useState<PlayerPresenceState[]>([]);
@@ -833,6 +834,7 @@ export default function App() {
           });
         },
         onRoomChange: (room) => setCurrentRoom(room),
+        onHouseBounds: (bounds) => setHouseBounds(bounds),
       });
 
       scene.setSelfId(myPeerId);
@@ -876,6 +878,7 @@ export default function App() {
       incomingGamePending.current = false;
       setSceneReady(false);
       setCinemaOpen(false);
+      setHouseBounds(null);
       gameRef.current = null;
       sceneRef.current = null;
     };
@@ -1560,6 +1563,7 @@ export default function App() {
         questionOfTheDay={dailySchedule.QUESTIONS[todayPlan.question] ?? ''}
         roomName={offline && isSupabaseConfigured ? 'Reconnecting…' : ROOM_ZONES[currentRoom].name}
         dayLabel={`Day ${activeDay}`}
+        houseBounds={houseBounds}
         meters={dailyMeters(daily, activeDay)}
         currentMood={currentMood}
         moodOptions={[

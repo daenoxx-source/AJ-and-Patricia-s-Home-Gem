@@ -5,7 +5,7 @@ import { DEFAULT_FURNITURE } from '../src/data/defaultHouse';
 import { STORAGE_CATALOG } from '../src/data/storageSprites';
 import { eightViewIndex } from '../src/game/avatarViews';
 import { isDeckSeat, pickSpot, seatFacing, seatFacingAngle, selectionOptionsForAction, Spot, spotsFor } from '../src/game/interactions';
-import { furnitureGeometry, furnitureSurfaceInferred, seatSurfacePosition } from '../src/game/spatial';
+import { bathPlacementForFurniture, furnitureGeometry, furnitureSurfaceInferred, seatPlacementForFurniture, seatSurfacePosition } from '../src/game/spatial';
 import { FurnitureItem, PlayerAction } from '../src/types/game';
 
 const item = (id: string): FurnitureItem => {
@@ -251,4 +251,29 @@ test('storage rear sofas also use an inferred cushion', () => {
     const last = seatSurfacePosition(sofa, art, 2, 3, 'up');
     assert.ok(first.x < last.x && first.y === last.y);
   }
+});
+
+test('dimension-aware seat and bath placement scales with furniture size and tucks toward backrests', () => {
+  const sofa = item('v6_living_0_');
+  const normalArt = { x: 200, y: 100, width: 120, height: 67, angle: 0, flipX: false, directional: false };
+  const shrunkenArt = { x: 200, y: 100, width: 60, height: 34, angle: 0, flipX: false, directional: false };
+  const normalPlace = seatPlacementForFurniture(sofa, normalArt, 0, 3, 'down');
+  const shrunkenPlace = seatPlacementForFurniture({ ...sofa, scale: 0.5 }, shrunkenArt, 0, 3, 'down');
+  assert.ok(shrunkenPlace.scale < normalPlace.scale);
+  assert.ok(shrunkenPlace.bodyOffsetY < normalPlace.bodyOffsetY);
+
+  const sideSofa = { ...sofa, rotation: 90 };
+  const sideArt = { x: 200, y: 100, width: 68, height: 90, angle: 0, flipX: false, directional: true };
+  const rawRight = seatSurfacePosition(sideSofa, sideArt, 0, 2, 'right');
+  const rightSeat = seatPlacementForFurniture(sideSofa, sideArt, 0, 2, 'right');
+  const rawLeft = seatSurfacePosition({ ...sideSofa, rotation: 270 }, sideArt, 0, 2, 'left');
+  const leftSeat = seatPlacementForFurniture({ ...sideSofa, rotation: 270 }, sideArt, 0, 2, 'left');
+  assert.ok(rightSeat.x < rawRight.x && leftSeat.x > rawLeft.x);
+
+  const tub = item('v6_bathroom_0_');
+  const tubArt = { x: 300, y: 200, width: 104, height: 73, angle: 0, flipX: false, directional: false };
+  const bathePlace = bathPlacementForFurniture(tub, tubArt, 'bathe');
+  const showerPlace = bathPlacementForFurniture(tub, tubArt, 'shower');
+  assert.ok(bathePlace.bodyOffsetY > showerPlace.bodyOffsetY);
+  assert.ok(showerPlace.y > bathePlace.y);
 });

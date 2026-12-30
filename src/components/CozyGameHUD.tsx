@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Meters } from '../utils/daily';
 import { getWorldTimeState } from '../utils/worldClocks';
+
+export type HouseBounds = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  overview: boolean;
+};
 
 export type CozyTask = {
   id: string;
@@ -63,27 +71,44 @@ type CozyGameHUDProps = {
   theaterActive: boolean;
   qotdClosed?: boolean;
   musicBar?: ReactNode;
+  houseBounds?: HouseBounds | null;
 };
 
 const REACTIONS = ['😊', '❤️', '🎁'];
 
 const CSS = `
   .cozy-hud-root {
-    --cozy-left: clamp(190px, 18vw, 250px);
-    --cozy-top: 60px;
-    --cozy-bottom: 60px;
-    --map-top: var(--cozy-top);
-    --map-bottom: var(--cozy-bottom);
-    --map-left: calc(var(--cozy-left) + 8px);
-    --map-right: 8px;
-    --map-width: calc(100vw - var(--map-left) - var(--map-right));
-    --map-height: calc(100dvh - var(--map-top) - var(--map-bottom));
+    --left-rail-w: 244px;
+    --right-rail-w: 118px;
+    --top-bar-h: 54px;
+    --bottom-bar-h: 50px;
+    --safe-top: 60px;
+    --safe-bottom-y: calc(100dvh - 60px);
+    --edge-left: clamp(calc(var(--left-rail-w) + 14px), var(--house-left, calc(var(--left-rail-w) + 14px)), calc(100vw - var(--right-rail-w) - 240px));
+    --edge-right: clamp(calc(var(--edge-left) + 220px), var(--house-right, calc(100vw - var(--right-rail-w) - 10px)), calc(100vw - var(--right-rail-w) - 10px));
+    --edge-top: clamp(var(--safe-top), var(--house-top, var(--safe-top)), calc(100dvh - 280px));
+    --edge-bottom: clamp(calc(var(--edge-top) + 180px), var(--house-bottom, var(--safe-bottom-y)), var(--safe-bottom-y));
+    --rail-left-x: max(8px, calc(var(--edge-left) - var(--left-rail-w) - 6px));
+    --rail-right-x: min(calc(100vw - var(--right-rail-w) - 6px), calc(var(--edge-right) + 6px));
+    --cozy-left: var(--left-rail-w);
+    --cozy-top: var(--edge-top);
+    --cozy-bottom: calc(100dvh - var(--edge-bottom));
+    --map-top: 0px;
+    --map-bottom: 0px;
+    --map-left: 0px;
+    --map-right: 0px;
+    --map-width: 100vw;
+    --map-height: 100dvh;
     position: fixed; inset: 0; z-index: 1; overflow: hidden;
-    isolation: isolate; background: #171311; color: #fff0d5;
+    isolation: isolate; background: #1e1b18; color: #fff0d5;
     font-family: Georgia, "Trebuchet MS", sans-serif;
   }
   .cozy-topbar {
-    position: absolute; z-index: 5; top: 3px; left: 8px; right: 8px; height: 54px;
+    position: absolute; z-index: 5;
+    top: clamp(3px, calc(var(--edge-top) - var(--top-bar-h) - 4px), calc(100dvh - 180px));
+    left: max(8px, var(--rail-left-x));
+    right: max(8px, calc(100vw - var(--rail-right-x) - var(--right-rail-w)));
+    height: var(--top-bar-h);
     display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 7px;
   }
   .cozy-top-left, .cozy-top-right { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
@@ -117,13 +142,15 @@ const CSS = `
   .cozy-settings-slot { display: flex; align-items: center; }
   .cozy-top-icon,.cozy-save { height: 40px; min-width: 40px; display: grid; place-items: center; color: #f6e7cb; cursor: pointer; }
   .cozy-save { min-width: 68px; display: flex; gap: 5px; padding: 0 10px; border-color: #1f3c2c; background: #2a6a4d; box-shadow: inset 0 0 0 2px #589c79, 0 3px 0 #1b3024; font-size: 11px; font-weight: 700; }
-  .cozy-save-status { max-width: 120px; color: #d3f2df; font-size: 9px; line-height: 1.1; text-shadow: 0 1px 0 #1a0d07; }
+  .cozy-save-status { max-width: 96px; color: #d3f2df; font-size: 9px; line-height: 1.1; text-shadow: 0 1px 0 #1a0d07; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 1520px) {
+    .cozy-save-status { display: none; }
+  }
   .cozy-map-viewport {
     position: fixed; z-index: 1;
-    top: var(--cozy-top); bottom: var(--cozy-bottom);
-    left: var(--cozy-left); right: 0;
+    inset: 0;
     display: block; overflow: hidden; pointer-events: auto;
-    background: #1b222c;
+    background: #1e1b18;
   }
   .cozy-map-content {
     position: relative; width: 100%; height: 100%;
@@ -132,15 +159,17 @@ const CSS = `
   .cozy-map-content > * { width: 100%; height: 100%; }
   .cozy-map-content canvas { display: block; width: 100% !important; height: 100% !important; }
   .cozy-left-rail,.cozy-right-rail {
-    position: absolute; z-index: 3; top: calc(var(--cozy-top) + 4px); bottom: calc(var(--cozy-bottom) + 6px);
+    position: absolute; z-index: 3;
+    top: var(--edge-top);
+    bottom: calc(100dvh - var(--edge-bottom));
     display: flex; flex-direction: column; gap: 7px; min-height: 0; pointer-events: none;
   }
   .cozy-left-rail > *, .cozy-right-rail > * { pointer-events: auto; }
-  .cozy-left-rail { left: 8px; width: min(244px, calc(var(--cozy-left) - 12px)); }
+  .cozy-left-rail { left: var(--rail-left-x); width: var(--left-rail-w); }
   .cozy-right-rail {
-    top: calc(var(--cozy-top) + 8px);
-    right: 8px;
-    bottom: calc(var(--cozy-bottom) + 8px); width: 118px; align-items: center;
+    left: var(--rail-right-x);
+    right: auto;
+    width: var(--right-rail-w); align-items: center;
   }
   .cozy-hud-root > .daily-panel { z-index: 4; }
   .cozy-tasks-card,.cozy-qotd-card {
@@ -157,8 +186,8 @@ const CSS = `
     content: ""; position: absolute; right: 6px; top: 6px; width: 4px; height: 4px;
     background: #c9954c; border: 1px solid #2d160b; z-index: 2; pointer-events: none;
   }
-  .cozy-tasks-card { flex: 0 1 auto; min-height: 0; max-height: 43%; display: flex; flex-direction: column; }
-  .cozy-card-heading { min-height: 31px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; background: #6b381f; border-bottom: 2px solid #2d160b; font-size: 12.5px; font-weight: 700; text-shadow: 0 1px 0 #260f06; }
+  .cozy-tasks-card { flex: 0 1 auto; min-height: 0; max-height: 44%; display: flex; flex-direction: column; }
+  .cozy-card-heading { min-height: 31px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; background: #6b381f; border-bottom: 2px solid #2d160b; font-size: 12.5px; font-weight: 700; text-shadow: 0 1px 0 #260f06; flex-shrink: 0; }
   .cozy-card-heading button { border: 0; background: transparent; color: #f6e1bc; cursor: pointer; font-size: 16px; }
   .cozy-task-list { padding: 5px 9px 7px; overflow-y: auto; min-height: 0; }
   .cozy-task-intro { padding: 0 1px 5px; margin-bottom: 3px; border-bottom: 1px solid #a8713e88; color: #eed2a8; font-size: 10.5px; }
@@ -173,21 +202,25 @@ const CSS = `
   .cozy-task-done .cozy-task-title { text-decoration: line-through; opacity: .65; }
   .cozy-task-loss { align-self: center; border: 1px solid #a8713e; border-radius: 4px; background: #63301a; color: #f6e1bc; padding: 3px 6px; cursor: pointer; font-size: 10.5px; }
   .cozy-task-buttons { display: flex; flex-direction: column; gap: 3px; }
-  .cozy-journal-extras { padding: 4px 9px 8px; color: #ebd0a3; font-size: 10.5px; display: flex; flex-direction: column; gap: 4px; }
-  .cozy-journal-extras label { display: flex; flex-direction: column; gap: 3px; }
-  .cozy-journal-extras input[type="date"] { max-width: 100%; min-height: 26px; background: #2d160c; color: #f6e7cb; border: 1.5px solid #a86c36; border-radius: 4px; padding: 3px 8px; font-size: 11px; line-height: 1.4; color-scheme: dark; box-sizing: border-box; }
-  .cozy-journal-extras details { margin-top: 2px; }
+  .cozy-journal-extras { flex-shrink: 0; padding: 4px 9px 8px; color: #ebd0a3; font-size: 10.5px; display: flex; flex-direction: column; gap: 4px; }
+  .cozy-journal-extras label { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .cozy-journal-extras input[type="date"] {
+    width: 100%; max-width: 100%; height: 30px; min-height: 30px; flex-shrink: 0;
+    background: #2d160c; color: #f6e7cb; border: 1.5px solid #a86c36; border-radius: 4px;
+    padding: 2px 8px; font-size: 11px; line-height: normal; color-scheme: dark; box-sizing: border-box;
+  }
+  .cozy-journal-extras details { margin-top: 2px; flex-shrink: 0; }
   .cozy-journal-extras summary { cursor: pointer; color: #f0cfa4; font-weight: 600; }
   .cozy-journal-history { max-height: 96px; overflow-y: auto; overflow-wrap: anywhere; margin-top: 2px; padding-left: 2px; }
-  .cozy-qotd-card { flex: 0 1 auto; min-height: 175px; max-height: 58%; display: flex; flex-direction: column; overflow-y: auto; }
-  .cozy-qotd-title { padding: 6px 12px 5px; color: #3b1e0f; background: #e8cfa0; border-bottom: 2px solid #7d4e27; font-size: 12.5px; font-weight: 700; }
+  .cozy-qotd-card { flex: 0 1 auto; min-height: 155px; max-height: 58%; display: flex; flex-direction: column; overflow-y: auto; }
+  .cozy-qotd-title { flex-shrink: 0; padding: 6px 12px 5px; color: #3b1e0f; background: #e8cfa0; border-bottom: 2px solid #7d4e27; font-size: 12.5px; font-weight: 700; }
   .cozy-music-below-qotd { flex: 0 0 auto; }
-  .cozy-qotd-question { padding: 7px 9px 4px; color: #f5dfb8; font-size: 12.5px; line-height: 1.3; }
-  .cozy-answer-input { display: flex; gap: 4px; padding: 0 8px 6px; }
+  .cozy-qotd-question { flex-shrink: 0; padding: 7px 9px 4px; color: #f5dfb8; font-size: 12.5px; line-height: 1.3; }
+  .cozy-answer-input { flex-shrink: 0; display: flex; gap: 4px; padding: 0 8px 6px; }
   .cozy-answer-input input,.cozy-chat-input { min-width: 0; border: 1px solid #a86c36; border-radius: 4px; background: #2f170e; color: #f6e7cb; outline: none; }
   .cozy-answer-input input { width: 100%; padding: 5px 6px; font-size: 12px; }
   .cozy-answer-input button { border: 2px solid #3c1e0c; border-radius: 4px; background: #d49035; color: #2b1507; padding: 0 8px; cursor: pointer; font-weight: 700; }
-  .cozy-pinned-answers { min-height: 0; overflow-y: auto; padding: 0 8px 7px; display: flex; flex-direction: column; gap: 4px; }
+  .cozy-pinned-answers { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 4px; display: flex; flex-direction: column; gap: 4px; }
   .cozy-pinned-answer { padding: 5px 6px; border: 1px solid #9c623488; border-radius: 4px; background: #2b140b; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
   .cozy-pinned-answer strong { color: #e8be7a; }
   .cozy-pinned-answer time { display: block; margin-top: 2px; color: #be9772; font-size: 11px; }
@@ -204,9 +237,13 @@ const CSS = `
   .cozy-direction-pad button:nth-child(3) { grid-column: 2; }
   .cozy-direction-pad button:nth-child(4) { grid-column: 3; }
   .cozy-bottom-bar {
-    position: absolute; z-index: 6; left: 50%; transform: translateX(-50%);
-    top: auto; bottom: 6px;
-    width: min(980px, calc(100vw - 16px)); height: 50px;
+    --bottom-w: min(980px, calc(100vw - 16px));
+    position: absolute; z-index: 6;
+    left: clamp(calc(var(--bottom-w) / 2 + 8px), calc((var(--edge-left) + var(--edge-right)) / 2), calc(100vw - var(--bottom-w) / 2 - 8px));
+    transform: translateX(-50%);
+    top: calc(var(--edge-bottom) + 6px);
+    bottom: auto;
+    width: var(--bottom-w); height: var(--bottom-bar-h);
     display: flex; justify-content: safe center; gap: 6px; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
   }
   .cozy-utility { height: 48px; flex: 0 0 auto; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 5px; color: #f6e7cb; cursor: pointer; font-size: 13px; white-space: nowrap; }
@@ -221,42 +258,67 @@ const CSS = `
   .cozy-mood-menu { position: fixed; z-index: 100; width: 190px; max-height: 230px; overflow-y: auto; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; border: 2px solid #b96a35; border-radius: 10px; background: #3e1c12; box-shadow: 0 4px 12px #000; }
   .cozy-mood-option { padding: 6px 5px; border: 1px solid #8f4a27; border-radius: 6px; background: #63301a; color: #ffebcf; cursor: pointer; font-size: 10px; text-align: left; }
   .cozy-reaction { height: 48px; width: 48px; flex: 0 0 48px; display: grid; place-items: center; padding: 0; color: #fff0d5; cursor: pointer; font-size: 22px; }
-  .cozy-build-control-dock { position: absolute; z-index: 5; left: 8px; bottom: calc(var(--cozy-bottom) + 6px); max-width: calc(100vw - 16px); overflow-x: auto; }
+  .cozy-build-control-dock { position: absolute; z-index: 5; left: var(--rail-left-x); bottom: calc(100dvh - var(--edge-bottom) + 6px); max-width: calc(100vw - 16px); overflow-x: auto; }
   .cozy-tasks-toggle { display: none; }
   .cozy-action-button:hover,.cozy-utility:hover,.cozy-reaction:hover,.cozy-top-icon:hover { filter: brightness(1.15); }
   @media (max-width: 1150px) {
+    .cozy-topbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, auto); }
+    .cozy-top-segment { padding: 0 8px; gap: 6px; }
+    .cozy-welcome { overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
     .cozy-top-right .cozy-settings-slot { order: -3; }
     .cozy-top-right .cozy-save { order: -2; }
     .cozy-top-right .cozy-clock-segment { order: -1; }
   }
-  /* Tablet landscape (651px..1024px) */
+  /* Tablet landscape (<=1024px, height>500px) */
   @media (max-width: 1024px) and (min-height: 501px) {
-    .cozy-hud-root { --cozy-left: 190px; --cozy-top: 56px; --cozy-bottom: 58px; }
-    .cozy-topbar { gap: 5px; height: 50px; }
-    .cozy-meters { gap: 8px; padding: 0 9px; }
+    .cozy-hud-root {
+      --left-rail-w: 188px;
+      --right-rail-w: 104px;
+      --top-bar-h: 50px;
+      --bottom-bar-h: 46px;
+      --safe-top: 56px;
+      --safe-bottom-y: calc(100dvh - 56px);
+    }
+    .cozy-topbar { gap: 5px; }
+    .cozy-meters { gap: 8px; padding: 0 9px; height: 48px; }
     .cozy-meter-track { width: 54px; }
-    .cozy-right-rail { width: 106px; right: 6px; }
     .cozy-right-rail .action-hud-button { width: 88px; height: 40px; min-height: 40px; font-size: 11px; padding: 3px 6px; }
     .cozy-direction-pad { grid-template-columns: repeat(3, 30px); padding: 4px; }
     .cozy-direction-pad button { width: 30px; height: 30px; font-size: 12px; }
-    .cozy-bottom-bar { height: 48px; gap: 4px; width: calc(100vw - 12px); }
+    .cozy-bottom-bar { --bottom-w: calc(100vw - 12px); gap: 4px; }
     .cozy-utility, .cozy-mood-button, .cozy-chat-form { height: 44px; }
     .cozy-reaction { height: 44px; width: 44px; flex: 0 0 44px; font-size: 19px; }
   }
-  /* Tablet & mobile portrait: zero overlap on map; actions + D-pad dock neatly below the bottom room edge */
+  /* Tablet & mobile portrait: zero overlap on map; bars hug right above top wall & directly below bottom wall */
   @media (orientation: portrait) and (max-width: 900px) {
-    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 56px; --cozy-bottom: 150px; }
-    .cozy-topbar { gap: 4px; height: 50px; }
+    .cozy-hud-root {
+      --left-rail-w: 0px;
+      --right-rail-w: 0px;
+      --top-bar-h: 50px;
+      --bottom-bar-h: 48px;
+      --safe-top: 54px;
+      --safe-bottom-y: calc(100dvh - 148px);
+      --edge-left: clamp(6px, var(--house-left, 6px), calc(100vw - 120px));
+      --edge-right: clamp(calc(var(--edge-left) + 110px), var(--house-right, calc(100vw - 6px)), calc(100vw - 6px));
+      --edge-top: clamp(var(--safe-top), var(--house-top, var(--safe-top)), calc(100dvh - 240px));
+      --edge-bottom: clamp(calc(var(--edge-top) + 110px), var(--house-bottom, var(--safe-bottom-y)), var(--safe-bottom-y));
+      --rail-left-x: max(6px, var(--edge-left));
+      --rail-right-x: min(calc(100vw - 6px), var(--edge-right));
+    }
+    .cozy-topbar {
+      top: clamp(2px, calc(var(--edge-top) - var(--top-bar-h) - 2px), calc(100dvh - 290px));
+      left: 6px; right: 6px; gap: 4px;
+    }
     .cozy-topbar .cozy-tasks-toggle { order: -1; height: 38px; padding: 0 9px; font-size: 11px; }
     .cozy-left-rail { display: none; }
     .cozy-left-rail.cozy-mobile-open {
-      display: flex; top: var(--cozy-top); left: 8px; right: auto; bottom: var(--cozy-bottom);
-      width: min(260px, calc(100vw - 16px)); z-index: 20;
+      display: flex; top: var(--edge-top); left: 6px; right: auto; bottom: calc(100dvh - var(--edge-bottom));
+      width: min(260px, calc(100vw - 12px)); z-index: 20;
     }
     .cozy-tasks-toggle { display: flex; }
     .cozy-right-rail {
-      top: auto; bottom: 58px; left: 8px; right: 8px; width: auto;
-      height: 84px; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
+      top: calc(var(--edge-bottom) + 6px); bottom: auto; left: 6px; right: 6px; width: auto;
+      height: 82px; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
       pointer-events: auto;
     }
     .cozy-right-rail > .action-panel { flex: 1 1 0; min-width: 0; overflow-x: auto; overflow-y: hidden; }
@@ -265,16 +327,20 @@ const CSS = `
     .cozy-right-rail .action-hud-icon { font-size: 16px; }
     .cozy-direction-pad { margin-top: 0; flex: 0 0 auto; grid-template-columns: repeat(3, 28px); gap: 2px; padding: 4px; }
     .cozy-direction-pad button { width: 28px; height: 28px; font-size: 11px; }
-    .cozy-bottom-bar { top: auto; bottom: 6px; left: 8px; right: 8px; transform: none; width: auto; height: 48px; gap: 4px; justify-content: safe flex-start; }
+    .cozy-bottom-bar { top: calc(var(--edge-bottom) + 92px); bottom: auto; left: 6px; right: 6px; transform: none; width: auto; height: var(--bottom-bar-h); gap: 4px; justify-content: safe flex-start; }
     .cozy-chat-form { min-width: 160px; flex: 0 0 170px; height: 44px; }
     .cozy-utility, .cozy-mood-button { height: 44px; padding: 0 10px; font-size: 12px; }
     .cozy-reaction { height: 44px; width: 44px; flex: 0 0 44px; font-size: 19px; }
   }
-  /* Narrow phone adjustments */
-  @media (max-width: 650px) {
-    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 52px; }
+  /* Narrow phone portrait adjustments */
+  @media (orientation: portrait) and (max-width: 650px) {
+    .cozy-hud-root {
+      --top-bar-h: 46px;
+      --bottom-bar-h: 46px;
+      --safe-top: 50px;
+      --safe-bottom-y: calc(100dvh - 142px);
+    }
     .cozy-topbar, .cozy-top-left, .cozy-top-right { gap: 3px; }
-    .cozy-topbar { height: 46px; top: 2px; left: 6px; right: 6px; }
     .cozy-topbar .cozy-tasks-toggle { height: 34px; padding: 0 7px; font-size: 10px; }
     .cozy-topbar .cozy-save { min-width: 48px; height: 34px; padding: 0 6px; font-size: 10px; }
     .cozy-top-segment { height: 34px; padding: 0 7px; gap: 5px; }
@@ -283,33 +349,57 @@ const CSS = `
     .cozy-topbar > .cozy-meters { height: 42px; gap: 4px; padding: 0 5px; font-size: 8.5px; }
     .cozy-meter-label { gap: 3px; }
     .cozy-meter-track { width: 100%; min-width: 24px; height: 7px; }
-    .cozy-left-rail { display: none; }
+    .cozy-right-rail { height: 78px; }
+    .cozy-bottom-bar { top: calc(var(--edge-bottom) + 88px); }
     .cozy-left-rail.cozy-mobile-open {
-      display: flex; top: var(--cozy-top); left: 6px; right: auto; bottom: var(--cozy-bottom);
-      width: min(250px, calc(100vw - 12px)); z-index: 20;
+      width: min(250px, calc(100vw - 12px));
     }
-    .cozy-tasks-toggle { display: flex; }
   }
-  /* Phone landscape (compact height <= 500px): right buttons compact over beach edge only */
+  /* Phone landscape (compact height <= 500px): right buttons sit right beside right wall edge over beach */
   @media (max-height: 500px) {
-    .cozy-hud-root { --cozy-left: 0px; --cozy-top: 46px; --cozy-bottom: 48px; }
-    .cozy-topbar { height: 42px; top: 2px; left: 6px; right: 6px; gap: 4px; }
+    .cozy-hud-root {
+      --left-rail-w: 0px;
+      --right-rail-w: 112px;
+      --top-bar-h: 42px;
+      --bottom-bar-h: 40px;
+      --safe-top: 46px;
+      --safe-bottom-y: calc(100dvh - 48px);
+      --edge-left: clamp(6px, var(--house-left, 6px), calc(100vw - var(--right-rail-w) - 180px));
+      --edge-right: clamp(calc(var(--edge-left) + 170px), var(--house-right, calc(100vw - var(--right-rail-w) - 8px)), calc(100vw - var(--right-rail-w) - 8px));
+      --edge-top: clamp(var(--safe-top), var(--house-top, var(--safe-top)), calc(100dvh - 140px));
+      --edge-bottom: clamp(calc(var(--edge-top) + 100px), var(--house-bottom, var(--safe-bottom-y)), var(--safe-bottom-y));
+      --rail-left-x: 6px;
+      --rail-right-x: min(calc(100vw - var(--right-rail-w) - 4px), calc(var(--edge-right) + 6px));
+    }
+    .cozy-topbar {
+      top: clamp(2px, calc(var(--edge-top) - var(--top-bar-h) - 2px), calc(100dvh - 140px));
+      left: 6px; right: max(6px, calc(100vw - var(--rail-right-x) - var(--right-rail-w))); gap: 4px;
+    }
     .cozy-top-segment { height: 34px; padding: 0 7px; }
     .cozy-meters { height: 40px; gap: 6px; padding: 0 8px; }
     .cozy-meter-track { width: 40px; height: 7px; }
     .cozy-left-rail { display: none; }
     .cozy-left-rail.cozy-mobile-open {
-      display: flex; top: var(--cozy-top); left: 6px; right: auto; bottom: var(--cozy-bottom);
+      display: flex; top: var(--edge-top); left: 6px; right: auto; bottom: calc(100dvh - var(--edge-bottom));
       width: min(240px, calc(100vw - 12px)); z-index: 20;
     }
     .cozy-tasks-toggle { display: flex; height: 34px; padding: 0 8px; font-size: 10px; order: -1; }
-    .cozy-right-rail { top: calc(var(--cozy-top) + 4px); bottom: calc(var(--cozy-bottom) + 4px); right: 4px; width: 112px; }
-    .cozy-right-rail .action-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+    .cozy-right-rail {
+      top: var(--edge-top); bottom: calc(100dvh - var(--edge-bottom));
+      left: var(--rail-right-x); right: auto; width: var(--right-rail-w);
+      height: auto; flex-direction: column;
+    }
+    .cozy-right-rail > .action-panel { overflow-x: hidden; overflow-y: auto; }
+    .cozy-right-rail .action-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; width: 100%; }
     .cozy-right-rail .action-hud-button { width: 100%; height: 36px; min-height: 36px; padding: 2px; flex-direction: column; gap: 0; font-size: 9px; }
     .cozy-right-rail .action-hud-icon { font-size: 13px; }
     .cozy-direction-pad { grid-template-columns: repeat(3, 28px); gap: 2px; padding: 3px; }
     .cozy-direction-pad button { width: 28px; height: 28px; font-size: 11px; }
-    .cozy-bottom-bar { top: auto; bottom: 4px; left: 6px; right: 6px; transform: none; width: auto; height: 40px; gap: 4px; justify-content: safe flex-start; }
+    .cozy-bottom-bar {
+      --bottom-w: calc(100vw - 12px);
+      top: calc(var(--edge-bottom) + 4px); bottom: auto;
+      left: 6px; right: 6px; transform: none; width: auto; height: var(--bottom-bar-h); gap: 4px; justify-content: safe flex-start;
+    }
     .cozy-utility, .cozy-mood-button, .cozy-chat-form { height: 38px; font-size: 11px; }
     .cozy-reaction { height: 38px; width: 38px; flex: 0 0 38px; font-size: 17px; }
   }
@@ -320,7 +410,7 @@ export function CozyGameHUD({
   currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskLoss, onMoodChange, onReaction,
   onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
-  callActive, arrangeActive, storageOpen, theaterActive, qotdClosed, musicBar,
+  callActive, arrangeActive, storageOpen, theaterActive, qotdClosed, musicBar, houseBounds,
 }: CozyGameHUDProps) {
   const [answer, setAnswer] = useState('');
   const [chat, setChat] = useState('');
@@ -338,6 +428,16 @@ export function CozyGameHUD({
     return order.map((category) => ({ category, items: tasks.filter((task) => task.category === category) }))
       .filter((group) => group.items.length > 0);
   }, [tasks]);
+  const boundsStyle = useMemo(() => (
+    houseBounds
+      ? ({
+          '--house-left': `${houseBounds.left}px`,
+          '--house-top': `${houseBounds.top}px`,
+          '--house-right': `${houseBounds.right}px`,
+          '--house-bottom': `${houseBounds.bottom}px`,
+        } as CSSProperties)
+      : undefined
+  ), [houseBounds]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(getWorldTimeState()), 1000);
@@ -421,7 +521,7 @@ export function CozyGameHUD({
   ];
 
   return (
-    <div ref={rootRef} className="cozy-hud-root">
+    <div ref={rootRef} className="cozy-hud-root" style={boundsStyle}>
       <style>{CSS}</style>
       <header className="cozy-topbar">
         <div className="cozy-top-left">
