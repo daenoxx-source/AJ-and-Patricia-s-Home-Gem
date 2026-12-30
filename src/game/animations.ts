@@ -157,21 +157,17 @@ export function animate(
     }
     case 'open_fridge':
     case 'close_fridge': {
-      hand(dirX * 8 + 11, -23);
+      rise(0xe0f2fe, 2, dirX * 10, -16, 2, 10, 12);
       break;
     }
     case 'read': {
-      // Real open book & holding arms rendered in poseRenderer (seated & standing)!
       if (t % 2400 < 220 && !away) rise(0xfff8e7, 1, dirX * 6, -18, 2, 6, 8);
       break;
     }
-    case 'watch': {
-      // Occasional excited hop while watching the screen
-      if (t % 6500 < 900) body.y = 10 - step(120) * 2 * scaleY;
-      if (!away) {
-        px(0xc0392b, 5, -6, 10, 9);
-        rise(0xfff3c4, 2, 10, -8, 3, 8, 8);
-      }
+    case 'watch':
+    case 'pick_movie': {
+      if (t % 6500 < 900) body.y = 10 - step(120) * 1.5 * scaleY;
+      if (!away) rise(0xfff3c4, 2, 8, -10, 2, 8, 8);
       break;
     }
     case 'warm': {
@@ -179,20 +175,11 @@ export function animate(
       const ox = dirX * 10;
       const oy = away ? -18 : -10;
       px(0xffa23a, ox - 12, oy - 8, 24, 16, a);
-      hand(-10 + ox * 0.4, oy + 2 - step(380) * 2);
-      hand(6 + ox * 0.4, oy + 2 - step(380) * 2);
+      rise(0xffc966, 2, ox, oy - 4, 2, 14, 12);
       break;
     }
     case 'log': {
-      const s = t % 2400;
-      const ox = dirX * 12;
-      if (s < 1400) {
-        const y = -4 - (s / 1400) * 10;
-        px(0x7a4a2a, ox - 10, y, 20, 6);
-        px(0xd9a56a, ox + 6, y + 1, 3, 4);
-      } else {
-        rise(0xffb52e, 6, ox, -18, 3, 18, 18);
-      }
+      rise(0xffb52e, 5, dirX * 10, -16, 3, 18, 16);
       break;
     }
     case 'bathe': {
@@ -207,9 +194,10 @@ export function animate(
       }
       break;
     }
-    case 'shower': {
-      // Real standing-in-shower pose + overhead water stream rendered by poseRenderer & drawBathroomEffects
+    case 'shower':
+    case 'condition_hair': {
       body.y = 10 + Math.sin(t / 450) * scaleY * 0.6;
+      if (kind === 'condition_hair') rise(0xe0f2fe, 3, 0, -28, 2, 14, 12);
       break;
     }
     case 'relax': {
@@ -227,9 +215,7 @@ export function animate(
       break;
     }
     case 'flush': {
-      const p = (t % 1500) / 1500;
       rise(0x8cc7d8, 5, dirX * 6, -12, 3, 12, 16);
-      if (p < 0.35) hand(dirX * 7 + 6, -8);
       break;
     }
     case 'wash':
@@ -270,21 +256,21 @@ export function animate(
       break;
     }
     case 'mirror': {
-      const adjust = step(1800);
-      hand(dirX * 4 + 8, adjust ? -39 : -33);
-      body.setAngle(Math.sin(t / 700) * 1.5);
-      if (t % 3200 < 400) rise(0xffe7a3, 2, dirX * 4, -36, 2, 8, 7);
+      body.setAngle(Math.sin(t / 700) * 1.2);
+      if (t % 2800 < 500) rise(0xffe7a3, 2, dirX * 4, -36, 2, 10, 8);
+      break;
+    }
+    case 'face_mask': {
+      rise(0xbbf7d0, 3, dirX * 4, -22, 2, 14, 12);
       break;
     }
     case 'sweep': {
-      // Real broom & two-hand grip rendered by poseRenderer; emit soft dust puffs!
       const ox = target?.x ?? dirX * 6;
       const oy = target?.y ?? 10;
       rise(0xcbb89a, 3, ox, oy, 2, 24, 8);
       break;
     }
     case 'water': {
-      // Real watering can & arm rendered by poseRenderer; emit crisp arcing water drops!
       const to = left ? -1 : 1;
       for (let i = 0; i < 3; i++) {
         if (target) {
@@ -298,46 +284,37 @@ export function animate(
       break;
     }
     case 'popcorn': {
-      px(0xc0392b, dirX * 6 - 5, -7, 10, 9);
-      px(0xfff3c4, dirX * 6 - 6, -10, 12, 4);
-      hand(dirX * 6 + 4, step(450) ? -18 : -6);
+      rise(0xfff3c4, 3, dirX * 6, -14, 2, 12, 12);
       break;
     }
     case 'write': {
-      const ox = target?.x ?? dirX * 10;
-      const oy = target?.y ?? -2;
-      px(0xf4ead2, ox - 8, oy - 4, 16, 8);
-      hand(ox + Math.sin(t / 90) * 4, oy - 3);
+      if (t % 1800 < 400) rise(0xfff8e7, 2, dirX * 8, -12, 2, 10, 8);
       break;
     }
     case 'admire': {
-      rise(0xffd84a, 3, dirX * 6, -30, 3, 24, 16);
+      rise(0xffd84a, 3, dirX * 6, -30, 2, 22, 16);
       break;
     }
     case 'time': {
-      px(0xf4ead2, -6, -50, 12, 12);
-      px(0x2a1810, -1, -48, 2, 5);
-      px(0x2a1810, 0, -44, 4, 2);
+      if (t % 2000 < 400) rise(0xfff8e7, 1, dirX * 6, -24, 2, 6, 8);
       break;
     }
     case 'play': {
-      const x = Math.sin(t / 200) * 12;
-      px(0x8a5530, x / 2 + dirX * 6, -8, 2, 10);
-      px(0xf0618f, x + dirX * 6, 1 + step(200) * 2, 5, 5);
+      const x = Math.sin(t / 200) * 10;
+      px(0xf0618f, x + dirX * 8, -10 + step(220) * 2, 3, 3, 0.85);
+      rise(0xfbcfe8, 2, dirX * 6, -14, 2, 12, 12);
       break;
     }
     case 'dress': {
-      rise(0xffffff, 7, 0, 2, 3, 28, 36);
-      body.x = (step(280) ? 1 : -1) * scaleX;
+      rise(0xffffff, 5, 0, 2, 2, 26, 32);
+      body.x = (step(320) ? 0.8 : -0.8) * scaleX;
       break;
     }
     case 'game': {
-      // Real controller & bent holding arms rendered by poseRenderer
-      body.y = 10 - (step(220) ? scaleY * 0.5 : 0);
+      body.y = 10 - (step(220) ? scaleY * 0.45 : 0);
       break;
     }
     case 'sip': {
-      // Real cup-to-mouth arm & glass rendered by poseRenderer; emit cool sparkle mist on sip!
       if (t >= 1900 && t < 4850) {
         const sipCycle = (t - 1900) % 1475;
         const lift = Math.max(0, Math.sin((sipCycle / 1475) * Math.PI));
@@ -348,8 +325,56 @@ export function animate(
     case 'tidy': {
       const ox = target?.x ?? dirX * 10;
       const oy = target?.y ?? -9;
-      px(0x3f6b8a, ox - 6 + step(380) * 8, oy - 3, 8, 6);
-      hand(ox - 4 + step(380) * 8, oy + 1);
+      rise(0xffe7a3, 2, ox, oy, 2, 16, 12);
+      break;
+    }
+    case 'brew': {
+      rise(0xf5f5f4, 3, dirX * 10, -18, 3, 12, 18);
+      break;
+    }
+    case 'bake':
+    case 'prep_lunch': {
+      rise(0xfef3c7, 3, dirX * 10, -14, 3, 14, 16);
+      body.y = 10 - (step(260) ? scaleY * 0.5 : 0);
+      break;
+    }
+    case 'make_bed':
+    case 'change_pillowcases': {
+      rise(0xfff8e7, 3, dirX * 8, -10, 2, 18, 12);
+      body.y = 10 + Math.sin(t / 300) * scaleY * 0.5;
+      break;
+    }
+    case 'sketch': {
+      if (t % 1600 < 500) rise(0xfde68a, 2, dirX * 8, -18, 2, 12, 10);
+      break;
+    }
+    case 'stretch': {
+      body.y = 10 - Math.abs(Math.sin(t / 550)) * scaleY * 2;
+      rise(0x99f6e4, 2, 0, -24, 2, 18, 12);
+      break;
+    }
+    case 'breathe': {
+      const pulse = 0.2 + 0.18 * Math.sin(t / 1200);
+      px(0xbae6fd, -16, -24, 32, 24, pulse * 0.35);
+      rise(0xe0f2fe, 2, 0, -18, 2, 20, 16);
+      break;
+    }
+    case 'fresh_air': {
+      rise(0xdcfce7, 2, 0, -16, 2, 24, 14);
+      break;
+    }
+    case 'clean_litter': {
+      rise(0xfde68a, 2, dirX * 8, -4, 2, 14, 10);
+      break;
+    }
+    case 'brush_lucy': {
+      hearts(2);
+      break;
+    }
+    case 'compliment':
+    case 'gift': {
+      hearts(3);
+      rise(0xfde68a, 2, dirX * 8, -22, 2, 16, 14);
       break;
     }
     case 'laundry': {

@@ -44,9 +44,21 @@ export function mergeDaily(a?: DailyState, b?: DailyState): DailyState {
   if (!a || !b) return a ?? b ?? createDaily();
   const newer = b.startAt > a.startAt || (b.startAt === a.startAt && b.start < a.start) ? b : a;
   const done = { ...a.done };
+  const isQotdKey = (k: string) => /^\d+\|qotd\|(aj|pat)$/.test(k);
+  const nonEmpty = (e?: Entry) => Boolean(e?.v && e.v.trim().length > 0);
   for (const [key, entry] of Object.entries(b.done)) {
     const mine = done[key];
-    if (!mine || entry.at > mine.at) done[key] = entry;
+    if (isQotdKey(key)) {
+      if (nonEmpty(mine) && nonEmpty(entry)) {
+        if (entry.at < mine.at) done[key] = entry;
+      } else if (nonEmpty(entry)) {
+        done[key] = entry;
+      } else if (!mine || entry.at > mine.at) {
+        done[key] = entry;
+      }
+    } else if (!mine || entry.at > mine.at) {
+      done[key] = entry;
+    }
   }
   return { start: newer.start, startAt: newer.startAt, done };
 }
@@ -54,14 +66,16 @@ export function mergeDaily(a?: DailyState, b?: DailyState): DailyState {
 export const valueOf = (s: DailyState, day: number, slot: Slot, who: Who) =>
   s.done[`${day}|${slot}|${who}`]?.v ?? null;
 
+export const hasQotdAnswer = (s: DailyState, day: number, who: Who) => {
+  const v = valueOf(s, day, 'qotd', who);
+  return v !== null && v.trim().length > 0;
+};
+
 export const isQotdComplete = (s: DailyState, day: number) =>
-  PEOPLE.every((who) => {
-    const v = valueOf(s, day, 'qotd', who);
-    return v !== null && v.trim().length > 0;
-  });
+  PEOPLE.every((who) => hasQotdAnswer(s, day, who));
 
 export const mark = (s: DailyState, day: number, slot: Slot, who: Who, v: string | null): DailyState => {
-  if (slot === 'qotd' && isQotdComplete(s, day)) return s;
+  if (slot === 'qotd' && (isQotdComplete(s, day) || hasQotdAnswer(s, day, who))) return s;
   return {
     ...s,
     done: { ...s.done, [`${day}|${slot}|${who}`]: { v, at: Date.now() } },

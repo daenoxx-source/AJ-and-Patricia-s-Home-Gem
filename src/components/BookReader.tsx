@@ -70,6 +70,7 @@ interface BookReaderProps {
   bounds: Rect | null;
   progress: BookProgress;
   onChangeProgress: (next: BookProgress) => void;
+  onChapterComplete?: (chapterIndex: number) => void;
   onClose: () => void;
 }
 
@@ -78,6 +79,7 @@ export const BookReader: React.FC<BookReaderProps> = ({
   bounds,
   progress,
   onChangeProgress,
+  onChapterComplete,
   onClose,
 }) => {
   const [book, setBook] = useState<BookData | null>(null);
@@ -152,7 +154,10 @@ export const BookReader: React.FC<BookReaderProps> = ({
     if (safePageIndex < pages.length - 1) {
       updateProgress(safeChapterIndex, safePageIndex + 1);
     } else if (safeChapterIndex < book.chapters.length - 1) {
+      onChapterComplete?.(safeChapterIndex);
       updateProgress(safeChapterIndex + 1, 0);
+    } else {
+      onChapterComplete?.(safeChapterIndex);
     }
   };
 

@@ -27,11 +27,13 @@ export const SIZES: Partial<Record<FurnitureItem['item_type'], [number, number]>
   door: [2, 1], fridge: [1, 2], dining_table: [3, 2], cinema_screen: [7, 3], theater_seat: [2, 2],
   bookshelf_classics: [2, 2], fireplace: [3, 2], desk: [2, 1], bed: [3, 3], wardrobe: [1, 2],
   reading_chair: [2, 2], island: [2, 1], bathtub: [3, 2],
+  popcorn_stand: [1, 2], coffee_maker: [2, 1], litter_box: [1, 1], yoga_mat: [2, 1], easel: [1, 1], herbs: [2, 1],
 };
 
 export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_theater_0_', room: 'theater', item_type: 'cinema_screen', grid_x: 2, grid_y: 1, rotation: 0, w: 7, h: 3 },
   { id: 'v6_theater_2_back', room: 'theater', item_type: 'sofa', grid_x: 2, grid_y: 7, rotation: 0, w: 4, h: 1 },
+  { id: 'v6_theater_3_popcorn', room: 'theater', item_type: 'popcorn_stand', spriteKey: 'storage_popcorn_stand', label: 'Popcorn Machine', grid_x: 7, grid_y: 6, rotation: 0, w: 1, h: 2 },
   { id: 'v6_library_0_', room: 'library', item_type: 'bookshelf_classics', grid_x: 11, grid_y: 3, rotation: 0, w: 2, h: 1 },
   { id: 'v6_library_1_', room: 'library', item_type: 'fireplace', grid_x: 14, grid_y: 3, rotation: 0, w: 3, h: 1 },
   { id: 'v6_library_2_', room: 'library', item_type: 'bookshelf_classics', grid_x: 17, grid_y: 3, rotation: 0, w: 2, h: 1 },
@@ -56,6 +58,7 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_bathroom_2_', room: 'bathroom', item_type: 'basin', grid_x: 33, grid_y: 5, rotation: 0, w: 1, h: 1 },
   { id: 'v6_bathroom_4_mat', room: 'bathroom', item_type: 'rug', grid_x: 28, grid_y: 5, rotation: 0, w: 3, h: 1, label: 'Bath Mat' },
   { id: 'v6_bathroom_5_hamper', room: 'bathroom', item_type: 'basket', grid_x: 31, grid_y: 9, rotation: 0, w: 1, h: 1, label: 'Hamper' },
+  { id: 'v6_bathroom_6_litter', room: 'bathroom', item_type: 'litter_box', spriteKey: 'storage_litter_box', label: "Lucy's Litter Box", grid_x: 28, grid_y: 8, rotation: 0, w: 1, h: 1 },
   { id: 'v6_kitchen_0_', room: 'kitchen', item_type: 'stove', grid_x: 1, grid_y: 13, rotation: 0, w: 2, h: 1 },
   { id: 'v6_kitchen_2_', room: 'kitchen', item_type: 'fridge', grid_x: 6, grid_y: 12, rotation: 0, w: 1, h: 2 },
   { id: 'v6_kitchen_3_', room: 'kitchen', item_type: 'sink', grid_x: 7, grid_y: 13, rotation: 0, w: 3, h: 1 },
@@ -66,6 +69,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_kitchen_10_', room: 'kitchen', item_type: 'rug', grid_x: 2, grid_y: 16, rotation: 0, w: 5, h: 5 },
   { id: 'v6_kitchen_11_corner', room: 'kitchen', item_type: 'counter', grid_x: 8, grid_y: 16, rotation: 0, w: 2, h: 1, label: 'Corner Counter' },
   { id: 'v6_kitchen_12_mat', room: 'kitchen', item_type: 'rug', grid_x: 2, grid_y: 21, rotation: 0, w: 3, h: 1, label: 'Kitchen Mat' },
+  { id: 'v6_kitchen_13_coffee', room: 'kitchen', item_type: 'coffee_maker', spriteKey: 'storage_coffee_maker', label: 'Coffee & Tea Station', grid_x: 3, grid_y: 13, rotation: 0, w: 2, h: 1 },
+  { id: 'v6_kitchen_14_herbs', room: 'kitchen', item_type: 'herbs', spriteKey: 'storage_herbs', label: 'Herb Pot', grid_x: 7, grid_y: 19, rotation: 0, w: 2, h: 1 },
   { id: 'v6_living_0_', room: 'living', item_type: 'sofa', grid_x: 15, grid_y: 14, rotation: 0, w: 4, h: 1 },
   { id: 'v6_living_4_', room: 'living', item_type: 'reading_chair', grid_x: 12, grid_y: 17, rotation: 0, w: 2, h: 2 },
   { id: 'v6_living_6_', room: 'living', item_type: 'coffee_table', grid_x: 16, grid_y: 18, rotation: 0, w: 3, h: 1 },
@@ -79,6 +84,8 @@ export const DEFAULT_FURNITURE: FurnitureItem[] = [
   { id: 'v6_living_20_record_player', room: 'living', item_type: 'console', spriteKey: 'storage_record_player', label: 'Classic Music Player', grid_x: 21, grid_y: 14, rotation: 0, w: 2, h: 1 },
   { id: 'v6_living_21_bowls', room: 'living', item_type: 'bowls', spriteKey: 'storage_bowls', label: "Lucy's Food & Water", grid_x: 24, grid_y: 19, rotation: 0, w: 1, h: 1 },
   { id: 'v6_living_22_telescope', room: 'living', item_type: 'telescope', spriteKey: 'storage_telescope', label: 'Balcony Telescope', grid_x: 32, grid_y: 16, rotation: 0, w: 1, h: 1 },
+  { id: 'v6_living_23_yoga', room: 'living', item_type: 'yoga_mat', spriteKey: 'storage_yoga_mat', label: 'Yoga Mat', grid_x: 19, grid_y: 19, rotation: 0, w: 2, h: 1 },
+  { id: 'v6_living_24_easel', room: 'living', item_type: 'easel', spriteKey: 'storage_easel', label: 'Sketch Easel', grid_x: 24, grid_y: 15, rotation: 0, w: 1, h: 1 },
 ];
 
 /** Runtime guard — throws in dev if two items share a cell */

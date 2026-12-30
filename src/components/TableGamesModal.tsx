@@ -21,6 +21,7 @@ interface TableGamesModalProps {
   playerId: string;
   session: TableGamesSession;
   onSessionChange: (session: TableGamesSession) => void;
+  onGameComplete?: (game: GameTab, outcome: 'win' | 'loss' | 'draw', together: boolean) => void;
   onClose: () => void;
 }
 
@@ -829,8 +830,92 @@ export const TableGamesModal: React.FC<TableGamesModalProps> = ({
   playerId,
   session,
   onSessionChange,
+  onGameComplete,
   onClose,
 }) => {
+  const lastReportedRef = useRef<string>('');
+  const onGameCompleteRef = useRef(onGameComplete);
+  onGameCompleteRef.current = onGameComplete;
+
+  useEffect(() => {
+    if (!open) return;
+    const tab = session.tab;
+    const together = session.participants.length >= 2;
+    const seats = roundSeats(session.participants, session.games[tab]?.round ?? 0);
+    const mySeat = seats.findIndex((p) => p.id === playerId);
+    let round = 0;
+    let outcome: 'win' | 'loss' | 'draw' | null = null;
+
+    if (tab === 'ttt') {
+      const g = session.games.ttt;
+      round = g.round;
+      const r = calcTttWinner(g.board);
+      if (r) {
+        const winSeat = r.winner === 'X' ? 0 : 1;
+        outcome = g.vsBot ? (winSeat === 0 ? 'win' : 'loss') : mySeat === winSeat ? 'win' : 'loss';
+      } else if (g.board.every(Boolean)) {
+        outcome = 'draw';
+      }
+    } else if (tab === 'checkers') {
+      const g = session.games.checkers;
+      round = g.round;
+      let r = 0;
+      let b = 0;
+      g.board.forEach((row) => row.forEach((p) => { if (p?.c === 'r') r++; if (p?.c === 'b') b++; }));
+      const canMove = g.board.some((row, ri) => row.some((piece, ci) =>
+        piece?.c === g.turn && checkersMoves(g.board, ri, ci).length > 0));
+      const winColor = r === 0 ? 'b' : b === 0 ? 'r' : !canMove ? (g.turn === 'r' ? 'b' : 'r') : null;
+      if (winColor) {
+        const winSeat = winColor === 'r' ? 0 : 1;
+        outcome = mySeat === winSeat ? 'win' : 'loss';
+      }
+    } else if (tab === 'snakes') {
+      const g = session.games.snakes;
+      round = g.round;
+      const winSeat = g.pos[0] === 100 ? 0 : g.pos[1] === 100 ? 1 : null;
+      if (winSeat !== null) {
+        outcome = g.vsBot ? (winSeat === 0 ? 'win' : 'loss') : mySeat === winSeat ? 'win' : 'loss';
+      }
+    } else if (tab === 'chess') {
+      const g = session.games.chess;
+      round = g.round;
+      const canMove = g.board.some((row, ri) => row.some((piece, ci) =>
+        piece?.c === g.turn && chessMoves(g.board, ri, ci).length > 0));
+      if (g.winner) {
+        const iWon = g.winner !== 'Lucy Bot' && (g.winner === playerName || g.winner === seats[mySeat]?.name);
+        outcome = iWon ? 'win' : 'loss';
+      } else if (!canMove) {
+        outcome = 'draw';
+      }
+    } else if (tab === 'memory') {
+      const g = session.games.memory;
+      round = g.round;
+      if (g.deck.length > 0 && g.deck.every((c) => c.matched)) {
+        if (!together) outcome = 'win';
+        else if (g.scores[0] === g.scores[1]) outcome = 'draw';
+        else outcome = (g.scores[0] > g.scores[1] ? 0 : 1) === mySeat ? 'win' : 'loss';
+      }
+    } else if (tab === 'connect') {
+      const g = session.games.connect ?? EMPTY_CONNECT;
+      round = g.round;
+      const winSeat = connectWinner(g.board);
+      if (winSeat !== null) outcome = mySeat === winSeat ? 'win' : 'loss';
+      else if (g.board[0].every((cell) => cell !== null)) outcome = 'draw';
+    } else if (tab === 'nim') {
+      const g = session.games.nim ?? EMPTY_NIM;
+      round = g.round;
+      if (g.winner !== null) outcome = mySeat === g.winner ? 'win' : 'loss';
+    }
+
+    if (outcome) {
+      const key = `${tab}:${round}:${outcome}:${together ? '2p' : '1p'}`;
+      if (lastReportedRef.current !== key) {
+        lastReportedRef.current = key;
+        onGameCompleteRef.current?.(tab, outcome, together);
+      }
+    }
+  }, [open, session, playerId, playerName]);
+
   if (!open) return null;
   const [firstSeat, secondSeat] = roundSeats(session.participants, session.games[session.tab]?.round ?? 0);
   const waitingPlayers = session.participants.filter((player) => player.id !== firstSeat.id && player.id !== secondSeat.id);

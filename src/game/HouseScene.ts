@@ -26,6 +26,7 @@ import { drawFireplaceEffect } from './furnitureEffects';
 import { drawDiningMeal, drawKitchenEffect, fridgeOpenAmount, FRIDGE_DURATION, SIP_FRIDGE_DURATION } from './kitchenEffects';
 import { buildCroppedHouseCanvas, ExteriorBeachLayer } from './exteriorBeach';
 import {
+  AVATAR_BASE_SCALE, AVATAR_FALLBACK_SCALE, SEATED_HIP_TEX_Y, SEATED_POSE_HEIGHT,
   artworkSurfaceBounds, artworkSurfaceClosestPoint, artworkSurfacePoint, artworkSurfaceRise,
   bathPlacementForFurniture, bedAnchors, bedBlanketCropFraction, bedSleepPlacement,
   diningSeatDepth, furnitureSurfaceBottom, furnitureSurfaceInferred, seatPlacementForFurniture, seatSurfacePosition,
@@ -40,11 +41,14 @@ export type SnapMode = 'free' | 'fine' | 'grid';
 
 /** actions that end by themselves, in ms */
 const DURATION: Partial<Record<PlayerAction, number>> = {
-  hug: 5000, kiss: 4000, hold: 6500, duet: 7600, cuddle: 7500,
-  pet: 3500, dance: 5200,
+  hug: 5000, kiss: 4000, hold: 6500, duet: 7600, cuddle: 7500, compliment: 4200, gift: 4500,
+  pet: 3500, brush_lucy: 4800, clean_litter: 5500, dance: 5200,
   play: 6000,
-  toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, toothbrush: 6500,
-  mirror: 4000, bathe: 12000, shower: 12000, relax: 9000, laundry: 6500,
+  toilet: 9000, flush: 2200, wash: 5000, wash_face: 5500, face_mask: 6500, toothbrush: 6500,
+  mirror: 4000, bathe: 12000, shower: 12000, condition_hair: 8000, relax: 9000, laundry: 6500,
+  make_bed: 5000, change_pillowcases: 5200, brew: 4800, bake: 7000, prep_lunch: 6200,
+  popcorn: 4200, sketch: 6000, stretch: 6500, breathe: 6500, fresh_air: 5500, pick_movie: 4200,
+  admire: 3800, time: 3000, tidy: 4800, water: 4500, log: 4500, sweep: 5200, dress: 3800,
   open_fridge: FRIDGE_DURATION,
   close_fridge: 900,
   sip: SIP_FRIDGE_DURATION,
@@ -112,6 +116,10 @@ export interface HouseSceneCallbacks {
   onOpenBookshelf?: (open: boolean, bounds: { left: number; top: number; width: number; height: number } | null) => void;
   onTelescope?: (open: boolean, origin?: { x: number; y: number }) => void;
   onHouseBounds?: (bounds: { left: number; top: number; right: number; bottom: number; overview: boolean }) => void;
+  onActionCompleted?: (
+    action: PlayerAction,
+    details: { itemType?: string; room?: RoomId; withPartner?: boolean; withLucy?: boolean; deck?: boolean },
+  ) => void;
 }
 
 const T = 32;
@@ -233,6 +241,7 @@ export class HouseScene extends Phaser.Scene {
   private selfId = '';
   private actionSince = 0;
   private actionRevision = 0;
+  private verifiedActionAt = -1;
   private partnerJoined = false;
   private spotCache = new Map<PlayerAction, Spot[]>();
   private lucyLeader = true;
@@ -308,7 +317,7 @@ export class HouseScene extends Phaser.Scene {
     g.clear();
     const body = c.list[0] as Phaser.GameObjects.Image;
     const isAtlasTexture = body.texture.key === 'sprites' || body.texture.key.startsWith('av2_') || body.texture.key.startsWith('outfit2_');
-    const baseScale = (c.getData('poseScale') as number | undefined) ?? (isAtlasTexture ? 0.43 : 0.5);
+    const baseScale = (c.getData('poseScale') as number | undefined) ?? (isAtlasTexture ? AVATAR_BASE_SCALE : AVATAR_FALLBACK_SCALE);
     body.setScale(baseScale, gait === 'sneak' ? baseScale * 0.84 : baseScale);
     if (gait === 'tired') g.fillStyle(0x8cc7d8).fillRect(10, -32 + (Math.floor(this.time.now / 100) % 8), 3, 5);
     if (carry && c.getData('dir') !== 'up') {
@@ -1342,15 +1351,48 @@ export class HouseScene extends Phaser.Scene {
     this.report();
   }
 
+  private emitActionVerified(kind: PlayerAction) {
+    if (kind === 'idle' || kind === 'walk' || kind === 'close_fridge') return;
+    if (this.verifiedActionAt === this.actionSince) return;
+    this.verifiedActionAt = this.actionSince;
+    const itemId = this.spotId.split(/[#@]/)[0];
+    const item = this.furniture.find((f) => f.id === itemId);
+    const px = this.localPos.x;
+    const py = this.localPos.y;
+    const deck = px >= 28 && px <= 32 && py >= 14 && py <= 20;
+    const room = this.detectRoom(px, py);
+    const partner = this.partner();
+    const withPartner = Boolean(
+      partner &&
+      this.detectRoom(partner.grid_x, partner.grid_y) === room &&
+      Math.hypot(partner.grid_x - px, partner.grid_y - py) <= 4.5,
+    );
+    const withLucy = Math.hypot(this.lucyPos.x - px, this.lucyPos.y - py) <= 4.5;
+    this.callbacks?.onActionCompleted?.(kind, {
+      itemType: item?.item_type,
+      room,
+      withPartner,
+      withLucy,
+      deck,
+    });
+  }
+
   private updateInteraction() {
     const kind = this.localAction;
     const age = this.time.now - this.actionSince;
     if (!this.standPos) return;
+    if (kind !== 'idle' && kind !== 'walk') {
+      const targetMs = DURATION[kind] ? Math.min(DURATION[kind]!, 2200) : 2500;
+      if (age >= targetMs) {
+        this.emitActionVerified(kind);
+      }
+    }
     if (kind === 'open_fridge' && age >= FRIDGE_DURATION - 900) {
       this.closeFridge();
       return;
     }
     if (kind === 'toilet' && age > DURATION.toilet!) {
+      this.emitActionVerified('toilet');
       const toilet = this.furniture.find((f) => f.id === this.spotId.split(/[#@]/)[0]);
       if (!toilet) return this.stand();
       this.localPos = this.standPos;
@@ -1361,7 +1403,10 @@ export class HouseScene extends Phaser.Scene {
       this.report();
       return;
     }
-    if (DURATION[kind] && age > DURATION[kind]!) return this.stand();
+    if (DURATION[kind] && age > DURATION[kind]!) {
+      this.emitActionVerified(kind);
+      return this.stand();
+    }
     if (COUPLE.includes(kind)) {
       const p = this.partner();
       if (!p) return this.stand();
@@ -1862,7 +1907,7 @@ export class HouseScene extends Phaser.Scene {
       pose,
       animFrame,
     );
-    const targetScale = (body.parentContainer?.getData('poseScale') as number | undefined) ?? 0.43;
+    const targetScale = (body.parentContainer?.getData('poseScale') as number | undefined) ?? AVATAR_BASE_SCALE;
     if (outfitKey) {
       body.setTexture(outfitKey).setFlipX(false).setScale(targetScale);
       body.setData('outfitWho', who);
@@ -1879,7 +1924,7 @@ export class HouseScene extends Phaser.Scene {
       const asleep = action === 'lie';
       const side = dir === 'left' || dir === 'right';
       const view = asleep ? 'sleep' : seated ? (dir === 'up' ? 'sitback' : side ? 'sitside' : 'sit') : dir === 'up' ? 'back' : side ? 'side' : 'front';
-      body.setTexture(sprite(this, cfg, step, view)).setFlipX(dir === 'left').setScale(0.5);
+      body.setTexture(sprite(this, cfg, step, view)).setFlipX(dir === 'left').setScale(AVATAR_FALLBACK_SCALE);
       return false;
     }
     if (isDefaultLook(cfg)) {
@@ -2025,7 +2070,7 @@ export class HouseScene extends Phaser.Scene {
     // Move name tag above head while seated/eating/sleeping so it never covers tables or beds
     const nameLabel = c.list.find((obj) => obj instanceof Phaser.GameObjects.Text) as Phaser.GameObjects.Text | undefined;
     if (nameLabel) {
-      nameLabel.setY(seat ? -72 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -58 : 14);
+      nameLabel.setY(seat ? -92 : posed && [...SEATED, 'lie', 'eat'].includes(action) ? -76 : 14);
     }
     const body = c.list[0] as Phaser.GameObjects.Image;
     const step = action === 'walk' ? Math.floor(this.time.now / this.walkFrameDuration(c)) % 4 : 0;
@@ -2062,7 +2107,7 @@ export class HouseScene extends Phaser.Scene {
         const tableTop = table && tableContainer && tableArt instanceof Phaser.GameObjects.Image
           ? artworkSurfaceBounds(table, this.artworkGeometry(tableContainer, tableArt), 'top')
           : undefined;
-        const scaleUsed = furnitureTarget?.scale ?? 0.43;
+        const scaleUsed = furnitureTarget?.scale ?? AVATAR_BASE_SCALE;
         if (tableTop && body.frame.height > 0 && scaleUsed > 0) {
           const tableBottomY = tableTop.y + tableTop.height - 2;
           const bodyBottomY = to.y + (furnitureTarget?.bodyOffsetY ?? 14);
@@ -2337,9 +2382,9 @@ export class HouseScene extends Phaser.Scene {
       const container = bed ? this.furnitureContainers.get(bed.id) : undefined;
       const art = container?.getByName('art');
       if (!bed || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
-      return bedSleepPlacement(bed, this.artworkGeometry(container, art), slot, 136, 75, 0.43);
+      return bedSleepPlacement(bed, this.artworkGeometry(container, art), slot, 136, 75, AVATAR_BASE_SCALE);
     }
-    if (action === 'bathe' || action === 'relax' || action === 'shower') {
+    if (action === 'bathe' || action === 'relax' || action === 'shower' || action === 'condition_hair') {
       const tub = this.furniture.find((f) => f.id === spotItemId && f.item_type === 'bathtub')
         ?? this.furniture
           .filter((f) => f.item_type === 'bathtub' && f.room === this.detectRoom(x, y))
@@ -2347,7 +2392,7 @@ export class HouseScene extends Phaser.Scene {
       const container = tub ? this.furnitureContainers.get(tub.id) : undefined;
       const art = container?.getByName('art');
       if (!tub || !container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
-      return bathPlacementForFurniture(tub, this.artworkGeometry(container, art), action, 0.43);
+      return bathPlacementForFurniture(tub, this.artworkGeometry(container, art), action === 'condition_hair' ? 'shower' : action, AVATAR_BASE_SCALE);
     }
     if (seat && seatDir !== undefined) {
       const container = this.furnitureContainers.get(seat.id);
@@ -2355,7 +2400,7 @@ export class HouseScene extends Phaser.Scene {
       if (!container || !(art instanceof Phaser.GameObjects.Image)) return undefined;
       const spotKind = action === 'game' ? 'sit' : (action === 'pee' || action === 'poop' ? 'toilet' : action);
       const count = this.spots(spotKind).filter((spot) => spot.item.id === seat.id).length || 1;
-      return seatPlacementForFurniture(seat, this.artworkGeometry(container, art), slot, count, seatDir, 128, 95, 0.43);
+      return seatPlacementForFurniture(seat, this.artworkGeometry(container, art), slot, count, seatDir, SEATED_POSE_HEIGHT, SEATED_HIP_TEX_Y, AVATAR_BASE_SCALE);
     }
     return undefined;
   }
@@ -3916,7 +3961,7 @@ export class HouseScene extends Phaser.Scene {
 
   private buildAvatarContainer(cfg: AvatarConfig, isRemote: boolean): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
-    const body = this.add.image(0, 10, sprite(this, cfg)).setOrigin(0.5, 1).setScale(0.5);
+    const body = this.add.image(0, 10, sprite(this, cfg)).setOrigin(0.5, 1).setScale(AVATAR_FALLBACK_SCALE);
     c.add(body);
     c.setData('cfg', cfg);
 

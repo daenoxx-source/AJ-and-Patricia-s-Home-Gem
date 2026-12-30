@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import type { CozyAnswer, CozyTask } from './components/CozyGameHUD';
-import { createDaily, DailyState, dailyMeters, dayNumber, isQotdComplete, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+import { createDaily, DailyState, dailyMeters, dayNumber, hasQotdAnswer, isQotdComplete, lastThursday, mark, mergeDaily, meters, NAMES, PEOPLE, planFor, Slot, todayKey, valueOf } from './utils/daily';
+import { matchTasksForEvent, type TaskEvent } from './utils/taskVerification';
 import {
   AvatarConfig,
   BookProgress,
@@ -186,6 +187,9 @@ export default function App() {
     };
   }, [inHouse]);
   const markTaskRef = useRef<(day: number, slot: Slot, value: string | null) => void>(() => undefined);
+  const verifyTaskRef = useRef<(event: TaskEvent) => void>(() => undefined);
+  const calendarDateRef = useRef(calendarDate);
+  calendarDateRef.current = calendarDate;
   const [reward, setReward] = useState<Reward | null>(null);
 
   const [petState, setPetState] = useState<PetState>(() => initialProgress.petState);
@@ -749,7 +753,10 @@ export default function App() {
         },
         onBuildSelect: (item) => setSelectedBuildItem(item),
         onWardrobe: () => setShowWardrobe(true),
-        onTelescope: (open, origin) => setTelescopeOrigin(open ? origin ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : null),
+        onTelescope: (open, origin) => {
+          setTelescopeOrigin(open ? origin ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 } : null);
+          if (open) verifyTaskRef.current({ type: 'action', action: 'stargaze', deck: true });
+        },
         onReady: () => {
           if (cancelled) return;
           sceneReadyRef.current = true;
@@ -801,6 +808,7 @@ export default function App() {
             event: 'pet',
             payload: { pet: updated },
           });
+          verifyTaskRef.current({ type: 'lucy_pet' });
         },
         onMovePlayer: (gx, gy, action, face, spot, destination, interactionPhase, emotion) => {
           selfRef.current = {
@@ -832,6 +840,10 @@ export default function App() {
             event: 'furniture',
             payload: { item: updatedItem },
           });
+          verifyTaskRef.current({ type: 'furniture_move', itemType: updatedItem.item_type });
+        },
+        onActionCompleted: (action, details) => {
+          verifyTaskRef.current({ type: 'action', action, ...details });
         },
         onRoomChange: (room) => setCurrentRoom(room),
         onHouseBounds: (bounds) => setHouseBounds(bounds),
@@ -1352,7 +1364,10 @@ export default function App() {
     else if (kind === 'close_fridge') scene.closeFridge();
     else if (kind === 'pet') scene.petLucy();
     else if (kind === 'call_lucy') scene.callLucy();
-    else if (kind === 'play_lucy') scene.playLucy();
+    else if (kind === 'play_lucy') {
+      scene.playLucy();
+      verifyTaskRef.current({ type: 'lucy_play' });
+    }
     else if (kind === 'pick' || kind === 'put') scene.carryItem();
     else if (kind === 'map') scene.toggleMap();
     else if (kind === 'cupboard') {
@@ -1362,7 +1377,10 @@ export default function App() {
     else if (kind === 'feed') {
       const problem = scene.feedLucy();
       if (problem) scene.setBubble(problem);
-      else setStats((s) => ({ ...s, timesFed: s.timesFed + 1 }));
+      else {
+        setStats((s) => ({ ...s, timesFed: s.timesFed + 1 }));
+        verifyTaskRef.current({ type: 'lucy_feed' });
+      }
     } else if (kind === 'listen') {
       setSpotifyOpen(true);
       setSpotifyMinimized(false);
@@ -1399,7 +1417,12 @@ export default function App() {
     void channelRef.current?.send({ type: 'broadcast', event: 'daily', payload: { daily: next } });
   };
   markTaskRef.current = (day, slot, value) => {
-    if (slot === 'qotd' && (!qotdPerson || isQotdComplete(dailyRef.current, day))) return;
+    if (
+      slot === 'qotd' &&
+      (!qotdPerson || isQotdComplete(dailyRef.current, day) || hasQotdAnswer(dailyRef.current, day, qotdPerson))
+    ) {
+      return;
+    }
     const before = meters(dailyRef.current);
     const next = mark(dailyRef.current, day, slot, slot === 'qotd' ? qotdPerson! : who, value);
     shareDaily(next);
@@ -1412,6 +1435,22 @@ export default function App() {
       setReward({ id: Date.now(), gains });
     }
   };
+  verifyTaskRef.current = (event) => {
+    const currentDaily = dailyRef.current;
+    const currentDay = dayNumber(currentDaily.start, calendarDateRef.current);
+    const currentPlan = planFor(currentDay);
+    const currentWho = whoFromConfig(latestRef.current.avatar);
+    const candidates = [
+      { slot: 'solo' as const, taskId: currentPlan.solo, done: valueOf(currentDaily, currentDay, 'solo', currentWho) !== null },
+      { slot: 'c1' as const, taskId: currentPlan.c1, done: valueOf(currentDaily, currentDay, 'c1', currentWho) !== null },
+      { slot: 'c2' as const, taskId: currentPlan.c2, done: valueOf(currentDaily, currentDay, 'c2', currentWho) !== null },
+      { slot: 'lucy' as const, taskId: currentPlan.lucy, done: valueOf(currentDaily, currentDay, 'lucy', currentWho) !== null },
+    ];
+    const matches = matchTasksForEvent(candidates, event);
+    for (const match of matches) {
+      markTaskRef.current(currentDay, match.slot, match.value);
+    }
+  };
 
   const sendChat = (text: string) => {
     sceneRef.current?.setBubble(text);
@@ -1420,6 +1459,9 @@ export default function App() {
       event: 'chat',
       payload: { peerId: myPeerId, name: avatar.name, text },
     });
+    if (rosterRef.current.length > 0) {
+      verifyTaskRef.current({ type: 'couple_chat' });
+    }
   };
 
   const sendReaction = (emoji: string) => {
@@ -1665,9 +1707,10 @@ export default function App() {
         }}
         onOpenCall={() => window.dispatchEvent(new Event('cozy-call'))}
         onOpenTheater={() => setShowTheater((open) => !open)}
+        onWeatherCheck={() => verifyTaskRef.current({ type: 'weather_check' })}
         onMove={(dx, dy, active) => sceneRef.current?.setPad(active ? dx : 0, active ? dy : 0)}
         onAnswerSubmit={(answer) => markTaskRef.current(activeDay, 'qotd', answer)}
-        qotdClosed={!qotdPerson || isQotdComplete(daily, activeDay)}
+        qotdClosed={!qotdPerson || isQotdComplete(daily, activeDay) || hasQotdAnswer(daily, activeDay, qotdPerson)}
         showCall={canUseGamesAndCalls}
         showTheater={canUseGamesAndCalls}
         saveStatus={progressStatus}
@@ -1683,7 +1726,10 @@ export default function App() {
           who={whoFromConfig(avatar) === 'aj' ? 'man' : 'woman'}
           outfit={avatar.wardrobe}
           avatar={avatar}
-          onChange={(wardrobe) => setAvatar((a) => ({ ...a, wardrobe }))}
+          onChange={(wardrobe) => {
+            setAvatar((a) => ({ ...a, wardrobe }));
+            verifyTaskRef.current({ type: 'outfit_change' });
+          }}
           onClose={() => setShowWardrobe(false)}
         />
       )}
@@ -2018,6 +2064,9 @@ export default function App() {
             bounds={bookBounds}
             progress={bookProgress}
             onChangeProgress={setBookProgress}
+            onChapterComplete={(chapterIndex) =>
+              verifyTaskRef.current({ type: 'book_chapter', chapterIndex, together: rosterRef.current.length > 0 })
+            }
             onClose={() => setBookOpen(false)}
           />
         </Suspense>
@@ -2031,6 +2080,9 @@ export default function App() {
             playerId={myPeerId}
             session={tableGamesSession}
             onSessionChange={updateTableGamesSession}
+            onGameComplete={(game, outcome, together) =>
+              verifyTaskRef.current({ type: 'game', game, outcome, together })
+            }
             onClose={() => {
               gamesOpenRef.current = false;
               setGamesOpen(false);
@@ -2053,6 +2105,7 @@ export default function App() {
                 event: 'spotify',
                 payload: { url: nextUrl, open: true },
               });
+              verifyTaskRef.current({ type: 'music_change' });
             }}
             onMinimize={setSpotifyMinimized}
             onClose={() => {

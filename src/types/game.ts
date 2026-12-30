@@ -4,7 +4,8 @@ export type RoomId = 'living' | 'kitchen' | 'bedroom' | 'library' | 'theater' | 
 
 export type PlayerAction = 'idle' | 'walk' | 'sit' | 'wave' | 'dance' | 'lie' | 'cook' | 'hug' | 'cuddle' | 'kiss'
   | 'eat' | 'read' | 'wash' | 'wash_dishes' | 'wash_face' | 'toothbrush' | 'mirror' | 'bathe' | 'relax' | 'shower' | 'toilet' | 'flush' | 'pee' | 'poop' | 'laundry' | 'water' | 'feed' | 'watch' | 'warm' | 'log' | 'sweep' | 'pet' | 'floor'
-  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'open_fridge' | 'close_fridge' | 'tidy' | 'hold' | 'duet' | 'listen' | 'stargaze';
+  | 'popcorn' | 'write' | 'admire' | 'time' | 'play' | 'dress' | 'game' | 'sip' | 'open_fridge' | 'close_fridge' | 'tidy' | 'hold' | 'duet' | 'listen' | 'stargaze'
+  | 'make_bed' | 'change_pillowcases' | 'brew' | 'bake' | 'prep_lunch' | 'face_mask' | 'condition_hair' | 'pick_movie' | 'fresh_air' | 'sketch' | 'stretch' | 'breathe' | 'brush_lucy' | 'clean_litter' | 'compliment' | 'gift';
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
@@ -42,7 +43,8 @@ export type FurnitureType =
   | 'lamp'
   | 'ottoman' | 'basket' | 'bench' | 'stool' | 'tall_plant' | 'island' | 'rack' | 'herbs' | 'bathtub' | 'basin' | 'toilet'
   | 'tv' | 'side_table' | 'painting' | 'clock' | 'sconce' | 'cat_tree' | 'cat_bed' | 'bowls'
-  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace' | 'telescope';
+  | 'door' | 'console' | 'shoe_rack' | 'coat_rack' | 'sink' | 'counter' | 'shelf' | 'fireplace' | 'telescope'
+  | 'litter_box' | 'coffee_maker' | 'yoga_mat' | 'easel';
 
 export interface AvatarWardrobe {
   top: string;

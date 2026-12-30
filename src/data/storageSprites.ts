@@ -78,6 +78,11 @@ export const STORAGE_CATALOG: StorageSpriteEntry[] = [
   { id: 'storage_toilet', name: 'toilet', label: 'Toilet', src: 'furniture/storage/toilet.png', item_type: 'toilet', w: 1, h: 1, drawW: 30, drawH: 58 },
   { id: 'storage_walnut_console', name: 'walnut_console', label: 'Walnut Console', src: 'furniture/storage/walnut_console.png', item_type: 'console', w: 2, h: 1, drawW: 59, drawH: 78 },
   { id: 'storage_wardrobe', name: 'wardrobe', label: 'Wardrobe', src: 'furniture/storage/wardrobe.png', item_type: 'wardrobe', w: 1, h: 2, drawW: 56, drawH: 78 },
+  { id: 'storage_coffee_maker', name: 'coffee_maker', label: 'Coffee & Tea Station', src: 'furniture/storage/coffee_maker.png', item_type: 'coffee_maker', w: 2, h: 1, drawW: 62, drawH: 74 },
+  { id: 'storage_easel', name: 'easel', label: 'Sketch Easel', src: 'furniture/storage/easel.png', item_type: 'easel', w: 1, h: 1, drawW: 48, drawH: 82 },
+  { id: 'storage_litter_box', name: 'litter_box', label: 'Litter Box', src: 'furniture/storage/litter_box.png', item_type: 'litter_box', w: 1, h: 1, drawW: 48, drawH: 48 },
+  { id: 'storage_popcorn_stand', name: 'popcorn_stand', label: 'Popcorn Machine', src: 'furniture/storage/popcorn_stand.png', item_type: 'popcorn_stand', w: 1, h: 2, drawW: 52, drawH: 86 },
+  { id: 'storage_yoga_mat', name: 'yoga_mat', label: 'Yoga Mat', src: 'furniture/storage/yoga_mat.png', item_type: 'yoga_mat', w: 2, h: 1, drawW: 84, drawH: 36 },
   { id: 'storage_yarn', name: 'yarn', label: 'Yarn', src: 'furniture/storage/yarn.png', item_type: 'basket', w: 1, h: 1, drawW: 58, drawH: 45 },
 ];
 
@@ -92,7 +97,7 @@ export const STORAGE_FURNITURE_SPRITES: Record<string, CustomSpriteSpec> = Objec
       drawW: entry.drawW,
       drawH: entry.drawH,
       mode: entry.item_type === 'rug' ? 'stretch' : 'fit',
-      depth: entry.item_type === 'rug' ? 3 : undefined,
+      depth: entry.item_type === 'rug' ? 3 : entry.item_type === 'yoga_mat' ? 4 : undefined,
     },
   ])
 );

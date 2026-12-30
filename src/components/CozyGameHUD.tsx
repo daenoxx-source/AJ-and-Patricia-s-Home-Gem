@@ -59,6 +59,7 @@ type CozyGameHUDProps = {
   onOpenArrange: () => void;
   onOpenCall: () => void;
   onOpenTheater: () => void;
+  onWeatherCheck?: () => void;
   onMove: (dx: number, dy: number, active: boolean) => void;
   onAnswerSubmit: (answer: string) => void;
   showCall: boolean;
@@ -408,7 +409,7 @@ const CSS = `
 export function CozyGameHUD({
   map, tasks, answers, questionOfTheDay, roomName, dayLabel, meters,
   currentMood, moodOptions, settingsControl, actions, nearbyActions, onTaskToggle, onTaskLoss, onMoodChange, onReaction,
-  onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater,
+  onChatSend, onSave, onOpenStorage, onOpenArrange, onOpenCall, onOpenTheater, onWeatherCheck,
   onMove, onAnswerSubmit, showCall, showTheater, saveStatus, buildControls, presence, journalExtras, callLabel,
   callActive, arrangeActive, storageOpen, theaterActive, qotdClosed, musicBar, houseBounds,
 }: CozyGameHUDProps) {
@@ -561,7 +562,15 @@ export function CozyGameHUD({
               <small>SYD {clock.sydneyTime} · DGT {clock.dumagueteTime}</small>
             </span>
           </button>
-          <span className="cozy-wood cozy-top-icon cozy-weather" title={`${clock.weatherLabel} in Dumaguete`}>{clock.weatherIcon}</span>
+          <button
+            type="button"
+            onClick={onWeatherCheck}
+            className="cozy-wood cozy-top-icon cozy-weather cursor-pointer"
+            title={`${clock.weatherLabel} in Dumaguete — click to check the weather`}
+            aria-label={`Check weather: ${clock.weatherLabel} in Dumaguete`}
+          >
+            {clock.weatherIcon}
+          </button>
           <div className="cozy-settings-slot">{settingsControl}</div>
           <button className="cozy-wood cozy-save" type="button" onClick={onSave}>▣ Save</button>
           {saveStatus && <span className="cozy-save-status" role="status">{saveStatus}</span>}
@@ -601,10 +610,14 @@ export function CozyGameHUD({
         <section className="cozy-qotd-card">
           <div className="cozy-qotd-title">📌 Question of the day</div>
           <div className="cozy-qotd-question">{questionOfTheDay}</div>
-          {!isQotdClosed && <form className="cozy-answer-input" onSubmit={submitAnswer}>
+          {!isQotdClosed ? <form className="cozy-answer-input" onSubmit={submitAnswer}>
             <input value={answer} maxLength={500} onChange={(event) => setAnswer(event.target.value)} placeholder="Write your answer..." aria-label="Your answer to the question of the day" />
             <button type="submit" aria-label="Save answer">↗</button>
-          </form>}
+          </form> : answers.length > 0 && (
+            <p className="text-[10px] italic text-[#735135] px-1">
+              {answers.length >= 2 ? 'Both answers saved for today.' : 'Your answer is locked in for today.'}
+            </p>
+          )}
           <div className="cozy-pinned-answers">{answers.map((item) =>
             <article className="cozy-pinned-answer" key={item.id}>
               <strong>{item.author}:</strong> {item.answer}<time>{item.createdAt}</time>

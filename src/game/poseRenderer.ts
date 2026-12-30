@@ -43,7 +43,25 @@ export type PoseKind =
   | 'warm'
   | 'log'
   | 'tidy'
-  | 'write';
+  | 'write'
+  | 'open_fridge'
+  | 'flush'
+  | 'popcorn'
+  | 'admire'
+  | 'time'
+  | 'play'
+  | 'dress'
+  | 'listen'
+  | 'stargaze'
+  | 'make_bed'
+  | 'brew'
+  | 'sketch'
+  | 'stretch'
+  | 'breathe'
+  | 'face_mask'
+  | 'clean_litter'
+  | 'compliment'
+  | 'gift';
 
 export interface PosePalette {
   skin: RGB;
@@ -61,10 +79,12 @@ export interface PosePalette {
 export function actionToPose(action: PlayerAction, isSeatedSpot: boolean): PoseKind {
   switch (action) {
     case 'sit':
+    case 'fresh_air':
       return 'sit';
     case 'floor':
       return 'sit_floor';
     case 'watch':
+    case 'pick_movie':
       return 'watch_sit';
     case 'read':
       return isSeatedSpot ? 'read_sit' : 'read_stand';
@@ -76,34 +96,54 @@ export function actionToPose(action: PlayerAction, isSeatedSpot: boolean): PoseK
     case 'pee':
     case 'poop':
       return 'toilet';
+    case 'flush':
+      return 'flush';
     case 'bathe':
       return 'bathe';
     case 'relax':
       return 'relax';
     case 'shower':
+    case 'condition_hair':
       return 'shower';
     case 'lie':
       return 'sleep';
+    case 'make_bed':
+    case 'change_pillowcases':
+      return 'make_bed';
     case 'pet':
+    case 'brush_lucy':
       return 'crouch_pet';
     case 'feed':
       return 'crouch_feed';
+    case 'clean_litter':
+      return 'clean_litter';
     case 'wave':
       return 'wave';
     case 'dance':
     case 'duet':
       return 'dance';
     case 'cook':
+    case 'bake':
+    case 'prep_lunch':
       return 'cook';
+    case 'brew':
+      return 'brew';
+    case 'open_fridge':
+    case 'close_fridge':
+      return 'open_fridge';
     case 'wash':
     case 'wash_dishes':
       return 'wash';
     case 'wash_face':
       return 'wash_face';
+    case 'face_mask':
+      return 'face_mask';
     case 'toothbrush':
       return 'toothbrush';
     case 'sip':
       return 'sip';
+    case 'popcorn':
+      return 'popcorn';
     case 'sweep':
       return 'sweep';
     case 'water':
@@ -112,6 +152,24 @@ export function actionToPose(action: PlayerAction, isSeatedSpot: boolean): PoseK
       return 'laundry';
     case 'mirror':
       return 'mirror';
+    case 'admire':
+      return 'admire';
+    case 'time':
+      return 'time';
+    case 'play':
+      return 'play';
+    case 'dress':
+      return 'dress';
+    case 'listen':
+      return 'listen';
+    case 'stargaze':
+      return 'stargaze';
+    case 'sketch':
+      return 'sketch';
+    case 'stretch':
+      return 'stretch';
+    case 'breathe':
+      return 'breathe';
     case 'hug':
       return 'hug';
     case 'kiss':
@@ -120,6 +178,10 @@ export function actionToPose(action: PlayerAction, isSeatedSpot: boolean): PoseK
       return 'cuddle';
     case 'hold':
       return 'hold';
+    case 'compliment':
+      return 'compliment';
+    case 'gift':
+      return 'gift';
     case 'warm':
       return 'warm';
     case 'log':
@@ -140,12 +202,14 @@ export function isFullBodyPose(pose: PoseKind): boolean {
 export function poseCanvasHeight(pose: PoseKind): number {
   switch (pose) {
     case 'sit':
-    case 'sit_floor':
     case 'toilet':
     case 'read_sit':
     case 'eat_sit':
     case 'game_sit':
     case 'watch_sit':
+      return 140;
+    case 'sit_floor':
+    case 'breathe':
       return 128;
     case 'bathe':
     case 'relax':
@@ -154,6 +218,7 @@ export function poseCanvasHeight(pose: PoseKind): number {
       return 136;
     case 'crouch_pet':
     case 'crouch_feed':
+    case 'clean_litter':
       return 134;
     default:
       return 151;
@@ -161,29 +226,7 @@ export function poseCanvasHeight(pose: PoseKind): number {
 }
 
 export function poseAnimFrames(pose: PoseKind): number {
-  switch (pose) {
-    case 'bathe':
-    case 'shower':
-    case 'wave':
-    case 'dance':
-    case 'cook':
-    case 'wash':
-    case 'wash_face':
-    case 'toothbrush':
-    case 'sip':
-    case 'sweep':
-    case 'crouch_pet':
-    case 'crouch_feed':
-    case 'eat_sit':
-    case 'laundry':
-    case 'warm':
-    case 'log':
-    case 'tidy':
-    case 'write':
-      return 2;
-    default:
-      return 1;
-  }
+  return pose === 'stand' ? 1 : 2;
 }
 
 const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
@@ -567,162 +610,161 @@ export function renderPose(
   const isSide = dir === 'left' || dir === 'right';
   const sd = dir === 'left' ? -1 : 1;
 
-  // ── 1. SEATED POSES (chairs, sofas, benches, dining, reading, eating, gaming, watching) ──
+  // ── 1. SEATED POSES (upright natural torso, bent knees, shoes planted flush at y=140!) ──
   if (pose === 'sit' || pose === 'read_sit' || pose === 'eat_sit' || pose === 'game_sit' || pose === 'watch_sit') {
-    const hipY = 82; // seated hips squarely anchored
-    const topY = who === 'woman' ? 54 : 56;
-    const torsoH = 30;
+    const breath = pose === 'sit' || pose === 'watch_sit' ? (f === 1 ? -1 : 0) : 0;
+    const hipY = 90; // anchored firmly on seat cushion, with legs dropping to y=140 ground
+    const topY = (who === 'woman' ? 54 : 56) + breath;
+    const torsoH = 36;
+    const shoeY = 129; // +11px height = 140 (EXACT canvas bottom / floor contact!)
     const botFill = shade(pal.bottom, 1);
     const botHi = shade(pal.bottom, 1.18);
     const botSh = shade(pal.bottom, 0.72);
     const skinCol = shade(pal.skin, 1);
 
     if (isSide) {
-      // TRUE L-shaped side-profile sitting pose!
-      // Lower shin (drops straight down from bent knee)
+      // TRUE upright L-shaped side-profile sitting pose with grounded feet
       const kneeX = cx + sd * 21;
-      const shinX = kneeX - sd * 4;
+      const shinX = kneeX - sd * 3;
       const shoeX = shinX + sd * 1;
       const shoeW = 16;
 
       // Back leg slightly shaded behind
       if (!pal.isSkirt) {
-        pxBox(ctx, shinX - 5 + sd * 2, hipY + 11, 10, 26, shade(pal.bottom, 0.76), outline);
-        drawShoe(ctx, shoeX - (sd < 0 ? 11 : 3), 114, shoeW, 9, pal.shoes, outline);
+        pxBox(ctx, shinX - 5 + sd * 2, hipY + 10, 10, 32, shade(pal.bottom, 0.76), outline);
+        drawShoe(ctx, shoeX - (sd < 0 ? 11 : 3), shoeY - 1, shoeW, 11, pal.shoes, outline);
       }
 
-      // Seated torso (upright with natural slight lean)
+      // Seated torso (upright full proportion, no crouching)
       const bodyCx = cx - sd * 3;
       drawNeck(ctx, bodyCx, topY - 4, pal.skin, outline);
-      drawTorso(ctx, bodyCx, topY, 26, torsoH, pal);
+      drawTorso(ctx, bodyCx, topY, 27, torsoH, pal);
 
-      // Horizontal thigh extending STRAIGHT forward from hip to knee
+      // Horizontal thigh extending cleanly from hip to bent knee
       if (pal.isSkirt) {
         pxRounded(ctx, Math.min(bodyCx - sd * 6, kneeX + sd * 6), hipY - 2, 34, 17, botFill, outline, botHi, botSh);
-        // Bare lower legs & shins
-        pxBox(ctx, shinX - 4, hipY + 12, 9, 25, skinCol, outline);
+        pxBox(ctx, shinX - 4, hipY + 12, 9, 30, skinCol, outline);
       } else if (pal.isShorts) {
         pxRounded(ctx, Math.min(bodyCx - sd * 6, kneeX + sd * 3), hipY - 1, 28, 14, botFill, outline, botHi, botSh);
         pxBox(ctx, kneeX - 6, hipY + 2, 11, 13, skinCol, outline);
-        pxBox(ctx, shinX - 5, hipY + 12, 10, 25, skinCol, outline);
+        pxBox(ctx, shinX - 5, hipY + 12, 10, 30, skinCol, outline);
       } else {
         pxRounded(ctx, Math.min(bodyCx - sd * 8, kneeX + sd * 6), hipY - 2, 36, 15, botFill, outline, botHi, botSh);
-        // Front vertical shin & bent knee cap
-        pxBox(ctx, shinX - 5, hipY + 10, 11, 27, botFill, outline, undefined, botSh);
-        // Rounded knee highlight
+        pxBox(ctx, shinX - 5, hipY + 9, 11, 33, botFill, outline, undefined, botSh);
         ctx.fillStyle = botHi;
         ctx.fillRect(Math.round(kneeX - 4), Math.round(hipY + 1), 6, 3);
       }
 
-      // Front foot flat on floor
-      drawShoe(ctx, shoeX - (sd < 0 ? 12 : 4), 115, shoeW, 9, pal.shoes, outline);
+      // Front foot flat on exact ground line (y=140)
+      drawShoe(ctx, shoeX - (sd < 0 ? 12 : 4), shoeY, shoeW, 11, pal.shoes, outline);
 
-      // Real bent seated arm resting on thigh (or active prop!)
+      // Bent seated arm resting on thigh (or active prop!)
       if (pose === 'read_sit') {
-        drawArm(ctx, [bodyCx + sd * 3, topY + 6], [bodyCx + sd * 9, topY + 18], [cx + sd * 18, topY + 14], pal);
-        drawOpenBook(ctx, cx + sd * 21, topY + 11, dir);
+        drawArm(ctx, [bodyCx + sd * 3, topY + 7], [bodyCx + sd * 9, topY + 21], [cx + sd * 18, topY + 16 + (f === 1 ? -1 : 0)], pal);
+        drawOpenBook(ctx, cx + sd * 21, topY + 13 + (f === 1 ? -1 : 0), dir);
       } else if (pose === 'eat_sit') {
         const up = f === 1;
-        drawArm(ctx, [bodyCx + sd * 3, topY + 6], [bodyCx + sd * 9, topY + 18], [cx + sd * (up ? 12 : 17), topY + (up ? -4 : 14)], pal);
-        drawFork(ctx, cx + sd * (up ? 12 : 17), topY + (up ? -6 : 12));
+        drawArm(ctx, [bodyCx + sd * 3, topY + 7], [bodyCx + sd * 9, topY + 21], [cx + sd * (up ? 12 : 17), topY + (up ? -4 : 16)], pal);
+        drawFork(ctx, cx + sd * (up ? 12 : 17), topY + (up ? -6 : 14));
       } else if (pose === 'game_sit') {
-        drawArm(ctx, [bodyCx + sd * 3, topY + 6], [bodyCx + sd * 10, topY + 18], [cx + sd * 18, topY + 15], pal);
-        drawController(ctx, cx + sd * 20, topY + 15);
+        drawArm(ctx, [bodyCx + sd * 3, topY + 7], [bodyCx + sd * 10, topY + 21], [cx + sd * 18, topY + 17 + (f === 1 ? -1 : 1)], pal);
+        drawController(ctx, cx + sd * 20, topY + 17 + (f === 1 ? -1 : 1));
+      } else if (pose === 'watch_sit') {
+        drawArm(ctx, [bodyCx + sd * 2, topY + 7], [bodyCx + sd * 8, topY + 21], [cx + sd * 17, topY + (f === 1 ? 10 : 16)], pal);
       } else {
-        drawArm(ctx, [bodyCx + sd * 2, topY + 6], [bodyCx + sd * 5, topY + 19], [cx + sd * 15, hipY + 1], pal);
+        drawArm(ctx, [bodyCx + sd * 2, topY + 7], [bodyCx + sd * 5, topY + 22], [cx + sd * 15, hipY + 1], pal);
       }
 
-      const headTilt = pose === 'read_sit' ? sd * 0.14 : pose === 'eat_sit' && f === 1 ? sd * 0.05 : 0;
-      stampHead(ctx, srcHead, who, dir, -sd * 2, -9, headTilt);
+      const headTilt = pose === 'read_sit' ? sd * 0.1 : pose === 'eat_sit' && f === 1 ? sd * 0.04 : 0;
+      stampHead(ctx, srcHead, who, dir, -sd * 2, -6 + breath, headTilt);
       return;
     }
 
     if (dir === 'up') {
-      // Clean seated back view: hips squarely wider, bent calves tucked below cushion
+      // Clean seated back view: hips squarely wider, bent calves reaching exact floor y=140
       drawNeck(ctx, cx, topY - 4, pal.skin, outline);
-      // Hips / seat bottom
       pxRounded(ctx, cx - 19, hipY, 38, 17, botFill, outline, botHi, botSh);
-      // Two tucked lower legs/ankles beneath seat edge
       const legFill = pal.isSkirt || pal.isShorts ? shade(pal.skin, 0.92) : shade(pal.bottom, 0.85);
-      pxBox(ctx, cx - 15, hipY + 13, 11, 22, legFill, outline);
-      pxBox(ctx, cx + 4, hipY + 13, 11, 22, legFill, outline);
-      drawShoe(ctx, cx - 16, 114, 13, 9, pal.shoes, outline);
-      drawShoe(ctx, cx + 3, 114, 13, 9, pal.shoes, outline);
-      // Seated arms resting slightly forward/out
-      drawArm(ctx, [cx - 17, topY + 6], [cx - 21, topY + 18], [cx - 18, hipY + 2], pal);
-      drawArm(ctx, [cx + 17, topY + 6], [cx + 21, topY + 18], [cx + 18, hipY + 2], pal);
-      // Torso back
-      drawTorso(ctx, cx, topY, 34, torsoH, pal);
-      stampHead(ctx, srcHead, who, dir, 0, -9, 0, true);
+      pxBox(ctx, cx - 15, hipY + 12, 11, 30, legFill, outline);
+      pxBox(ctx, cx + 4, hipY + 12, 11, 30, legFill, outline);
+      drawShoe(ctx, cx - 16, shoeY, 13, 11, pal.shoes, outline);
+      drawShoe(ctx, cx + 3, shoeY, 13, 11, pal.shoes, outline);
+      drawArm(ctx, [cx - 17, topY + 7], [cx - 21, topY + 21], [cx - 18, hipY + 3], pal);
+      drawArm(ctx, [cx + 17, topY + 7], [cx + 21, topY + 21], [cx + 18, hipY + 3], pal);
+      drawTorso(ctx, cx, topY, 35, torsoH, pal);
+      stampHead(ctx, srcHead, who, dir, 0, -6 + breath, 0, true);
       return;
     }
 
-    // TRUE FRONT SEATED POSE (foreshortened horizontal thighs, distinct bent knees, feet planted!)
-    // Background shadow underneath knees / cushion lip
+    // TRUE FRONT SEATED POSE (upright torso, distinct bent knees, feet flush at y=140!)
     drawNeck(ctx, cx, topY - 4, pal.skin, outline);
-    drawTorso(ctx, cx, topY, 34, torsoH, pal);
+    drawTorso(ctx, cx, topY, 35, torsoH, pal);
 
-    // Legs dropping down from bent knees FIRST (behind thighs/kneecaps)
+    // Legs dropping straight down from bent knees to exact ground line
     const shinFill = pal.isSkirt || pal.isShorts ? skinCol : shade(pal.bottom, 0.82);
-    pxBox(ctx, cx - 18, hipY + 11, 13, 25, shinFill, outline, undefined, shade(pal.bottom, 0.62));
-    pxBox(ctx, cx + 5, hipY + 11, 13, 25, shinFill, outline, undefined, shade(pal.bottom, 0.62));
+    pxBox(ctx, cx - 18, hipY + 11, 13, 30, shinFill, outline, undefined, shade(pal.bottom, 0.62));
+    pxBox(ctx, cx + 5, hipY + 11, 13, 30, shinFill, outline, undefined, shade(pal.bottom, 0.62));
 
-    // Feet planted forward pointing slightly out
-    drawShoe(ctx, cx - 20, 114, 16, 10, pal.shoes, outline);
-    drawShoe(ctx, cx + 4, 114, 16, 10, pal.shoes, outline);
+    // Feet firmly planted on exact bottom ground edge (y=129 + 11 = 140)
+    drawShoe(ctx, cx - 20, shoeY, 16, 11, pal.shoes, outline);
+    drawShoe(ctx, cx + 4, shoeY, 16, 11, pal.shoes, outline);
 
-    // Foreshortened horizontal thighs + distinct rounded knees pointing toward the viewer!
+    // Foreshortened thighs + bent knee caps
     if (pal.isSkirt) {
       pxRounded(ctx, cx - 21, hipY - 3, 42, 20, botFill, outline, botHi, botSh);
       ctx.fillStyle = botSh;
       ctx.fillRect(cx - 10, hipY + 2, 2, 13);
       ctx.fillRect(cx + 8, hipY + 2, 2, 13);
-      // Slight rounded knees peeking out below skirt hem
       pxRounded(ctx, cx - 17, hipY + 13, 12, 9, skinCol, outline, shade(pal.skin, 1.1));
       pxRounded(ctx, cx + 5, hipY + 13, 12, 9, skinCol, outline, shade(pal.skin, 1.1));
     } else {
-      // Hips / pelvis lap base
       pxRounded(ctx, cx - 19, hipY - 3, 38, 12, botFill, outline, botHi);
-      // Two distinct foreshortened thighs coming toward camera with crisp gap between knees!
       pxRounded(ctx, cx - 19, hipY + 1, 16, 16, botFill, outline, botHi, botSh);
       pxRounded(ctx, cx + 3, hipY + 1, 16, 16, botFill, outline, botHi, botSh);
-      // Knee highlight caps (this immediately reads as BENT KNEES at pixel scale!)
       ctx.fillStyle = botHi;
       ctx.fillRect(cx - 15, hipY + 5, 8, 3);
       ctx.fillRect(cx + 7, hipY + 5, 8, 3);
       if (pal.isShorts) {
-        // Bare knees peeking below shorts cuff
         pxRounded(ctx, cx - 18, hipY + 12, 13, 8, skinCol, outline, shade(pal.skin, 1.1));
         pxRounded(ctx, cx + 5, hipY + 12, 13, 8, skinCol, outline, shade(pal.skin, 1.1));
       }
     }
 
-    // Arms & hands resting naturally on thighs / holding props
+    // Arms & hands resting naturally on thighs / holding active props
     if (pose === 'read_sit') {
-      drawArm(ctx, [cx - 16, topY + 6], [cx - 21, topY + 20], [cx - 15, topY + 20], pal);
-      drawArm(ctx, [cx + 16, topY + 6], [cx + 21, topY + 20], [cx + 15, topY + 20], pal);
-      drawOpenBook(ctx, cx, topY + 18, 'down');
+      const pageTilt = f === 1 ? -1 : 0;
+      drawArm(ctx, [cx - 16, topY + 7], [cx - 21, topY + 22], [cx - 15, topY + 22 + pageTilt], pal);
+      drawArm(ctx, [cx + 16, topY + 7], [cx + 21, topY + 22], [cx + 15, topY + 22 + pageTilt], pal);
+      drawOpenBook(ctx, cx, topY + 20 + pageTilt, 'down');
     } else if (pose === 'eat_sit') {
       const up = f === 1;
-      drawArm(ctx, [cx - 16, topY + 6], [cx - 19, topY + 20], [cx - 10, hipY - 1], pal);
-      drawArm(ctx, [cx + 16, topY + 6], [cx + 21, topY + 16], [cx + (up ? 6 : 12), up ? topY - 4 : hipY - 2], pal);
+      drawArm(ctx, [cx - 16, topY + 7], [cx - 19, topY + 23], [cx - 10, hipY - 1], pal);
+      drawArm(ctx, [cx + 16, topY + 7], [cx + 21, topY + 19], [cx + (up ? 6 : 12), up ? topY - 4 : hipY - 2], pal);
       drawFork(ctx, cx + (up ? 4 : 11), up ? topY - 6 : hipY - 4);
     } else if (pose === 'game_sit') {
-      drawArm(ctx, [cx - 16, topY + 6], [cx - 20, topY + 18], [cx - 11, topY + 21], pal);
-      drawArm(ctx, [cx + 16, topY + 6], [cx + 20, topY + 18], [cx + 11, topY + 21], pal);
-      drawController(ctx, cx, topY + 21);
+      const jitter = f === 1 ? -1 : 1;
+      drawArm(ctx, [cx - 16, topY + 7], [cx - 20, topY + 21], [cx - 11, topY + 24 + jitter], pal);
+      drawArm(ctx, [cx + 16, topY + 7], [cx + 20, topY + 21], [cx + 11, topY + 24 - jitter], pal);
+      drawController(ctx, cx, topY + 24);
+    } else if (pose === 'watch_sit') {
+      const up = f === 1;
+      drawArm(ctx, [cx - 16, topY + 7], [cx - 20, topY + 22], [cx - 10, hipY + 1], pal);
+      drawArm(ctx, [cx + 16, topY + 7], [cx + 20, topY + 20], [cx + 10, up ? topY + 6 : hipY - 1], pal);
+      pxRounded(ctx, cx - 10, hipY - 4, 14, 14, '#c23b3b', outline, '#e35e5e', '#8c2222');
+      pxBox(ctx, cx - 9, hipY - 6, 12, 5, '#fef08a', outline);
     } else {
-      drawArm(ctx, [cx - 16, topY + 6], [cx - 20, topY + 19], [cx - 11, hipY + 5], pal);
-      drawArm(ctx, [cx + 16, topY + 6], [cx + 20, topY + 19], [cx + 11, hipY + 5], pal);
+      drawArm(ctx, [cx - 16, topY + 7], [cx - 20, topY + 22], [cx - 11, hipY + 5], pal);
+      drawArm(ctx, [cx + 16, topY + 7], [cx + 20, topY + 22], [cx + 11, hipY + 5], pal);
     }
 
-    stampHead(ctx, srcHead, who, dir, 0, -9, pose === 'read_sit' ? 0.04 : 0);
+    stampHead(ctx, srcHead, who, dir, 0, -6 + breath, pose === 'read_sit' ? 0.03 : 0);
     return;
   }
 
-  // ── 2. SITTING ON FLOOR (cross-legged relaxed pose!) ──
-  if (pose === 'sit_floor') {
-    const topY = who === 'woman' ? 68 : 70;
+  // ── 2. SITTING ON FLOOR / BREATHING MEDITATION (cross-legged relaxed pose!) ──
+  if (pose === 'sit_floor' || pose === 'breathe') {
+    const inhale = pose === 'breathe' && f === 1 ? -2 : 0;
+    const topY = (who === 'woman' ? 68 : 70) + inhale;
     const hipY = 96;
     drawNeck(ctx, cx, topY - 4, pal.skin, outline);
     drawTorso(ctx, cx, topY, 34, 29, pal);
@@ -730,50 +772,51 @@ export function renderPose(
     const botFill = shade(pal.bottom, 1);
     const botHi = shade(pal.bottom, 1.15);
     const botSh = shade(pal.bottom, 0.72);
-    // Cross-legged diamond silhouette
     pxRounded(ctx, cx - 25, hipY, 24, 15, botFill, outline, botHi, botSh);
     pxRounded(ctx, cx + 1, hipY, 24, 15, botFill, outline, botHi, botSh);
     pxRounded(ctx, cx - 18, hipY + 9, 36, 12, shade(pal.bottom, 0.85), outline);
     drawShoe(ctx, cx - 19, hipY + 12, 13, 8, pal.shoes, outline);
     drawShoe(ctx, cx + 7, hipY + 12, 13, 8, pal.shoes, outline);
 
-    drawArm(ctx, [cx - 16, topY + 6], [cx - 22, topY + 20], [cx - 16, hipY + 4], pal);
-    drawArm(ctx, [cx + 16, topY + 6], [cx + 22, topY + 20], [cx + 16, hipY + 4], pal);
-    stampHead(ctx, srcHead, who, dir, 0, 5);
+    if (pose === 'breathe') {
+      drawArm(ctx, [cx - 16, topY + 6], [cx - 22, topY + 18], [cx - 6, topY + 16], pal);
+      drawArm(ctx, [cx + 16, topY + 6], [cx + 22, topY + 18], [cx + 6, topY + 16], pal);
+    } else {
+      drawArm(ctx, [cx - 16, topY + 6], [cx - 22, topY + 20], [cx - 16, hipY + 4], pal);
+      drawArm(ctx, [cx + 16, topY + 6], [cx + 22, topY + 20], [cx + 16, hipY + 4], pal);
+    }
+    stampHead(ctx, srcHead, who, dir, 0, 5 + inhale);
+    if (pose === 'breathe' && dir === 'down') drawClosedEyesOverlay(ctx, who, 'down', pal.skin, 5 + inhale);
     return;
   }
 
-  // ── 3. TOILET (realistic seated posture with elbows resting on bent knees, pants lowered tastefully) ──
+  // ── 3. TOILET (upright seated posture with soles flush on floor y=140!) ──
   if (pose === 'toilet') {
-    const topY = who === 'woman' ? 56 : 58;
-    const hipY = 84;
+    const breath = f === 1 ? -1 : 0;
+    const topY = (who === 'woman' ? 56 : 58) + breath;
+    const hipY = 90;
+    const shoeY = 129; // +11 = 140 exact floor line
     const skinCol = shade(pal.skin, 1);
     const botFill = shade(pal.bottom, 1);
     const botSh = shade(pal.bottom, 0.72);
 
     drawNeck(ctx, cx, topY - 4, pal.skin, outline);
-    drawTorso(ctx, cx, topY, 34, 30, pal);
+    drawTorso(ctx, cx, topY, 34, 35, pal);
 
-    // Bent knees closer together with warm bare thighs above gathered bottoms at ankles/calves
-    pxBox(ctx, cx - 15, hipY + 10, 12, 24, skinCol, outline);
-    pxBox(ctx, cx + 3, hipY + 10, 12, 24, skinCol, outline);
-    // Lower garment bunched realistically around lower calves/ankles
-    pxRounded(ctx, cx - 17, 102, 34, 13, botFill, outline, shade(pal.bottom, 1.1), botSh);
+    pxBox(ctx, cx - 15, hipY + 10, 12, 30, skinCol, outline);
+    pxBox(ctx, cx + 3, hipY + 10, 12, 30, skinCol, outline);
+    pxRounded(ctx, cx - 17, 114, 34, 15, botFill, outline, shade(pal.bottom, 1.1), botSh);
     ctx.fillStyle = botSh;
-    ctx.fillRect(cx - 1, 104, 2, 9);
-    // Feet flat on bathroom floor
-    drawShoe(ctx, cx - 18, 114, 15, 10, pal.shoes, outline);
-    drawShoe(ctx, cx + 3, 114, 15, 10, pal.shoes, outline);
-    // Bare bent knees / thighs angled slightly forward
+    ctx.fillRect(cx - 1, 116, 2, 11);
+    drawShoe(ctx, cx - 18, shoeY, 15, 11, pal.shoes, outline);
+    drawShoe(ctx, cx + 3, shoeY, 15, 11, pal.shoes, outline);
     pxRounded(ctx, cx - 16, hipY - 1, 14, 16, skinCol, outline, shade(pal.skin, 1.1), shade(pal.skin, 0.85));
     pxRounded(ctx, cx + 2, hipY - 1, 14, 16, skinCol, outline, shade(pal.skin, 1.1), shade(pal.skin, 0.85));
-    // Shirt hem drapes modestly over lap
-    pxRounded(ctx, cx - 17, topY + 23, 34, 10, shade(pal.top, 0.94), outline, shade(pal.top, 1.08), shade(pal.top, 0.78));
+    pxRounded(ctx, cx - 17, topY + 27, 34, 10, shade(pal.top, 0.94), outline, shade(pal.top, 1.08), shade(pal.top, 0.78));
 
-    // Forearms resting comfortably on knees/thighs
-    drawArm(ctx, [cx - 16, topY + 7], [cx - 19, topY + 21], [cx - 9, hipY + 4], pal);
-    drawArm(ctx, [cx + 16, topY + 7], [cx + 19, topY + 21], [cx + 9, hipY + 4], pal);
-    stampHead(ctx, srcHead, who, 'down', 0, -7);
+    drawArm(ctx, [cx - 16, topY + 7], [cx - 19, topY + 23], [cx - 9, hipY + 4], pal);
+    drawArm(ctx, [cx + 16, topY + 7], [cx + 19, topY + 23], [cx + 9, hipY + 4], pal);
+    stampHead(ctx, srcHead, who, 'down', 0, -5 + breath);
     return;
   }
 
@@ -926,7 +969,7 @@ export function renderPose(
   }
 
   // ── 7. CROUCHING (petting Lucy / feeding kibble bowl) ──
-  if (pose === 'crouch_pet' || pose === 'crouch_feed') {
+  if (pose === 'crouch_pet' || pose === 'crouch_feed' || pose === 'clean_litter') {
     const topY = who === 'woman' ? 66 : 68;
     const hipY = 92;
     const botFill = shade(pal.bottom, 1);
@@ -948,6 +991,10 @@ export function renderPose(
         drawArm(ctx, [cx + sd * 4, topY + 6], [cx + sd * 12, topY + 18], [cx + sd * 22, topY + 14], pal);
         // Tilted kibble bag pouring
         pxBox(ctx, cx + sd * 22 - 7, topY + 4, 14, 16, '#c99352', '#2e1a12', '#e8be84');
+      } else if (pose === 'clean_litter') {
+        drawArm(ctx, [cx + sd * 4, topY + 6], [cx + sd * 13, topY + 18], [cx + sd * (22 + reachOffset), topY + 22], pal);
+        pxLimb(ctx, cx + sd * (22 + reachOffset), topY + 22, cx + sd * (28 + reachOffset), topY + 32, 3, '#a66d3e', outline);
+        pxBox(ctx, cx + sd * (28 + reachOffset) - 5, topY + 30, 10, 7, '#d8c39b', outline, '#efe3c6');
       } else {
         // Extended gentle stroking arm reaching toward Lucy!
         drawArm(ctx, [cx + sd * 4, topY + 6], [cx + sd * 13, topY + 18], [cx + sd * (24 + reachOffset), topY + 24], pal);
@@ -968,6 +1015,11 @@ export function renderPose(
       drawArm(ctx, [cx - 15, topY + 6], [cx - 19, topY + 20], [cx - 8, topY + 22], pal);
       drawArm(ctx, [cx + 15, topY + 6], [cx + 19, topY + 18], [cx + 8, topY + 20], pal);
       pxBox(ctx, cx - 8, topY + 16, 16, 18, '#c99352', '#2e1a12', '#e8be84');
+    } else if (pose === 'clean_litter') {
+      drawArm(ctx, [cx - 15, topY + 6], [cx - 18, topY + 20], [cx - 10, hipY + 6], pal);
+      drawArm(ctx, [cx + 15, topY + 6], [cx + 21, topY + 18], [cx + 10 + reachOffset, hipY + 14], pal);
+      pxLimb(ctx, cx + 10 + reachOffset, hipY + 14, cx + 16 + reachOffset, hipY + 24, 3, '#a66d3e', outline);
+      pxBox(ctx, cx + 11 + reachOffset, hipY + 22, 10, 7, '#d8c39b', outline, '#efe3c6');
     } else {
       drawArm(ctx, [cx - 15, topY + 6], [cx - 19, topY + 20], [cx - 11, hipY + 4], pal);
       drawArm(ctx, [cx + 15, topY + 6], [cx + 21, topY + 18], [cx + 8 + reachOffset, hipY + 16], pal);
@@ -977,20 +1029,25 @@ export function renderPose(
   }
 
   // ── 8. ACTIVE STANDING POSES (reuses real standing body with crisp articulated arms & props!) ──
-  const bob = (pose === 'dance' || pose === 'cook' || pose === 'wash' || pose === 'toothbrush') && f === 1 ? -2 : 0;
+  const bob = (pose === 'dance' || pose === 'cook' || pose === 'wash' || pose === 'toothbrush' || pose === 'listen' || pose === 'stretch') && f === 1 ? -2 : 0;
   const shY = (who === 'woman' ? 68 : 70) + bob;
   const backFacing = dir === 'up';
 
-  // Determine which hanging resting arm(s) from srcHead are being replaced by articulated limbs.
   const replaceLeft =
     pose === 'read_stand' ||
     pose === 'dance' ||
     pose === 'wash' ||
     pose === 'wash_face' ||
+    pose === 'face_mask' ||
     pose === 'sweep' ||
     pose === 'laundry' ||
     pose === 'warm' ||
     pose === 'log' ||
+    pose === 'make_bed' ||
+    pose === 'stretch' ||
+    pose === 'popcorn' ||
+    pose === 'gift' ||
+    pose === 'listen' ||
     (pose === 'water' && dir === 'left') ||
     ((pose === 'hug' || pose === 'cuddle' || pose === 'hold' || pose === 'kiss') && dir === 'left');
   const replaceRight =
@@ -998,10 +1055,13 @@ export function renderPose(
     pose === 'read_stand' ||
     pose === 'dance' ||
     pose === 'cook' ||
+    pose === 'brew' ||
     pose === 'wash' ||
     pose === 'wash_face' ||
+    pose === 'face_mask' ||
     pose === 'toothbrush' ||
     pose === 'sip' ||
+    pose === 'popcorn' ||
     pose === 'sweep' ||
     pose === 'laundry' ||
     pose === 'mirror' ||
@@ -1009,6 +1069,19 @@ export function renderPose(
     pose === 'log' ||
     pose === 'tidy' ||
     pose === 'write' ||
+    pose === 'open_fridge' ||
+    pose === 'flush' ||
+    pose === 'admire' ||
+    pose === 'time' ||
+    pose === 'play' ||
+    pose === 'dress' ||
+    pose === 'listen' ||
+    pose === 'stargaze' ||
+    pose === 'make_bed' ||
+    pose === 'sketch' ||
+    pose === 'stretch' ||
+    pose === 'compliment' ||
+    pose === 'gift' ||
     (pose === 'water' && dir !== 'left') ||
     ((pose === 'hug' || pose === 'cuddle' || pose === 'hold' || pose === 'kiss') && dir !== 'left');
 
@@ -1194,14 +1267,127 @@ export function renderPose(
     if (pose === 'write') {
       const sx = f === 0 ? -2 : 3;
       drawArm(ctx, [cx + 14, shY], [cx + 22, shY + 12], [cx + 12 + sx, shY + 10], pal);
-      // Small angled wooden pen/quill
       pxLimb(ctx, cx + 11 + sx, shY + 10, cx + 17 + sx, shY - 2, 2, '#f4ebd4', outline);
+      return;
+    }
+
+    if (pose === 'open_fridge') {
+      const reach = f === 1 ? 6 : 2;
+      drawArm(ctx, [cx + 14, shY], [cx + 21, shY + 5], [cx + 24 + reach, shY + 2], pal);
+      return;
+    }
+
+    if (pose === 'flush') {
+      drawArm(ctx, [cx + 14, shY], [cx + 24, shY + 4], [cx + 20, shY + (f === 1 ? 9 : 3)], pal);
+      return;
+    }
+
+    if (pose === 'popcorn') {
+      const up = f === 1;
+      drawArm(ctx, [cx - 14, shY], [cx - 18, shY + 14], [cx - 8, shY + 15], pal);
+      drawArm(ctx, [cx + 14, shY], [cx + 21, shY + 10], [cx + (up ? 6 : 10), shY + (up ? -12 : 8)], pal);
+      pxRounded(ctx, cx - 14, shY + 8, 15, 16, '#c23b3b', outline, '#e35e5e', '#8c2222');
+      pxBox(ctx, cx - 13, shY + 5, 13, 5, '#fef08a', outline);
+      return;
+    }
+
+    if (pose === 'admire') {
+      drawArm(ctx, [cx + 14, shY], [cx + 22, shY + 8], [cx + 10, shY - 6 + (f === 1 ? -1 : 1)], pal);
+      return;
+    }
+
+    if (pose === 'time') {
+      drawArm(ctx, [cx + 14, shY], [cx + 22, shY + 12], [cx + 10, shY + 8 + (f === 1 ? -2 : 0)], pal);
+      pxBox(ctx, cx + 6, shY + 5 + (f === 1 ? -2 : 0), 7, 7, '#f8fafc', outline);
+      return;
+    }
+
+    if (pose === 'play') {
+      const swing = f === 1 ? 6 : -4;
+      drawArm(ctx, [cx + 14, shY], [cx + 24, shY + 4], [cx + 26, shY - 4 + swing * 0.4], pal);
+      pxLimb(ctx, cx + 26, shY - 4 + swing * 0.4, cx + 38, shY - 22 + swing, 2, '#9a6537', outline);
+      pxRounded(ctx, cx + 35, shY - 20 + swing, 8, 8, '#f472b6', outline, '#fbcfe8');
+      return;
+    }
+
+    if (pose === 'dress') {
+      const dy = f === 1 ? -2 : 1;
+      drawArm(ctx, [cx + 14, shY], [cx + 23, shY + 2], [cx + 22, shY - 12 + dy], pal);
+      pxBox(ctx, cx + 15, shY - 14 + dy, 14, 16, '#93c5fd', outline, '#dbeafe');
+      return;
+    }
+
+    if (pose === 'listen') {
+      const sway = f === 1 ? -3 : 3;
+      drawArm(ctx, [cx - 14, shY], [cx - 21, shY + 1], [cx - 15 + sway * 0.2, shY - 18], pal);
+      drawArm(ctx, [cx + 14, shY], [cx + 21, shY + 1], [cx + 15 + sway * 0.2, shY - 18], pal);
+      return;
+    }
+
+    if (pose === 'stargaze') {
+      drawArm(ctx, [cx + 14, shY], [cx + 22, shY - 2], [cx + 24, shY - 14 + (f === 1 ? -1 : 0)], pal);
+      return;
+    }
+
+    if (pose === 'make_bed') {
+      const dy = f === 1 ? 3 : -2;
+      drawArm(ctx, [cx - 15, shY], [cx - 24, shY + 12], [cx - 14, shY + 18 + dy], pal);
+      drawArm(ctx, [cx + 15, shY], [cx + 24, shY + 12], [cx + 14, shY + 18 - dy], pal);
+      return;
+    }
+
+    if (pose === 'brew') {
+      const tilt = f === 1 ? 3 : 0;
+      drawArm(ctx, [cx + 14, shY], [cx + 22, shY + 10], [cx + 14, shY + 4 + tilt], pal);
+      pxRounded(ctx, cx + 9, shY - 1 + tilt, 11, 10, '#f8fafc', outline, '#ffffff', '#cbd5e1');
+      ctx.fillStyle = '#6f4e37';
+      ctx.fillRect(cx + 11, shY + 1 + tilt, 7, 3);
+      return;
+    }
+
+    if (pose === 'sketch') {
+      const sx = f === 1 ? 3 : -2;
+      drawArm(ctx, [cx + 14, shY], [cx + 23, shY + 6], [cx + 15 + sx, shY - 4], pal);
+      pxLimb(ctx, cx + 14 + sx, shY - 4, cx + 22 + sx, shY - 14, 2, '#f59e0b', outline);
+      return;
+    }
+
+    if (pose === 'stretch') {
+      const up = f === 1 ? -4 : 0;
+      drawArm(ctx, [cx - 15, shY], [cx - 24, shY - 10], [cx - 14, shY - 30 + up], pal);
+      drawArm(ctx, [cx + 15, shY], [cx + 24, shY - 10], [cx + 14, shY - 30 + up], pal);
+      return;
+    }
+
+    if (pose === 'face_mask') {
+      const dy = f === 1 ? 2 : -1;
+      if (!backFacing) {
+        pxRounded(ctx, cx - 12, shY - 26, 24, 15, '#bbf7d0', '#4d7c0f', '#dcfce7');
+      }
+      drawArm(ctx, [cx - 15, shY], [cx - 24, shY - 1], [cx - 10, shY - 18 + dy], pal);
+      drawArm(ctx, [cx + 15, shY], [cx + 24, shY - 1], [cx + 10, shY - 18 + dy], pal);
+      return;
+    }
+
+    if (pose === 'compliment') {
+      const dy = f === 1 ? -2 : 0;
+      drawArm(ctx, [cx + 14, shY], [cx + 24, shY + 4], [cx + 20, shY - 16 + dy], pal);
+      return;
+    }
+
+    if (pose === 'gift') {
+      const dy = f === 1 ? -2 : 2;
+      drawArm(ctx, [cx - 14, shY], [cx - 22, shY + 12], [cx - 10, shY + 10 + dy], pal);
+      drawArm(ctx, [cx + 14, shY], [cx + 22, shY + 12], [cx + 10, shY + 10 + dy], pal);
+      pxBox(ctx, cx - 8, shY + 5 + dy, 16, 13, '#f472b6', outline, '#fbcfe8');
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(cx - 1, shY + 6 + dy, 3, 11);
+      ctx.fillRect(cx - 7, shY + 10 + dy, 14, 2);
       return;
     }
   };
 
   if (backFacing) {
-    // Draw arms/props behind the avatar so nothing overlaps the back of the head/body!
     drawActiveArmsAndProps();
     ctx.drawImage(bodyCanvas, 0, bob);
   } else {
@@ -1223,9 +1409,15 @@ function copyStandingWithoutArms(
   c.height = 151;
   const g = c.getContext('2d')!;
   g.drawImage(srcHead, 0, 0);
-  if (dir === 'left' || dir === 'right') return c;
   const yStart = who === 'woman' ? 66 : 64;
   const yEnd = 109;
+  if (dir === 'left' || dir === 'right') {
+    if (clearLeft || clearRight) {
+      const armX = dir === 'right' ? 40 : 28;
+      g.clearRect(armX, yStart + 6, 25, 28);
+    }
+    return c;
+  }
   const innerL = who === 'woman' ? 30 : 29;
   const innerR = who === 'woman' ? 63 : 64;
   if (clearLeft) {

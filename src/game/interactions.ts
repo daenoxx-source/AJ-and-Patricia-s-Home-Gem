@@ -29,9 +29,10 @@ export function isDeckSeat(item: FurnitureItem): boolean {
 
 export function isAvailableForItem(kind: PlayerAction, item: FurnitureItem): boolean {
   if (item.room === 'bathroom') {
-    if (item.item_type === 'bathtub') return kind === 'bathe' || kind === 'shower';
-    if (item.item_type === 'toilet') return kind === 'toilet';
-    if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face';
+    if (item.item_type === 'bathtub') return kind === 'bathe' || kind === 'shower' || kind === 'condition_hair';
+    if (item.item_type === 'toilet') return kind === 'toilet' || kind === 'flush';
+    if (item.item_type === 'basin') return kind === 'toothbrush' || kind === 'wash_face' || kind === 'face_mask' || kind === 'mirror';
+    if (item.item_type === 'litter_box') return kind === 'clean_litter';
     return false;
   }
   const tag = `${item.id} ${item.spriteKey ?? ''} ${item.label ?? ''}`.toLowerCase();
@@ -84,7 +85,7 @@ export function makeWalkable(
 ) {
   const solid = new Set<string>();
   for (const f of furniture) {
-    if (f.item_type === 'rug') continue;
+    if (f.item_type === 'rug' || f.item_type === 'yoga_mat') continue;
     for (const c of furnitureCollisionCells(f)) {
       for (let x = c.x; x < c.x + c.w; x++) for (let y = c.y; y < c.y + c.h; y++) solid.add(`${x},${y}`);
     }

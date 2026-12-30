@@ -241,6 +241,11 @@ export function bedBlanketCropFraction(f: FurnitureItem, directional = false): n
   return (mattress.bounds.y + mattress.bounds.height * BED_CUFF_FRACTION) / measurement.sourceHeight;
 }
 
+export const AVATAR_BASE_SCALE = 0.56;
+export const AVATAR_FALLBACK_SCALE = 0.62;
+export const SEATED_POSE_HEIGHT = 140;
+export const SEATED_HIP_TEX_Y = 98;
+
 /** Dimension-aware sleep placement aligning head onto bed pillows and torso under the blanket cuff. */
 export function bedSleepPlacement(
   f: FurnitureItem,
@@ -248,7 +253,7 @@ export function bedSleepPlacement(
   slot: number,
   poseH = 136,
   cuffTexY = 75,
-  defaultScale = 0.43,
+  defaultScale = AVATAR_BASE_SCALE,
 ): { x: number; y: number; scale: number } {
   const measurement = measurementFor(f, art.directional);
   const mattress = measurement?.surfaces.find((surface) => surface.kind === 'mattress');
@@ -258,7 +263,7 @@ export function bedSleepPlacement(
   const side = art.directional && (rotationToFacing(f.rotation) === 'left' || rotationToFacing(f.rotation) === 'right');
   const mW = mattress.bounds.width * art.width / measurement.sourceWidth;
   const mH = mattress.bounds.height * art.height / measurement.sourceHeight;
-  const scale = Math.max(0.28, Math.min(defaultScale, mH / 122, (side ? mH : mW) / 96));
+  const scale = Math.max(0.32, Math.min(defaultScale, mH / 116, (side ? mH : mW) / 88));
   const x = mattress.bounds.x + mattress.bounds.width * (side ? 0.5 : slot === 0 ? 0.3 : 0.7);
   const uprightFront = !mattress.inferred && !side && bedBlanketCropFraction(f, art.directional) !== undefined;
   const yFrac = uprightFront ? BED_CUFF_FRACTION : (side && slot === 1 ? 0.65 : 0.35);
@@ -280,9 +285,9 @@ export function seatPlacementForFurniture(
   slot: number,
   count: number,
   face: Dir,
-  poseH = 128,
-  hipContactTexY = 95,
-  defaultScale = 0.43,
+  poseH = SEATED_POSE_HEIGHT,
+  hipContactTexY = SEATED_HIP_TEX_Y,
+  defaultScale = AVATAR_BASE_SCALE,
 ): { x: number; y: number; bodyOffsetY: number; scale: number } {
   const measurement = measurementFor(f, art.directional);
   const surface = measurement?.surfaces
@@ -290,7 +295,7 @@ export function seatPlacementForFurniture(
     .sort((a, b) => b.bounds.width - a.bounds.width)[0]?.bounds;
   if (!measurement || !surface || art.width <= 0 || art.height <= 0) {
     const surfacePt = seatSurfacePosition(f, art, slot, count, face);
-    const scale = Math.max(0.28, Math.min(defaultScale, defaultScale * (0.35 + 0.65 * (f.scale ?? 1))));
+    const scale = Math.max(0.32, Math.min(defaultScale, defaultScale * (0.35 + 0.65 * (f.scale ?? 1))));
     return {
       x: surfacePt.x,
       y: surfacePt.y,
@@ -303,18 +308,18 @@ export function seatPlacementForFurniture(
   const ch = surface.height * art.height / measurement.sourceHeight;
   const furnScale = f.scale ?? 1;
   let scale = furnScale < 0.9
-    ? Math.max(0.28, defaultScale * (0.35 + 0.65 * furnScale))
-    : Math.min(0.62, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
+    ? Math.max(0.32, defaultScale * (0.35 + 0.65 * furnScale))
+    : Math.min(0.74, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
   const side = art.directional && (face === 'left' || face === 'right');
   const seatSpan = side ? ch : cw;
   if (seatSpan > 0 && seatSpan < 24) {
-    scale = Math.max(0.28, Math.min(scale, (seatSpan / 24) * defaultScale));
+    scale = Math.max(0.32, Math.min(scale, (seatSpan / 24) * defaultScale));
   }
 
   const fraction = count > 1 ? Math.max(0, Math.min(1, slot / (count - 1))) : 0.5;
   const spreadSpan = Math.min(0.46, Math.max(0.22, (seatSpan - 18 * (scale / defaultScale)) / Math.max(1, seatSpan)));
   const spanMin = 0.5 - spreadSpan / 2;
-  const depthFrac = face === 'down' ? 0.45 : face === 'up' ? 0.54 : 0.5;
+  const depthFrac = face === 'down' ? 0.44 : face === 'up' ? 0.54 : 0.5;
 
   const sx = surface.x + surface.width * (side || count === 1 ? 0.5 : spanMin + fraction * spreadSpan);
   const sy = surface.y + surface.height * (side && count > 1 ? spanMin + fraction * spreadSpan : depthFrac);
@@ -337,12 +342,12 @@ export function bathPlacementForFurniture(
   f: FurnitureItem,
   art: SeatArtwork,
   action: 'bathe' | 'relax' | 'shower',
-  defaultScale = 0.43,
+  defaultScale = AVATAR_BASE_SCALE,
 ): { x: number; y: number; bodyOffsetY: number; scale: number } {
   const measurement = measurementFor(f, art.directional);
   const surface = measurement?.surfaces.find((entry) => entry.kind === 'interior')?.bounds;
   if (!measurement || !surface || art.width <= 0 || art.height <= 0) {
-    const scale = Math.max(0.28, Math.min(defaultScale, defaultScale * (f.scale ?? 1)));
+    const scale = Math.max(0.32, Math.min(defaultScale, defaultScale * (f.scale ?? 1)));
     const poseH = action === 'shower' ? 151 : 112;
     const contactY = action === 'shower' ? 147 : 92;
     return { x: art.x, y: art.y, bodyOffsetY: (poseH - contactY) * scale, scale };
@@ -350,10 +355,10 @@ export function bathPlacementForFurniture(
   const iw = surface.width * art.width / measurement.sourceWidth;
   const furnScale = f.scale ?? 1;
   let scale = furnScale < 0.9
-    ? Math.max(0.28, defaultScale * (0.35 + 0.65 * furnScale))
-    : Math.min(0.62, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
+    ? Math.max(0.32, defaultScale * (0.35 + 0.65 * furnScale))
+    : Math.min(0.74, defaultScale * (furnScale > 1.2 ? 0.75 + 0.25 * furnScale : 1));
   if (iw < 64) {
-    scale = Math.max(0.28, Math.min(scale, (iw / 64) * defaultScale));
+    scale = Math.max(0.32, Math.min(scale, (iw / 64) * defaultScale));
   }
   const centerX = surface.x + surface.width * 0.5;
   if (action === 'shower') {
